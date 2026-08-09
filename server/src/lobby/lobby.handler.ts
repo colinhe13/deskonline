@@ -21,6 +21,9 @@ import {
   pickFreeAi,
 } from "../ai/accounts.js";
 import { decideAiAction } from "../ai/decision.js";
+import { generateAdvice } from "../ai/advice/advice.js";
+import { adviceStore } from "../ai/advice/store.js";
+import type { AdvicePushPayload } from "../ai/advice/types.js";
 import { evolveAiUser } from "../ai/evolution/engine.js";
 import { recordAiDecision } from "../ai/stats.js";
 import { personaOfUser } from "../ai/personas.js";
@@ -185,6 +188,9 @@ export class LobbyHandler {
           () => this.handleRevealCards(userId),
         );
         break;
+      case "poker:advice:request":
+        this.handleAdviceRequest(userId);
+        break;
       case "reconnect":
         await this.withRoomCommandLock(
           this.findRoomForUser(userId)?.id ?? "main",
@@ -304,6 +310,65 @@ export class LobbyHandler {
     engine.handleAction(userId, p.action, p.amount);
   }
 
+  // Read-only side channel: advice generation includes an LLM call, so it
+  // stays outside the room command lock and never blocks the hand. Only the
+  // player whose turn it is may generate; everyone else is rejected and the
+  // client falls back to its cached advice.
+  private handleAdviceRequest(userId: string) {
+    const send = (p: AdvicePushPayload) =>
+      this.gateway.sendToUser(userId, "poker:advice:result", p);
+
+    const room = roomManager.findRoomByPlayer(userId);
+    const seat = room?.findSeatByUserId(userId);
+    if (
+      !room ||
+      !seat ||
+      !seat.connected ||
+      seat.autoManaged ||
+      room.pendingLeaveUserIds.includes(userId)
+    ) {
+      send({ ok: false, reason: "not-seated" });
+      return;
+    }
+    const engine = this.engines.get(room.id);
+    if (!engine) {
+      send({ ok: false, reason: "no-hand" });
+      return;
+    }
+    const state = engine.getState();
+    if (state.phase === "showdown" || state.phase === "settled") {
+      send({ ok: false, reason: "no-hand" });
+      return;
+    }
+    const current = state.players[state.currentPlayerIndex];
+    if (!current || current.userId !== userId) {
+      send({ ok: false, reason: "not-your-turn" });
+      return;
+    }
+    if (adviceStore.hasInFlight(room.id, userId)) {
+      send({ ok: false, reason: "in-flight" });
+      return;
+    }
+
+    adviceStore.markInFlight(room.id, userId);
+    const roomId = room.id;
+    const gen = this.engineGeneration.get(roomId) ?? 0;
+    void (async () => {
+      try {
+        const advice = await generateAdvice(engine, roomId, userId);
+        // The engine may have been rebuilt while the LLM was thinking; the
+        // decisionPoint belongs to a previous hand then, so drop it.
+        if ((this.engineGeneration.get(roomId) ?? -1) !== gen) return;
+        send({ ok: true, advice });
+      } catch (err) {
+        console.error("[advice] generation failed", err);
+        send({ ok: false, reason: "no-hand" });
+      } finally {
+        adviceStore.clearInFlight(roomId, userId);
+      }
+    })();
+  }
+
   private async handleRevealCards(userId: string) {
     const room = roomManager.findRoomByPlayer(userId);
     if (!room) return;
@@ -402,6 +467,7 @@ export class LobbyHandler {
 
     this.engines.set(room.id, engine);
     this.bumpGeneration(room.id);
+    adviceStore.clearHand(room.id);
     engine.startHand();
     this.scheduleDisconnectedTurns(room);
   }
@@ -1188,6 +1254,7 @@ export class LobbyHandler {
     });
     profileStore.clearRoom(room.id);
     selfReviewStore.clearRoom(room.id);
+    adviceStore.clearRoom(room.id);
   }
 
   // ------------------------------------------------------------------

@@ -28,6 +28,8 @@ export const config = {
     10,
   ),
   aiRecentHandsWindow: parseInt(process.env.AI_RECENT_HANDS_WINDOW || "8", 10),
+  aiAdviceIterations: parseInt(process.env.AI_ADVICE_ITERATIONS || "500", 10),
+  aiAdviceMaxTokens: parseInt(process.env.AI_ADVICE_MAX_TOKENS || "600", 10),
   aiRecentHandsInContext: parseInt(
     process.env.AI_RECENT_HANDS_IN_CONTEXT || "3",
     10,
