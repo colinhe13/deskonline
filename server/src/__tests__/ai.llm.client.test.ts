@@ -70,6 +70,14 @@ describe("llm.client", () => {
     await expect(callLlm("SYS", "USER")).resolves.toBeNull();
   });
 
+  it("repairs unescaped quotes inside string values", async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      okResponse('{"note":"对手说"跟注"很紧","action":"check"}'),
+    );
+    const result = await callLlm("SYS", "USER");
+    expect(result).toEqual({ note: '对手说"跟注"很紧', action: "check" });
+  });
+
   it("returns null when the response has no content", async () => {
     vi.mocked(fetch).mockResolvedValue({
       ok: true,
