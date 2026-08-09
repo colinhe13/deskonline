@@ -38,12 +38,15 @@ export interface AdviceOpponentRange {
   holdings: HoldingPattern[];
 }
 
+// Prose fields default to "" because the model occasionally omits one;
+// salvaging the rest beats degrading the whole advice to metrics-only.
+// gto.action stays required — advice without a recommended action is useless.
 export const adviceLlmSchema = z.object({
   handStrength: z.string().min(1).max(500),
   gto: z.object({
     action: z.enum(["fold", "check", "call", "raise", "allin"]),
-    frequency: z.string().max(200),
-    reason: z.string().max(500),
+    frequency: z.string().max(200).default(""),
+    reason: z.string().max(500).default(""),
   }),
   exploits: z
     .array(
@@ -71,8 +74,8 @@ export const adviceLlmSchema = z.object({
     )
     .max(9)
     .default([]),
-  boardAnalysis: z.string().max(500),
-  blockerNotes: z.string().max(300),
+  boardAnalysis: z.string().max(500).default(""),
+  blockerNotes: z.string().max(300).default(""),
 });
 
 export type AdviceLlmOutput = z.infer<typeof adviceLlmSchema>;

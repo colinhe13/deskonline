@@ -219,6 +219,19 @@ describe("generateAdvice", () => {
     const result = await generateAdvice(engine, "roomX", "h1");
     expect(result.status).toBe("metrics-only");
   });
+
+  it("salvages output missing optional prose fields with defaults", async () => {
+    vi.mocked(callLlm).mockResolvedValue({
+      handStrength: "口袋 A。",
+      gto: { action: "raise" },
+    });
+    const result = await generateAdvice(engine, "roomX", "h1");
+    expect(result.status).toBe("full");
+    expect(result.llm?.gto.frequency).toBe("");
+    expect(result.llm?.boardAnalysis).toBe("");
+    expect(result.llm?.blockerNotes).toBe("");
+    expect(result.llm?.exploits).toEqual([]);
+  });
 });
 
 describe("computePotOdds", () => {

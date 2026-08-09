@@ -58,9 +58,19 @@ export async function callLlm(
     const content = data.choices?.[0]?.message?.content;
     if (!content) return null;
 
-    const parsed = JSON.parse(stripFences(content)) as Record<string, unknown>;
-    console.info(`[ai] LLM decision in ${Date.now() - startedAt}ms`);
-    return parsed;
+    try {
+      const parsed = JSON.parse(stripFences(content)) as Record<
+        string,
+        unknown
+      >;
+      console.info(`[ai] LLM decision in ${Date.now() - startedAt}ms`);
+      return parsed;
+    } catch {
+      console.error(
+        `[ai] LLM output was not valid JSON after ${Date.now() - startedAt}ms: ${content.slice(0, 200).replace(/\s+/g, " ")}`,
+      );
+      return null;
+    }
   } catch (err) {
     const reason =
       err instanceof Error && err.name === "AbortError" ? "timeout" : "error";

@@ -73,7 +73,12 @@ export async function generateAdvice(
     if (raw) {
       const parsed = adviceLlmSchema.safeParse(raw);
       if (parsed.success) llm = parsed.data;
-      else console.warn("[advice] LLM output failed schema validation");
+      else
+        console.warn(
+          `[advice] LLM output failed schema validation: ${parsed.error.issues
+            .map((i) => `${i.path.join(".") || "(root)"}:${i.code}`)
+            .join(", ")}`,
+        );
     }
   } catch (err) {
     console.error("[advice] LLM call failed", err);

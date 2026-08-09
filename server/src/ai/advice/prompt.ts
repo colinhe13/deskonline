@@ -18,6 +18,7 @@ export const ADVICE_SYSTEM_PROMPT = `你是一名顶级无限注德州扑克教�
 ## 输出规范
 - 仅输出一个 JSON 对象，无 markdown 围栏、无解释文字：
 {"handStrength":"...","gto":{"action":"check","frequency":"...","reason":"..."},"exploits":[{"opponent":"用户名","note":"..."}],"opponentRanges":[{"seatIndex":1,"rangeText":"...","holdings":[{"pattern":"TT","weight":3}]}],"boardAnalysis":"...","blockerNotes":"..."}
+- 必填字段检查：handStrength、gto、boardAnalysis、blockerNotes 缺一不可，输出前逐一确认；exploits/opponentRanges 允许为空数组。不得添加模板之外的字段。
 - 所有文字字段简明扼要，各字段不超过输入给出的长度限制。`;
 
 export function buildAdviceUserMessage(context: AdviceContext): string {
