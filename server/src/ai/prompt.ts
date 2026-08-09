@@ -118,7 +118,7 @@ const SUIT_LETTER: Record<Suit, string> = {
   spades: "s",
 };
 
-function formatCard(card: Card): string {
+export function formatCard(card: Card): string {
   return `${card.rank}${SUIT_LETTER[card.suit]}`;
 }
 
@@ -135,7 +135,7 @@ const POSITION_LABELS = [
   "CO",
 ];
 
-function positionOf(
+export function positionOf(
   index: number,
   dealerIndex: number,
   playerCount: number,
