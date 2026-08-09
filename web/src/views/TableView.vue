@@ -5,6 +5,9 @@
       <span class="room-no">房间 #{{ game.room?.id }}</span>
       <div class="header-right">
         <VoicePanel v-if="VOICE_ENABLED" />
+        <button v-if="canUseAdvice" class="advice-btn" @click="openAdvice">
+          AI 建议
+        </button>
         <button
           v-if="isHost"
           class="add-ai-btn"
@@ -175,6 +178,18 @@
       />
     </Transition>
 
+    <Transition name="modal">
+      <AdviceModal
+        v-if="advice.open"
+        :advice="advice.lastAdvice"
+        :loading="advice.loading"
+        :is-my-turn="game.isMyTurn"
+        :hint="advice.hint"
+        @close="advice.closeModal()"
+        @refresh="requestAdvice"
+      />
+    </Transition>
+
     <div v-if="game.handResult" class="hand-result-banner">
       <div class="banner-main">
         <div
@@ -233,6 +248,8 @@ import { useAuthStore } from "../stores/auth";
 import { useGameStore } from "../stores/game";
 import { useChatStore } from "../stores/chat";
 import { useProfilesStore } from "../stores/profiles";
+import { useAdviceStore } from "../stores/advice";
+import type { AdviceResult, AdviceRejectReason } from "../stores/advice";
 import { useWebSocket } from "../composables/useWebSocket";
 import { VOICE_ENABLED } from "../utils/featureFlags";
 import PokerTable from "../components/table/PokerTable.vue";
@@ -242,6 +259,7 @@ import ConfirmBuyIn from "../components/table/ConfirmBuyIn.vue";
 import RoomSettingsModal from "../components/table/RoomSettingsModal.vue";
 import TransferHostModal from "../components/table/TransferHostModal.vue";
 import PlayerProfileModal from "../components/table/PlayerProfileModal.vue";
+import AdviceModal from "../components/table/AdviceModal.vue";
 import AiPickerModal from "../components/table/AiPickerModal.vue";
 import SpectatorList from "../components/table/SpectatorList.vue";
 import ChatPanel from "../components/chat/ChatPanel.vue";
@@ -259,6 +277,7 @@ const auth = useAuthStore();
 const game = useGameStore();
 const chatStore = useChatStore();
 const profilesStore = useProfilesStore();
+const advice = useAdviceStore();
 const route = useRoute();
 const router = useRouter();
 const {
@@ -305,6 +324,10 @@ const isSpectator = computed(
     !!game.myUserId &&
     !!game.room?.spectators?.some((s) => s.userId === game.myUserId),
 );
+const canUseAdvice = computed(
+  () => !isSpectator.value && !!mySeat.value && game.room?.status === "playing",
+);
+
 const canStart = computed(() => (game.room?.confirmedCount ?? 0) >= 2);
 const isRoomFull = computed(
   () =>
@@ -371,6 +394,7 @@ function handleRoomState(payload: unknown) {
     if (game.room?.id != null && game.room.id !== p.room.id) {
       chatStore.clearMessages();
       profilesStore.clearProfiles();
+      advice.resetForNewHand();
     }
     game.setRoom(p.room);
     game.setAiOptions(p.aiOptions ?? []);
@@ -378,6 +402,7 @@ function handleRoomState(payload: unknown) {
   } else {
     chatStore.clearMessages();
     profilesStore.clearProfiles();
+    advice.resetForNewHand();
     game.setRoom(null);
     router.push("/lobby");
   }
@@ -431,6 +456,7 @@ function handlePokerUpdate(payload: unknown) {
     }
     game.setHandResult(null);
     revealedMine.value = false;
+    advice.resetForNewHand();
   }
 }
 
@@ -442,6 +468,44 @@ function handleHandResult(payload: unknown) {
     handResultTimer = null;
     game.setHandResult(null);
   }, result.displayMs ?? 5000);
+}
+
+function myToCall(): number {
+  const st = game.pokerState;
+  const me = st?.players.find((p) => p.userId === game.myUserId);
+  if (!st || !me) return 0;
+  return Math.max(0, st.currentBet - me.bet);
+}
+
+function adviceDecisionPointFresh(): boolean {
+  const dp = advice.lastAdvice?.decisionPoint;
+  const st = game.pokerState;
+  if (!dp || !st) return false;
+  return dp.phase === st.phase && dp.pot === st.pot && dp.toCall === myToCall();
+}
+
+function requestAdvice() {
+  if (!game.isMyTurn || advice.loading) return;
+  advice.startRequest();
+  send("poker:advice:request", {});
+}
+
+function openAdvice() {
+  advice.openModal();
+  if (game.isMyTurn && !adviceDecisionPointFresh()) {
+    requestAdvice();
+  }
+}
+
+function handleAdviceResult(payload: unknown) {
+  const p = payload as
+    | { ok: true; advice: AdviceResult }
+    | { ok: false; reason: AdviceRejectReason };
+  if (p.ok) {
+    advice.applyResult(p.advice);
+  } else {
+    advice.applyReject(p.reason);
+  }
 }
 
 function handleRoomError(payload: unknown) {
@@ -529,6 +593,8 @@ function leaveRoom() {
   send("room:leave", {});
   chatStore.clearMessages();
   profilesStore.clearProfiles();
+  advice.resetForNewHand();
+  advice.closeModal();
   game.setRoom(null);
   router.push("/lobby");
 }
@@ -588,6 +654,7 @@ onMounted(() => {
   onMessage("reconnect:failed", handleReconnectFailed);
   onMessage("room:queue-join:accepted", handleQueueJoinAccepted);
   onMessage("room:queue-join:cancelled", handleQueueJoinCancelled);
+  onMessage("poker:advice:result", handleAdviceResult);
   // The global onopen already requests a snapshot; if the socket was open
   // before this view mounted, request it here so the state is never stale.
   if (isOpen()) {
@@ -608,6 +675,7 @@ onUnmounted(() => {
   offMessage("reconnect:failed", handleReconnectFailed);
   offMessage("room:queue-join:accepted", handleQueueJoinAccepted);
   offMessage("room:queue-join:cancelled", handleQueueJoinCancelled);
+  offMessage("poker:advice:result", handleAdviceResult);
 });
 </script>
 
@@ -689,6 +757,12 @@ onUnmounted(() => {
   opacity: 0.45;
   cursor: not-allowed;
   transform: none !important;
+}
+.advice-btn {
+  background: rgba(240, 199, 94, 0.12) !important;
+  color: var(--gold) !important;
+  font-weight: 600;
+  border-color: rgba(240, 199, 94, 0.45) !important;
 }
 .header-right {
   display: flex;
