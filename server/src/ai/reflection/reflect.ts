@@ -27,6 +27,8 @@ const REPRESENTATIVE_ROWS_PER_PERSONA = 3;
 
 const REFLECT_SYSTEM_PROMPT = `你是一名德州扑克教练，负责复盘多名 AI 玩家（不同人格风格）的近期表现，并提炼可复用的经验笔记。
 
+被复盘的 AI 玩家以"动作权重分布 + 服务端采样"方式决策：每个局面输出多个候选动作与权重，服务端按权重采样执行。因此经验笔记的 text 应表述为分布权重倾向（如"河牌中等牌力提高过牌权重"、"对高弃牌率对手提高持续下注权重"），而非单一动作指令。
+
 输入是服务端统计好的结论性数据：每个人格的累计行为统计（selfStats）、近期手牌摘要统计与代表性牌例（recent）、当前生效的全部经验笔记（existingLessons，含 id 与 scope）、各人格的风格说明（promptSection）。
 
 任务：
