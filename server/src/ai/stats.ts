@@ -14,13 +14,18 @@ export interface AiDecisionRecord {
   llmRaw?: string;
   finalAction: PlayerActionType;
   personaSlug?: string;
-  handDirective?: boolean;
+  bluffBias?: boolean;
   // Effective bluff-hint probability actually rolled against, with the three
   // modulation factors, so dynamic tuning is observable in the logs.
   bluffRate?: number;
   phaseFactor?: number;
   imageFactor?: number;
   opponentFactor?: number;
+  // Mixed-policy output: which format the LLM answered in, the normalized
+  // option weights (percent, 1 decimal) and the equity anchor fed to it.
+  outputFormat?: "policy" | "single";
+  policy?: { action: string; weight: number }[];
+  equityPct?: number;
 }
 
 export interface AiStats {
@@ -82,13 +87,18 @@ export function recordAiDecision(rec: AiDecisionRecord): void {
   const raw = rec.llmRaw ? ` raw=${rec.llmRaw}` : "";
   const reason = rec.failReason ? ` reason=${rec.failReason}` : "";
   const persona = rec.personaSlug ? ` persona=${rec.personaSlug}` : "";
-  const hint = rec.handDirective ? " bluffHint" : "";
+  const hint = rec.bluffBias ? " bluffBias" : "";
   const bluff =
     rec.bluffRate !== undefined
       ? ` bluffRate=${rec.bluffRate}(pf=${rec.phaseFactor},if=${rec.imageFactor},of=${rec.opponentFactor})`
       : "";
+  const fmt = rec.outputFormat ? ` fmt=${rec.outputFormat}` : "";
+  const policy = rec.policy?.length
+    ? ` policy[${rec.policy.map((p) => `${p.action}=${p.weight}`).join(" ")}]`
+    : "";
+  const eq = rec.equityPct !== undefined ? ` eq=${rec.equityPct}%` : "";
   console.info(
-    `[ai][decision] ${rec.username} hand=${rec.handNo} phase=${rec.phase} toCall=${rec.toCall}${persona}${hint}${bluff} src=${rec.source}${reason}${raw} -> ${rec.finalAction}`,
+    `[ai][decision] ${rec.username} hand=${rec.handNo} phase=${rec.phase} toCall=${rec.toCall}${persona}${hint}${bluff}${fmt}${policy}${eq} src=${rec.source}${reason}${raw} -> ${rec.finalAction}`,
   );
 
   const s = stats;

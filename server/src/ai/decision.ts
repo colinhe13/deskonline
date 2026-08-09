@@ -17,15 +17,34 @@ import {
 } from "./reflection/store.js";
 import type { ProfileView, HandRecord } from "./profiling/types.js";
 import type { SelfReviewView } from "./selfreview/store.js";
+import { buildEquityHint, type EquityHint } from "./equityRanges.js";
 
 export interface AiAction {
   action: PlayerActionType;
   amount?: number;
 }
 
+// One legal option of a normalized policy: weight is a probability, all
+// weights of a returned policy sum to 1.
+export interface PolicyOption {
+  action: PlayerActionType;
+  weight: number;
+  amount?: number;
+}
+
 const decisionSchema = z.object({
   action: z.enum(["fold", "check", "call", "raise", "allin"]),
   amount: z.number().finite().optional(),
+});
+
+const policyOptionSchema = z.object({
+  action: z.enum(["fold", "check", "call", "raise", "allin"]),
+  weight: z.number().positive().finite(),
+  amount: z.number().finite().optional(),
+});
+
+const policySchema = z.object({
+  options: z.array(policyOptionSchema).min(1).max(5),
 });
 
 // The model occasionally emits common synonyms instead of the exact action
@@ -36,14 +55,23 @@ const ACTION_ALIASES: Record<string, string> = {
   all_in: "allin",
 };
 
-const HAND_DIRECTIVE_BLUFF =
-  "本手牌面允许时，倾向选择诈唬线路：选一条可代表的强牌故事线并贯彻到底。";
+// Soft bias, not a directive: the bluff line becomes one candidate among the
+// option weights and may be dropped on later streets when the story breaks.
+const BLUFF_BIAS_HINT =
+  "本手牌面若允许，可将诈唬线路作为候选之一纳入分布、赋予与你人格诈唬频率相符的权重；若后续街面恶化或故事线不成立，允许降低或移除该选项——不必强行贯彻。";
 
-// Server-side dice for the per-hand bluff directive. Injectable so tests can
+// Server-side dice for the per-hand bluff bias. Injectable so tests can
 // pin the outcome; defaults to Math.random in production.
 let decisionRng: () => number = Math.random;
 export function setAiDecisionRngForTests(rng?: () => number): void {
   decisionRng = rng ?? Math.random;
+}
+
+// Separate RNG for the policy sampling roll so tests can pin the bluff dice
+// and the sample pick independently.
+let sampleRng: () => number = Math.random;
+export function setAiPolicySampleRngForTests(rng?: () => number): void {
+  sampleRng = rng ?? Math.random;
 }
 
 // First-cut per-street bluff multipliers; tuned later from table observation.
@@ -53,6 +81,10 @@ const PHASE_FACTORS: Partial<Record<GamePhase, number>> = {
   turn: 1.0,
   river: 0.7,
 };
+
+// Anti-degenerate cap: no option may dominate the distribution beyond this,
+// so "95/5 fake mixes" and obvious spots still carry a real minority line.
+export const POLICY_MAX_SINGLE_WEIGHT = 0.85;
 
 function imageFactorOf(selfReview?: SelfReviewView | null): number {
   if (!selfReview) return 1.0;
@@ -151,8 +183,96 @@ function isActionAllowed(
   });
 }
 
+interface RawPolicyOption {
+  action: string;
+  weight: number;
+  amount?: number;
+}
+
+// Validates and normalizes a raw policy into a samplable distribution:
+// alias mapping, per-option legality (raise amounts clamped into the legal
+// window), a hard floor of 2 legal options, weights normalized to
+// probabilities with POLICY_MAX_SINGLE_WEIGHT cap and proportional
+// redistribution. Returns null when fewer than 2 options survive.
+export function normalizePolicyOptions(
+  rawOptions: RawPolicyOption[],
+  availableActions: ActionOption[],
+): PolicyOption[] | null {
+  const legal: {
+    action: PlayerActionType;
+    rawWeight: number;
+    amount?: number;
+  }[] = [];
+  for (const raw of rawOptions) {
+    const lowered =
+      typeof raw.action === "string" ? raw.action.trim().toLowerCase() : "";
+    const action = (ACTION_ALIASES[lowered] ?? lowered) as PlayerActionType;
+    let amount = raw.amount;
+    if (action === "raise") {
+      const opt = availableActions.find((a) => a.type === "raise");
+      if (!opt) continue;
+      const lo = opt.min ?? 0;
+      const hi = opt.max ?? lo;
+      amount =
+        amount === undefined || !Number.isFinite(amount)
+          ? lo
+          : Math.min(Math.max(Math.round(amount), lo), hi);
+    } else if (action === "allin") {
+      amount = availableActions.find((a) => a.type === "allin")?.amount;
+    }
+    if (!isActionAllowed(availableActions, action, amount)) continue;
+    legal.push({ action, rawWeight: raw.weight, amount });
+  }
+
+  if (legal.length < 2) return null;
+
+  const total = legal.reduce((sum, o) => sum + o.rawWeight, 0);
+  if (total <= 0 || !Number.isFinite(total)) return null;
+  let probs = legal.map((o) => o.rawWeight / total);
+
+  // Cap-and-redistribute; converges quickly for <=5 options.
+  for (let pass = 0; pass < 8; pass++) {
+    const excess = probs.reduce(
+      (sum, w) => sum + Math.max(0, w - POLICY_MAX_SINGLE_WEIGHT),
+      0,
+    );
+    if (excess <= 1e-9) break;
+    const underTotal = probs.reduce(
+      (sum, w) => sum + (w < POLICY_MAX_SINGLE_WEIGHT ? w : 0),
+      0,
+    );
+    probs = probs.map((w) =>
+      w >= POLICY_MAX_SINGLE_WEIGHT
+        ? POLICY_MAX_SINGLE_WEIGHT
+        : w +
+          (underTotal > 0 ? (w / underTotal) * excess : excess / probs.length),
+    );
+  }
+
+  return legal.map((o, i) => ({
+    action: o.action,
+    weight: probs[i],
+    amount: o.amount,
+  }));
+}
+
+// Weighted pick over a normalized policy. roll is clamped into [0, 1).
+export function samplePolicyOption(
+  options: PolicyOption[],
+  roll: number,
+): PolicyOption {
+  let target = Math.min(Math.max(roll, 0), 1 - 1e-9);
+  for (const opt of options) {
+    target -= opt.weight;
+    if (target < 0) return opt;
+  }
+  return options[options.length - 1];
+}
+
 // LLM-driven decision with a hard fallback: the game must never stall on an
-// AI turn, so every failure path returns fallbackAction.
+// AI turn, so every failure path returns fallbackAction. Output parsing is
+// three-tier: mixed policy (sampled server-side) -> legacy single action ->
+// fallback.
 export async function decideAiAction(
   state: GameState,
   userId: string,
@@ -171,15 +291,28 @@ export async function decideAiAction(
       ? cachedLessonsForPersona(persona.slug).slice(0, LESSON_INJECTION_MAX)
       : undefined;
   // Server-side roll, independent of LLM sampling: with the dynamic
-  // (phase/image/opponent-modulated) probability inject a bluff-line
-  // directive into this hand's context.
+  // (phase/image/opponent-modulated) probability inject a soft bluff bias
+  // into this hand's context.
   const bluffHint = bluffHintBreakdown(
     persona,
     state.phase,
     selfReview,
     opponentProfiles,
   );
-  const handDirective = persona !== null && decisionRng() < bluffHint.rate;
+  const bluffBias = persona !== null && decisionRng() < bluffHint.rate;
+
+  // Equity anchor is advisory only: a failure must never affect the
+  // decision. Skipped entirely when the policy switch is off so the legacy
+  // context shape is restored verbatim.
+  let equityHint: EquityHint | undefined;
+  if (config.aiPolicyEnabled) {
+    try {
+      equityHint =
+        buildEquityHint(state, userId, opponentProfiles) ?? undefined;
+    } catch {
+      equityHint = undefined;
+    }
+  }
 
   const meta = {
     username: me?.username ?? userId,
@@ -187,7 +320,7 @@ export async function decideAiAction(
     handNo: state.handNumber,
     toCall: me ? Math.max(0, state.currentBet - me.bet) : 0,
     personaSlug: persona?.slug,
-    handDirective,
+    bluffBias,
     bluffRate: persona ? Number(bluffHint.rate.toFixed(2)) : undefined,
     phaseFactor: persona ? bluffHint.phaseFactor : undefined,
     imageFactor: persona ? bluffHint.imageFactor : undefined,
@@ -197,13 +330,20 @@ export async function decideAiAction(
     result: AiAction,
     source: "llm" | "fallback",
     failReason?: AiFailReason,
-    llmRaw?: string,
+    detail?: {
+      llmRaw?: string;
+      outputFormat?: "policy" | "single";
+      policy?: { action: string; weight: number }[];
+    },
   ): AiAction => {
     recordAiDecision({
       ...meta,
       source,
       failReason,
-      llmRaw,
+      llmRaw: detail?.llmRaw,
+      outputFormat: detail?.outputFormat,
+      policy: detail?.policy,
+      equityPct: equityHint?.equityPct,
       finalAction: result.action,
     });
     return result;
@@ -216,8 +356,9 @@ export async function decideAiAction(
       opponentProfiles,
       selfReview,
       recentHands,
+      equityHint,
     );
-    if (handDirective) context.handDirective = HAND_DIRECTIVE_BLUFF;
+    if (bluffBias) context.bluffBias = BLUFF_BIAS_HINT;
 
     let timer: ReturnType<typeof setTimeout> | undefined;
     // Grace margin over the fetch-level abort so the outer race is the
@@ -227,7 +368,8 @@ export async function decideAiAction(
     });
     const raw = await Promise.race([
       callLlm(buildSystemPrompt(persona, lessons), JSON.stringify(context), {
-        temperature: persona?.temperature,
+        temperature: config.aiDecisionTemperature,
+        maxTokens: config.aiDecisionMaxTokens,
       }),
       timeout,
     ]);
@@ -235,8 +377,41 @@ export async function decideAiAction(
     if (!raw) return finish(fallback, "fallback", "no_response");
 
     const rawStr = JSON.stringify(raw);
+
+    // Tier 1: mixed policy.
+    if (config.aiPolicyEnabled) {
+      const policyParsed = policySchema.safeParse(raw);
+      if (policyParsed.success) {
+        const options = normalizePolicyOptions(
+          policyParsed.data.options,
+          availableActions,
+        );
+        if (options) {
+          const picked = samplePolicyOption(options, sampleRng());
+          return finish(
+            { action: picked.action, amount: picked.amount },
+            "llm",
+            undefined,
+            {
+              llmRaw: rawStr,
+              outputFormat: "policy",
+              policy: options.map((o) => ({
+                action: o.action,
+                weight: Math.round(o.weight * 1000) / 10,
+              })),
+            },
+          );
+        }
+        // Fewer than 2 legal options: the payload has no top-level action,
+        // so the single-action tier below cannot rescue it — fall through.
+      }
+    }
+
+    // Tier 2: legacy single action (compat path, also the only tier when the
+    // policy switch is off).
     const parsed = decisionSchema.safeParse(normalizeRaw(raw));
-    if (!parsed.success) return finish(fallback, "fallback", "schema", rawStr);
+    if (!parsed.success)
+      return finish(fallback, "fallback", "schema", { llmRaw: rawStr });
 
     const { action } = parsed.data;
     let { amount } = parsed.data;
@@ -245,7 +420,8 @@ export async function decideAiAction(
       // Clamp an off-target amount into the legal window instead of
       // discarding the model's aggressive intent into a fold.
       const opt = availableActions.find((a) => a.type === "raise");
-      if (!opt) return finish(fallback, "fallback", "illegal", rawStr);
+      if (!opt)
+        return finish(fallback, "fallback", "illegal", { llmRaw: rawStr });
       const lo = opt.min ?? 0;
       const hi = opt.max ?? lo;
       amount =
@@ -260,9 +436,12 @@ export async function decideAiAction(
     }
 
     if (!isActionAllowed(availableActions, action, amount))
-      return finish(fallback, "fallback", "illegal", rawStr);
+      return finish(fallback, "fallback", "illegal", { llmRaw: rawStr });
 
-    return finish({ action, amount }, "llm", undefined, rawStr);
+    return finish({ action, amount }, "llm", undefined, {
+      llmRaw: rawStr,
+      outputFormat: "single",
+    });
   } catch {
     return finish(fallback, "fallback", "error");
   }
