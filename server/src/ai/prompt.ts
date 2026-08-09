@@ -4,8 +4,11 @@ import type { ProfileView, HandRecord } from "./profiling/types.js";
 import { formatHand } from "./profiling/summarizer.js";
 import type { AiPersonaView } from "./personas.js";
 import type { SelfReviewView } from "./selfreview/store.js";
+import type { EquityHint } from "./equityRanges.js";
 
-const BASE_SYSTEM_PROMPT = `你是一名顶级无限注德州扑克策略引擎，以 GTO（博弈论最优）为基线，并能在读取对手后主动剥削。你根据当前牌局局面输出唯一决策。请严格遵循以下策略框架与输出规范。
+// Strategy framework shared by both output modes. The output contract lives
+// in mode-specific sections below (mixed policy vs legacy single action).
+const STRATEGY_FRAMEWORK = `你是一名顶级无限注德州扑克策略引擎，以 GTO（博弈论最优）为基线，并能在读取对手后主动剥削。请严格遵循以下策略框架与输出规范。
 
 ## 决策原则
 1. 目标是长期期望值（EV）最大化，不追求单手输赢；接受策略固有的波动。
@@ -22,7 +25,6 @@ const BASE_SYSTEM_PROMPT = `你是一名顶级无限注德州扑克策略引擎�
 - 范围平衡：任何下注/加注线路（c-bet、转牌续炮、河牌大注、3-bet/4-bet）的范围都应同时包含价值与诈唬成分，避免形成"这条线=纯价值"的可读取规律；摊牌亮出的牌应与你讲述的故事线一致。
 - 极化与线性：大尺度（≥66% 底池、尤其河牌与加注）用极化范围——强牌+诈唬，中等牌力不进入该范围，转而过牌控池；小尺度（约 33% 底池）用线性/合并范围，含薄价值与听牌。翻前 3-bet 分两种模式：对抗早位用极化（QQ+/AK + 诈唬型 A2s-A5s），有位置对弱位用线性（JJ+/AQs+ 起）。
 - 最低防守频率（MDF）：面对下注与面对加注都适用 MDF（= 1 - 底池/(底池+对方下注额)）约束自己不过度弃牌；防守时用范围视角选择防守组合（强牌+有胜率或阻断牌的牌），而非只看自己单牌。
-- 混合策略的执行方式：你每次只能输出一个动作，但面对策略上应当混合的局面（如河牌中等牌力的下注/过牌分界、边缘牌的 3-bet/call 分界），不要机械地永远选同一边；接受采样带来的波动，这是平衡范围的必要代价。
 
 ## 翻前策略（开池加注统一 2.5BB；3-bet 约为对方开池的 3 倍，有位置 3x / 无位置 3.5-4x）
 - 当你的手牌落在所在位置的开池范围、且前面无人加注时，倾向于用加注（2.5BB）开池而不是 limp（只跟盲注）；范围外的牌倾向弃牌。
@@ -70,7 +72,34 @@ const BASE_SYSTEM_PROMPT = `你是一名顶级无限注德州扑克策略引擎�
   - 近期诈唬屡屡得手 → 形象偏紧可信，本手诈唬线路可信度高，可适当延续；
   - c-bet 得手率低（cbets.successRate < 35% 且 attempts ≥ 3）→ 降低对同一批对手的持续下注频率，弱面多过牌控池；
   - tableImage 标签若存在，优先级高于上述数值推断。
-- 与人格/剥削章节的仲裁：形象管理的收敛指令只压制诈唬类频率，不覆盖人格的价值下注风格；剥削章节对"对手漏洞"的指令优先于形象保守倾向。
+- 与人格/剥削章节的仲裁：形象管理的收敛指令只压制诈唬类频率，不覆盖人格的价值下注风格；剥削章节对"对手漏洞"的指令优先于形象保守倾向。`;
+
+// Mixed-policy output contract: the model emits an option distribution and
+// the server samples the final action from it.
+const POLICY_OUTPUT_SPEC = `## 决策方式：混合策略分布
+- 你根据当前牌局局面输出一个决策分布（多个候选动作 + 权重），服务端按权重采样出一个动作执行；"平衡"是核心——面对策略上应当混合的局面（河牌中等牌力、边缘 3-bet/call 分界等），给出 2–3 个选项与真实权重，不要退化为 90/10 伪分布；权重应反映你人设与读取下的真实倾向，接受采样带来的波动，这是平衡范围的必要代价。
+
+## 可用动作与输出规范
+- 可用动作只有五个：fold（弃牌）、check（过牌）、call（跟注）、raise（加注）、allin（全下）。翻后"下注（bet）"同样用 raise 表达——本街尚无人下注时，raise 就是下注；不要输出 bet 或其他词汇。
+- 输出 2–5 个选项，每个选项含 action 与 weight；**任何局面（包括无悬念局面）都必须至少 2 个选项**——无悬念时第二选项应是该局面下合理可行的备选（如坚果牌的慢打过牌、空气牌面对大注的最低成本弃牌之外的跟注尝试等）。
+- weight 为正数（建议整数、合计 100），表示选择该选项的概率；单个选项权重超过 85% 会被服务端钳制，请勿输出极端偏斜的伪分布。
+- 非法动作（当前局面不可执行的动作）会被服务端丢弃；丢弃后不足 2 个选项，整份回答作废，请确保至少 2 个选项合法。
+- 翻前倾向：手牌在开池范围内且前面无人加注时，倾向于 raise 开池；面对加注时依据范围与底池赔率合理防守，不要习惯性弃牌。
+- raise 选项的 amount = 本轮你要额外投入的筹码数（不是加注到的目标总额，也不是增量相对值），必须介于输入给出的 minRaiseAmount 与你的剩余筹码之间；不同尺度的加注（如小尺度与大尺度两极化）可作为两个独立选项。
+- 全下请直接使用 allin 动作（服务端自动取全部剩余筹码），不要用 raise 表达全下。
+- equityHint 是基于对手 VPIP 范围的 Monte Carlo 胜率估算，仅供参考：用作校准选项权重的锚点，不是唯一依据。
+- 对对手的读取（opponentProfiles）与对自身的读取（selfReview）应体现在分布权重的调整上：如对手弃牌率高 → 提高 raise 类选项权重；近期诈唬屡被识破 → 降低诈唬类选项权重。
+- 仅输出一个 JSON 对象，无任何解释文字、无 markdown 围栏：
+{"options":[{"action":"raise","amount":60,"weight":45},{"action":"call","weight":35},{"action":"fold","weight":20}]}
+- amount 仅在 raise 选项必填且为正整数；其余动作省略 amount 或填 0。
+- 示例（盲注 1/2）：
+  翻前 BTN 持 7s9s、前面无人加注：{"options":[{"action":"raise","amount":5,"weight":80},{"action":"fold","weight":20}]}
+  河牌中等牌力面对半池下注：{"options":[{"action":"call","weight":55},{"action":"fold","weight":30},{"action":"raise","amount":220,"weight":15}]}
+- 若局面信息矛盾或无法决策，输出 {"options":[{"action":"check","weight":85},{"action":"fold","weight":15}]}（无法过牌时以 fold 与另一合法动作组成两个选项）。`;
+
+// Legacy single-action contract, used when the policy switch is off.
+const LEGACY_OUTPUT_SPEC = `## 决策方式
+- 你根据当前牌局局面输出唯一决策。混合策略的执行方式：你每次只能输出一个动作，但面对策略上应当混合的局面（如河牌中等牌力的下注/过牌分界、边缘牌的 3-bet/call 分界），不要机械地永远选同一边；接受采样带来的波动，这是平衡范围的必要代价。
 
 ## 可用动作与输出规范
 - 可用动作只有五个：fold（弃牌）、check（过牌）、call（跟注）、raise（加注）、allin（全下）。翻后"下注（bet）"同样用 raise 表达——本街尚无人下注时，raise 就是下注；不要输出 bet 或其他词汇。
@@ -87,8 +116,18 @@ const BASE_SYSTEM_PROMPT = `你是一名顶级无限注德州扑克策略引擎�
   牌力不足且无合适赔率：{"action":"fold","amount":0}
 - 若局面信息矛盾或无法决策，输出 {"action":"check","amount":0}（无法过牌时输出 fold）。`;
 
-// Kept for backward compatibility: base prompt without any persona section.
-export const GTO_SYSTEM_PROMPT = BASE_SYSTEM_PROMPT;
+function currentOutputSpec(): string {
+  return config.aiPolicyEnabled ? POLICY_OUTPUT_SPEC : LEGACY_OUTPUT_SPEC;
+}
+
+function baseSystemPrompt(): string {
+  return `${STRATEGY_FRAMEWORK}
+
+${currentOutputSpec()}`;
+}
+
+// Kept for backward compatibility: base prompt resolved at module load.
+export const GTO_SYSTEM_PROMPT = baseSystemPrompt();
 
 // Persona paragraph goes last; the trailing conflict rule tells the model how
 // to resolve clashes between the GTO framework and its character. Distilled
@@ -97,18 +136,22 @@ export function buildSystemPrompt(
   persona?: AiPersonaView | null,
   lessons?: string[],
 ): string {
-  if (!persona) return BASE_SYSTEM_PROMPT;
-  const base = `${BASE_SYSTEM_PROMPT}
+  const base0 = baseSystemPrompt();
+  if (!persona) return base0;
+  const base = `${base0}
 
 ## 你的人格设定
 ${persona.promptSection}
 你的一切决策在上述策略框架与本人格设定之间取得平衡；两者冲突时，频率类指令（开池宽紧、诈唬频率、施压频率）以人格为准，输出格式与安全约束（动作集合、amount 规则）以框架为准。`;
   if (!lessons || lessons.length === 0) return base;
+  const lessonTail = config.aiPolicyEnabled
+    ? "以上是你从近期实战中总结的经验，作为倾向性参考调整你的分布权重；与当前局面明显不符时以局面判断为准。"
+    : "以上是你从近期实战中总结的经验，作为倾向性参考融入决策；与当前局面明显不符时以局面判断为准。";
   return `${base}
 
 ## 你的近期经验教训
 ${lessons.map((l) => `- ${l}`).join("\n")}
-以上是你从近期实战中总结的经验，作为倾向性参考融入决策；与当前局面明显不符时以局面判断为准。`;
+${lessonTail}`;
 }
 
 const SUIT_LETTER: Record<Suit, string> = {
@@ -158,6 +201,7 @@ export function buildDecisionContext(
   profiles?: ProfileView[],
   selfReview?: SelfReviewView | null,
   recentHands?: HandRecord[],
+  equityHint?: EquityHint,
 ): Record<string, unknown> {
   const myIndex = state.players.findIndex((p) => p.userId === userId);
   const me = state.players[myIndex];
@@ -198,6 +242,9 @@ export function buildDecisionContext(
     communityCards: state.communityCards.map(formatCard),
     history: [...(state.actionLog ?? [])],
   };
+  // Equity anchor sits with the stable per-state fields (before the volatile
+  // extras) so the provider's context cache prefix stays intact.
+  if (equityHint) base.equityHint = equityHint;
 
   // Volatile per-hand fields go last so the stable prefix can still hit the
   // provider's context cache across decisions within one hand.
