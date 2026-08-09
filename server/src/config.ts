@@ -34,6 +34,22 @@ export const config = {
     process.env.AI_RECENT_HANDS_IN_CONTEXT || "3",
     10,
   ),
+  // Mixed-policy decision: uniform sampling temperature (overrides persona
+  // temperature; persona differences are carried by the option weights).
+  aiDecisionTemperature: parseFloat(
+    process.env.AI_DECISION_TEMPERATURE || "0.8",
+  ),
+  aiDecisionMaxTokens: parseInt(
+    process.env.AI_DECISION_MAX_TOKENS || "350",
+    10,
+  ),
+  // Kill switch: false restores the legacy single-action output format.
+  aiPolicyEnabled: (process.env.AI_POLICY_ENABLED ?? "true") !== "false",
+  // Equity anchor Monte-Carlo iterations on the decision hot path.
+  aiEquityDecisionIterations: parseInt(
+    process.env.AI_EQUITY_DECISION_ITERATIONS || "250",
+    10,
+  ),
   aiSelfStatsWindow: parseInt(process.env.AI_SELF_STATS_WINDOW || "20", 10),
   aiEvolveEveryHands: parseInt(process.env.AI_EVOLVE_EVERY_HANDS || "20", 10),
   // Global reflection cycle: one LLM call over all personas every N settled
