@@ -4,6 +4,7 @@ import {
   buildSystemPrompt,
   GTO_SYSTEM_PROMPT,
 } from "../ai/prompt.js";
+import { config } from "../config.js";
 import type { AiPersonaView } from "../ai/personas.js";
 import type { GameState, PlayerState } from "../poker/types.js";
 
@@ -178,9 +179,10 @@ describe("buildDecisionContext", () => {
 });
 
 describe("GTO_SYSTEM_PROMPT", () => {
-  it("declares the exact JSON output contract and all five actions", () => {
+  it("declares the policy distribution output contract and all five actions", () => {
+    expect(GTO_SYSTEM_PROMPT).toContain("混合策略分布");
     expect(GTO_SYSTEM_PROMPT).toContain(
-      '{"action":"fold|check|call|raise|allin","amount":0}',
+      '{"options":[{"action":"raise","amount":60,"weight":45}',
     );
     expect(GTO_SYSTEM_PROMPT).toContain("fold（弃牌）");
     expect(GTO_SYSTEM_PROMPT).toContain("allin（全下）");
@@ -188,6 +190,12 @@ describe("GTO_SYSTEM_PROMPT", () => {
 
   it("explains the raise amount semantics used by the engine", () => {
     expect(GTO_SYSTEM_PROMPT).toContain("本轮你要额外投入的筹码数");
+  });
+
+  it("enforces anti-degenerate distribution constraints", () => {
+    expect(GTO_SYSTEM_PROMPT).toContain("至少 2 个选项");
+    expect(GTO_SYSTEM_PROMPT).toContain("85%");
+    expect(GTO_SYSTEM_PROMPT).toContain("90/10 伪分布");
   });
 });
 
@@ -283,9 +291,9 @@ describe("GTO_SYSTEM_PROMPT strategy sections", () => {
     expect(GTO_SYSTEM_PROMPT).toContain("stats.hands ≥ 15");
   });
 
-  it("keeps the exact five-action JSON contract", () => {
+  it("keeps the five-action set in the policy contract", () => {
     expect(GTO_SYSTEM_PROMPT).toContain(
-      '{"action":"fold|check|call|raise|allin","amount":0}',
+      '{"options":[{"action":"raise","amount":60,"weight":45}',
     );
   });
 });
@@ -325,7 +333,43 @@ describe("buildSystemPrompt", () => {
   it("keeps the output contract intact in persona prompts", () => {
     const prompt = buildSystemPrompt(persona);
     expect(prompt).toContain(
-      '{"action":"fold|check|call|raise|allin","amount":0}',
+      '{"options":[{"action":"raise","amount":60,"weight":45}',
+    );
+  });
+});
+
+describe("output spec switching", () => {
+  it("reverts to the legacy single-action contract when the switch is off", () => {
+    const prev = config.aiPolicyEnabled;
+    config.aiPolicyEnabled = false;
+    try {
+      const prompt = buildSystemPrompt();
+      expect(prompt).toContain(
+        '{"action":"fold|check|call|raise|allin","amount":0}',
+      );
+      expect(prompt).not.toContain('"options"');
+      // Strategy framework is shared by both modes.
+      expect(prompt).toContain("GTO 核心支柱");
+    } finally {
+      config.aiPolicyEnabled = prev;
+    }
+  });
+});
+
+describe("buildDecisionContext equityHint", () => {
+  it("injects the hint when provided and omits it otherwise", () => {
+    const hint = { equityPct: 63, basis: "vpip-range" as const, opponents: 1 };
+    const ctx = buildDecisionContext(
+      state(),
+      "ai1",
+      undefined,
+      undefined,
+      undefined,
+      hint,
+    );
+    expect(ctx.equityHint).toEqual(hint);
+    expect(buildDecisionContext(state(), "ai1")).not.toHaveProperty(
+      "equityHint",
     );
   });
 });

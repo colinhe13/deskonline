@@ -1,7 +1,13 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 vi.mock("../config.js", () => ({
-  config: { aiTimeoutMs: 10 },
+  config: {
+    aiTimeoutMs: 10,
+    aiPolicyEnabled: true,
+    aiDecisionTemperature: 0.8,
+    aiDecisionMaxTokens: 350,
+    aiEquityDecisionIterations: 10,
+  },
 }));
 
 vi.mock("../ai/llm.client.js", () => ({
@@ -11,9 +17,14 @@ vi.mock("../ai/llm.client.js", () => ({
 import {
   decideAiAction,
   fallbackAction,
+  normalizePolicyOptions,
+  samplePolicyOption,
   setAiDecisionRngForTests,
+  setAiPolicySampleRngForTests,
+  POLICY_MAX_SINGLE_WEIGHT,
 } from "../ai/decision.js";
 import { callLlm } from "../ai/llm.client.js";
+import { config } from "../config.js";
 import { bindUserPersona, resetPersonasForTests } from "../ai/personas.js";
 import type { GameState, ActionOption } from "../poker/types.js";
 
@@ -76,12 +87,215 @@ describe("fallbackAction", () => {
   });
 });
 
-describe("decideAiAction", () => {
+describe("normalizePolicyOptions", () => {
+  it("normalizes weights into probabilities", () => {
+    const opts = normalizePolicyOptions(
+      [
+        { action: "check", weight: 3 },
+        { action: "fold", weight: 1 },
+      ],
+      withCheck,
+    );
+    expect(opts).not.toBeNull();
+    expect(opts![0]).toMatchObject({ action: "check", weight: 0.75 });
+    expect(opts![1]).toMatchObject({ action: "fold", weight: 0.25 });
+  });
+
+  it("normalizes odd weight scales (not summing to 100)", () => {
+    const opts = normalizePolicyOptions(
+      [
+        { action: "check", weight: 3 },
+        { action: "fold", weight: 7 },
+      ],
+      withCheck,
+    );
+    expect(opts).not.toBeNull();
+    expect(opts![0].weight).toBeCloseTo(0.3, 6);
+    expect(opts![1].weight).toBeCloseTo(0.7, 6);
+  });
+
+  it("caps a near-certain option at 85% even with a microscopic rival", () => {
+    const opts = normalizePolicyOptions(
+      [
+        { action: "check", weight: 1 },
+        { action: "fold", weight: 1e-9 },
+      ],
+      withCheck,
+    );
+    expect(opts).not.toBeNull();
+    expect(opts![0].weight).toBeCloseTo(POLICY_MAX_SINGLE_WEIGHT, 6);
+    expect(opts![1].weight).toBeCloseTo(1 - POLICY_MAX_SINGLE_WEIGHT, 6);
+  });
+
+  it("caps a dominant option at 85% and redistributes proportionally", () => {
+    // call is not available in withCheck, so it is dropped before capping;
+    // check (90/96) and fold (6/96) survive, then check is capped at 85%.
+    const opts = normalizePolicyOptions(
+      [
+        { action: "check", weight: 90 },
+        { action: "fold", weight: 6 },
+        { action: "call", weight: 4 },
+      ],
+      withCheck,
+    );
+    expect(opts).not.toBeNull();
+    const byAction = Object.fromEntries(opts!.map((o) => [o.action, o.weight]));
+    expect(byAction.check).toBeCloseTo(POLICY_MAX_SINGLE_WEIGHT, 6);
+    // check's excess goes entirely to the only survivor (fold).
+    expect(byAction.fold).toBeCloseTo(1 - POLICY_MAX_SINGLE_WEIGHT, 6);
+    const total = opts!.reduce((s, o) => s + o.weight, 0);
+    expect(total).toBeCloseTo(1, 6);
+  });
+
+  it("redistributes cap excess proportionally across multiple survivors", () => {
+    const opts = normalizePolicyOptions(
+      [
+        { action: "fold", weight: 90 },
+        { action: "call", weight: 6 },
+        { action: "raise", weight: 4, amount: 10 },
+      ],
+      noCheck,
+    );
+    expect(opts).not.toBeNull();
+    const byAction = Object.fromEntries(opts!.map((o) => [o.action, o.weight]));
+    expect(byAction.fold).toBeCloseTo(POLICY_MAX_SINGLE_WEIGHT, 6);
+    // 5% excess redistributed 6:4 → +3% / +2%.
+    expect(byAction.call).toBeCloseTo(0.06 + 0.03, 6);
+    expect(byAction.raise).toBeCloseTo(0.04 + 0.02, 6);
+    const total = opts!.reduce((s, o) => s + o.weight, 0);
+    expect(total).toBeCloseTo(1, 6);
+  });
+
+  it("keeps every option at or below the cap", () => {
+    const opts = normalizePolicyOptions(
+      [
+        { action: "fold", weight: 95 },
+        { action: "call", weight: 5 },
+      ],
+      noCheck,
+    );
+    expect(opts).not.toBeNull();
+    for (const o of opts!)
+      expect(o.weight).toBeLessThanOrEqual(POLICY_MAX_SINGLE_WEIGHT + 1e-9);
+    expect(opts!.reduce((s, o) => s + o.weight, 0)).toBeCloseTo(1, 6);
+  });
+
+  it("drops illegal options and renormalizes the survivors", () => {
+    // check is unavailable in noCheck; fold/call survive.
+    const opts = normalizePolicyOptions(
+      [
+        { action: "check", weight: 50 },
+        { action: "fold", weight: 30 },
+        { action: "call", weight: 20 },
+      ],
+      noCheck,
+    );
+    expect(opts).not.toBeNull();
+    expect(opts!.map((o) => o.action)).toEqual(["fold", "call"]);
+    expect(opts![0].weight).toBeCloseTo(0.6, 6);
+    expect(opts![1].weight).toBeCloseTo(0.4, 6);
+  });
+
+  it("returns null when fewer than 2 legal options survive", () => {
+    expect(
+      normalizePolicyOptions([{ action: "fold", weight: 100 }], noCheck),
+    ).toBeNull();
+    expect(
+      normalizePolicyOptions(
+        [
+          { action: "check", weight: 60 },
+          { action: "call", weight: 40 },
+        ],
+        withCheck, // call is not available in withCheck
+      ),
+    ).toBeNull();
+    expect(normalizePolicyOptions([], withCheck)).toBeNull();
+  });
+
+  it("maps action aliases inside options", () => {
+    const opts = normalizePolicyOptions(
+      [
+        { action: "bet", weight: 60, amount: 10 },
+        { action: "all-in", weight: 40 },
+      ],
+      withCheck,
+    );
+    expect(opts).not.toBeNull();
+    expect(opts!.map((o) => o.action)).toEqual(["raise", "allin"]);
+    expect(opts![1].amount).toBe(100);
+  });
+
+  it("clamps a raise option amount into the legal window", () => {
+    const opts = normalizePolicyOptions(
+      [
+        { action: "raise", weight: 60, amount: 1 }, // below min 2
+        { action: "raise", weight: 40, amount: 500 }, // above max 100
+      ],
+      withCheck,
+    );
+    expect(opts).not.toBeNull();
+    expect(opts![0].amount).toBe(2);
+    expect(opts![1].amount).toBe(100);
+  });
+
+  it("defaults an omitted raise amount to the minimum", () => {
+    const opts = normalizePolicyOptions(
+      [
+        { action: "raise", weight: 60 },
+        { action: "fold", weight: 40 },
+      ],
+      withCheck,
+    );
+    expect(opts).not.toBeNull();
+    expect(opts![0].amount).toBe(2);
+  });
+
+  it("returns null on a non-positive total weight", () => {
+    expect(
+      normalizePolicyOptions(
+        [
+          { action: "check", weight: -1 },
+          { action: "fold", weight: -2 },
+        ],
+        withCheck,
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("samplePolicyOption", () => {
+  const options = [
+    { action: "raise" as const, weight: 0.5, amount: 10 },
+    { action: "call" as const, weight: 0.3 },
+    { action: "fold" as const, weight: 0.2 },
+  ];
+
+  it("picks by cumulative weight", () => {
+    expect(samplePolicyOption(options, 0.0).action).toBe("raise");
+    expect(samplePolicyOption(options, 0.49).action).toBe("raise");
+    expect(samplePolicyOption(options, 0.5).action).toBe("call");
+    expect(samplePolicyOption(options, 0.79).action).toBe("call");
+    expect(samplePolicyOption(options, 0.8).action).toBe("fold");
+    expect(samplePolicyOption(options, 0.99999999).action).toBe("fold");
+  });
+
+  it("clamps out-of-range rolls", () => {
+    expect(samplePolicyOption(options, -5).action).toBe("raise");
+    expect(samplePolicyOption(options, 7).action).toBe("fold");
+  });
+});
+
+describe("decideAiAction legacy single-action compat path", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it("passes through a legal LLM decision", async () => {
+  afterEach(() => {
+    setAiPolicySampleRngForTests();
+    setAiDecisionRngForTests();
+  });
+
+  it("passes through a legal single-action LLM decision", async () => {
     vi.mocked(callLlm).mockResolvedValue({ action: "raise", amount: 10 });
     await expect(decideAiAction(state(), "ai1", withCheck)).resolves.toEqual({
       action: "raise",
@@ -230,6 +444,158 @@ describe("decideAiAction", () => {
   });
 });
 
+describe("decideAiAction policy path", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    setAiPolicySampleRngForTests();
+    setAiDecisionRngForTests();
+  });
+
+  it("samples the picked option from a valid distribution", async () => {
+    setAiPolicySampleRngForTests(() => 0.4);
+    vi.mocked(callLlm).mockResolvedValue({
+      options: [
+        { action: "raise", amount: 10, weight: 50 },
+        { action: "check", weight: 30 },
+        { action: "fold", weight: 20 },
+      ],
+    });
+    await expect(decideAiAction(state(), "ai1", withCheck)).resolves.toEqual({
+      action: "raise",
+      amount: 10,
+    });
+  });
+
+  it("sampling lands on later options by cumulative weight", async () => {
+    setAiPolicySampleRngForTests(() => 0.95);
+    vi.mocked(callLlm).mockResolvedValue({
+      options: [
+        { action: "raise", amount: 10, weight: 50 },
+        { action: "check", weight: 30 },
+        { action: "fold", weight: 20 },
+      ],
+    });
+    await expect(decideAiAction(state(), "ai1", withCheck)).resolves.toEqual({
+      action: "fold",
+    });
+  });
+
+  it("drops illegal options and samples among the survivors", async () => {
+    setAiPolicySampleRngForTests(() => 0.99);
+    vi.mocked(callLlm).mockResolvedValue({
+      options: [
+        { action: "check", weight: 50 }, // illegal under noCheck
+        { action: "call", weight: 30 },
+        { action: "fold", weight: 20 },
+      ],
+    });
+    await expect(decideAiAction(state(), "ai1", noCheck)).resolves.toEqual({
+      action: "fold",
+    });
+  });
+
+  it("falls back when fewer than 2 legal options survive", async () => {
+    vi.mocked(callLlm).mockResolvedValue({
+      options: [{ action: "check", weight: 100 }], // check illegal under noCheck
+    });
+    await expect(decideAiAction(state(), "ai1", noCheck)).resolves.toEqual({
+      action: "fold",
+    });
+  });
+
+  it("falls back on a malformed distribution (bad weights)", async () => {
+    vi.mocked(callLlm).mockResolvedValue({
+      options: [
+        { action: "check", weight: -5 },
+        { action: "fold", weight: "lots" },
+      ],
+    });
+    await expect(decideAiAction(state(), "ai1", withCheck)).resolves.toEqual({
+      action: "check",
+    });
+  });
+
+  it("falls back on adversarial payloads without throwing", async () => {
+    const payloads: unknown[] = [
+      { options: "not-an-array" },
+      { options: null },
+      { options: [] },
+      { options: [{}, {}, {}] },
+      { options: [{ action: "check" }] }, // no weight
+      {
+        options: [
+          { action: "check", weight: 0 },
+          { action: "fold", weight: 0 },
+        ],
+      },
+      {
+        options: Array.from({ length: 6 }, () => ({
+          action: "fold",
+          weight: 1,
+        })),
+      }, // > 5 options
+    ];
+    for (const payload of payloads) {
+      vi.mocked(callLlm).mockResolvedValue(payload as Record<string, unknown>);
+      await expect(decideAiAction(state(), "ai1", withCheck)).resolves.toEqual({
+        action: "check",
+      });
+    }
+  });
+
+  it("uses the unified temperature and 350 max tokens", async () => {
+    setAiDecisionRngForTests(() => 0.999);
+    vi.mocked(callLlm).mockResolvedValue({
+      options: [
+        { action: "check", weight: 60 },
+        { action: "fold", weight: 40 },
+      ],
+    });
+    await decideAiAction(state(), "ai1", withCheck);
+    const [, , opts] = vi.mocked(callLlm).mock.calls[0];
+    expect(opts).toMatchObject({ temperature: 0.8, maxTokens: 350 });
+  });
+
+  it("reverts to the legacy contract when aiPolicyEnabled is false", async () => {
+    const prev = config.aiPolicyEnabled;
+    config.aiPolicyEnabled = false;
+    try {
+      vi.mocked(callLlm).mockResolvedValue({ action: "check", amount: 0 });
+      await decideAiAction(state(), "ai1", withCheck);
+      const [systemPrompt, userContent] = vi.mocked(callLlm).mock.calls[0];
+      expect(systemPrompt).toContain(
+        '{"action":"fold|check|call|raise|allin","amount":0}',
+      );
+      expect(systemPrompt).not.toContain('"options"');
+      expect(userContent).not.toContain("equityHint");
+    } finally {
+      config.aiPolicyEnabled = prev;
+    }
+  });
+
+  it("ignores a policy payload entirely when aiPolicyEnabled is false", async () => {
+    const prev = config.aiPolicyEnabled;
+    config.aiPolicyEnabled = false;
+    try {
+      vi.mocked(callLlm).mockResolvedValue({
+        options: [
+          { action: "fold", weight: 60 },
+          { action: "check", weight: 40 },
+        ],
+      });
+      // Policy schema skipped, single-action parse fails -> fallback.
+      await expect(decideAiAction(state(), "ai1", withCheck)).resolves.toEqual({
+        action: "check",
+      });
+    } finally {
+      config.aiPolicyEnabled = prev;
+    }
+  });
+});
+
 describe("decideAiAction persona injection", () => {
   const maniac = {
     id: "p1",
@@ -239,6 +605,9 @@ describe("decideAiAction persona injection", () => {
     promptSection: "你是一名疯狂型玩家PERSONA_MARKER。",
     temperature: 1.0,
     bluffHintRate: 0.4,
+    seedTemperature: 1.0,
+    seedBluffHintRate: 0.4,
+    evolvedAt: null,
   };
 
   beforeEach(() => {
@@ -249,44 +618,48 @@ describe("decideAiAction persona injection", () => {
 
   afterEach(() => {
     setAiDecisionRngForTests();
+    setAiPolicySampleRngForTests();
     resetPersonasForTests();
   });
 
-  it("uses the persona system prompt and temperature", async () => {
-    setAiDecisionRngForTests(() => 0.999); // no bluff directive
+  it("uses the persona system prompt but the unified temperature", async () => {
+    setAiDecisionRngForTests(() => 0.999); // no bluff bias
     vi.mocked(callLlm).mockResolvedValue({ action: "check", amount: 0 });
     await decideAiAction(state(), "ai1", withCheck);
     const [systemPrompt, , opts] = vi.mocked(callLlm).mock.calls[0];
     expect(systemPrompt).toContain("PERSONA_MARKER");
     expect(systemPrompt).toContain("你的人格设定");
-    expect(opts).toMatchObject({ temperature: 1.0 });
+    expect(opts).toMatchObject({ temperature: 0.8 });
   });
 
-  it("injects the bluff directive when the roll lands under bluffHintRate", async () => {
+  it("injects the soft bluff bias when the roll lands under bluffHintRate", async () => {
     setAiDecisionRngForTests(() => 0.1);
     vi.mocked(callLlm).mockResolvedValue({ action: "check", amount: 0 });
     await decideAiAction(state(), "ai1", withCheck);
     const userContent = vi.mocked(callLlm).mock.calls[0][1];
-    expect(userContent).toContain("handDirective");
-    expect(userContent).toContain("诈唬线路");
+    expect(userContent).toContain("bluffBias");
+    expect(userContent).toContain("候选之一");
+    // Soft bias must not demand following through.
+    expect(userContent).not.toContain("贯彻到底");
   });
 
-  it("skips the bluff directive when the roll lands above bluffHintRate", async () => {
+  it("skips the bluff bias when the roll lands above bluffHintRate", async () => {
     setAiDecisionRngForTests(() => 0.9);
     vi.mocked(callLlm).mockResolvedValue({ action: "check", amount: 0 });
     await decideAiAction(state(), "ai1", withCheck);
     const userContent = vi.mocked(callLlm).mock.calls[0][1];
-    expect(userContent).not.toContain("handDirective");
+    expect(userContent).not.toContain("bluffBias");
   });
 
-  it("falls back to the base prompt without temperature override for unbound users", async () => {
+  it("falls back to the base prompt for unbound users", async () => {
     setAiDecisionRngForTests(() => 0); // would fire if a persona existed
     vi.mocked(callLlm).mockResolvedValue({ action: "check", amount: 0 });
     await decideAiAction(state(), "u2", withCheck);
     const [systemPrompt, userContent, opts] = vi.mocked(callLlm).mock.calls[0];
     expect(systemPrompt).not.toContain("## 你的人格设定");
     expect(systemPrompt).not.toContain("PERSONA_MARKER");
-    expect(userContent).not.toContain("handDirective");
-    expect(opts?.temperature).toBeUndefined();
+    expect(userContent).not.toContain("bluffBias");
+    // Unified temperature applies regardless of persona binding.
+    expect(opts).toMatchObject({ temperature: 0.8 });
   });
 });

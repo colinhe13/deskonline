@@ -1,7 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 vi.mock("../config.js", () => ({
-  config: { aiTimeoutMs: 10, aiReflectionEnabled: true },
+  config: {
+    aiTimeoutMs: 10,
+    aiReflectionEnabled: true,
+    aiPolicyEnabled: true,
+    aiDecisionTemperature: 0.8,
+    aiDecisionMaxTokens: 350,
+    aiEquityDecisionIterations: 0,
+  },
 }));
 
 vi.mock("../ai/llm.client.js", () => ({
@@ -104,8 +111,10 @@ describe("buildSystemPrompt lesson section", () => {
     expect(prompt).toContain("- 经验二");
     // Output contract stays intact.
     expect(prompt).toContain(
-      '{"action":"fold|check|call|raise|allin","amount":0}',
+      '{"options":[{"action":"raise","amount":60,"weight":45}',
     );
+    // Lessons are framed as distribution-weight tendencies in policy mode.
+    expect(prompt).toContain("分布权重");
   });
 });
 
