@@ -222,6 +222,23 @@ export function positionOf(
 const OPPONENT_PROFILE_GUIDANCE =
   "opponentProfiles 是你对同桌对手积累的行为统计与风格评价。样本充足时（stats.hands ≥ 15），按系统提示词『剥削策略』章节的量化规则果断偏离 GTO 基线，把对手漏洞剥削到极限；样本不足时才回退 GTO 基线。opponentProfiles 可能包含 AI 对手；对 AI 的读取同样基于其已观察到的行为样本，按同一套剥削规则执行，不因其是 AI 而区别对待。";
 
+// Betting initiative: being the preflop aggressor drives postflop c-bet
+// decisions, but inferring it from the raw history strings is error-prone
+// for the model. Preflop segment = entries before the first phase separator.
+export function preflopInitiative(
+  actionLog: string[] | undefined,
+  username: string,
+): boolean {
+  if (!actionLog) return false;
+  let lastRaiser: string | null = null;
+  for (const entry of actionLog) {
+    if (entry.startsWith("---")) break;
+    const m = /^(.+) (?:raise|allin)/.exec(entry);
+    if (m) lastRaiser = m[1];
+  }
+  return lastRaiser === username;
+}
+
 // Assembles the AI-visible situation. Opponents' hole cards are NEVER
 // included — mirrors the getStateForPlayer isolation guarantee.
 export function buildDecisionContext(
@@ -267,6 +284,10 @@ export function buildDecisionContext(
   const committed =
     toCall > 0 &&
     (toCall >= me.chips * 0.5 || (sprRaw !== null && sprRaw <= 2));
+  // Postflop only: preflop decisions have no c-bet concept.
+  const initiative =
+    state.phase !== "preflop" &&
+    preflopInitiative(state.actionLog, me.username);
 
   const base: Record<string, unknown> = {
     phase: state.phase,
@@ -289,6 +310,7 @@ export function buildDecisionContext(
     ...(spr !== null ? { spr } : {}),
     ...(requiredEquityPct !== undefined ? { requiredEquityPct } : {}),
     ...(committed ? { committed: true } : {}),
+    ...(initiative ? { initiative: true } : {}),
     opponents: state.players
       .filter((p) => p.userId !== userId)
       .map((p) => ({

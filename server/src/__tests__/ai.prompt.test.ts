@@ -232,6 +232,51 @@ describe("buildDecisionContext derived depth/odds fields", () => {
   });
 });
 
+describe("buildDecisionContext initiative", () => {
+  type Ctx = { initiative?: boolean };
+
+  it("flags initiative when I was the last preflop raiser", () => {
+    const s = state({
+      actionLog: [
+        "SB (h) posts 1",
+        "BB (h) posts 2",
+        "AI_XiaoZhi raise 6",
+        "human2 call 4",
+        "--- flop ---",
+        "human2 check",
+      ],
+    });
+    const ctx = buildDecisionContext(s, "ai1") as Ctx;
+    expect(ctx.initiative).toBe(true);
+  });
+
+  it("omits initiative when an opponent was the last preflop raiser", () => {
+    const s = state({
+      actionLog: [
+        "SB (h) posts 1",
+        "BB (h) posts 2",
+        "human2 raise 6",
+        "AI_XiaoZhi call 4",
+        "--- flop ---",
+      ],
+    });
+    expect((buildDecisionContext(s, "ai1") as Ctx).initiative).toBeUndefined();
+  });
+
+  it("omits initiative in limped pots and during preflop", () => {
+    const limp = state({
+      actionLog: ["SB (h) posts 1", "BB (h) posts 2", "--- flop ---"],
+    });
+    expect((buildDecisionContext(limp, "ai1") as Ctx).initiative).toBeUndefined();
+
+    const pf = state({
+      phase: "preflop",
+      actionLog: ["SB (h) posts 1", "BB (h) posts 2", "AI_XiaoZhi raise 6"],
+    });
+    expect((buildDecisionContext(pf, "ai1") as Ctx).initiative).toBeUndefined();
+  });
+});
+
 describe("GTO_SYSTEM_PROMPT", () => {
   it("declares the policy distribution output contract and all five actions", () => {
     expect(GTO_SYSTEM_PROMPT).toContain("混合策略分布");
