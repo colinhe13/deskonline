@@ -18,6 +18,12 @@ import {
 import type { ProfileView, HandRecord } from "./profiling/types.js";
 import type { SelfReviewView } from "./selfreview/store.js";
 import { buildEquityHint, type EquityHint } from "./equityRanges.js";
+import {
+  resolveSizing,
+  snapAmount,
+  isSizingToken,
+  type SizingContext,
+} from "./sizing.js";
 
 export interface AiAction {
   action: PlayerActionType;
@@ -30,17 +36,21 @@ export interface PolicyOption {
   action: PlayerActionType;
   weight: number;
   amount?: number;
+  // Sizing token the raise was resolved from (see sizing.ts).
+  size?: string;
 }
 
 const decisionSchema = z.object({
   action: z.enum(["fold", "check", "call", "raise", "allin"]),
   amount: z.number().finite().optional(),
+  size: z.string().optional(),
 });
 
 const policyOptionSchema = z.object({
   action: z.enum(["fold", "check", "call", "raise", "allin"]),
   weight: z.number().positive().finite(),
   amount: z.number().finite().optional(),
+  size: z.string().optional(),
 });
 
 const policySchema = z.object({
@@ -187,41 +197,63 @@ interface RawPolicyOption {
   action: string;
   weight: number;
   amount?: number;
+  size?: string;
 }
 
 // Validates and normalizes a raw policy into a samplable distribution:
-// alias mapping, per-option legality (raise amounts clamped into the legal
-// window), a hard floor of 2 legal options, weights normalized to
-// probabilities with POLICY_MAX_SINGLE_WEIGHT cap and proportional
-// redistribution. Returns null when fewer than 2 options survive.
+// alias mapping, raise sizing resolved through the fixed ladder (size token,
+// or a legacy amount snapped to the nearest tier), per-option legality, a
+// hard floor of 2 legal options, weights normalized to probabilities with
+// POLICY_MAX_SINGLE_WEIGHT cap and proportional redistribution. Returns null
+// when fewer than 2 options survive.
 export function normalizePolicyOptions(
   rawOptions: RawPolicyOption[],
   availableActions: ActionOption[],
+  sizingCtx: SizingContext,
 ): PolicyOption[] | null {
   const legal: {
     action: PlayerActionType;
     rawWeight: number;
     amount?: number;
+    size?: string;
   }[] = [];
+  const seen = new Set<string>();
   for (const raw of rawOptions) {
     const lowered =
       typeof raw.action === "string" ? raw.action.trim().toLowerCase() : "";
-    const action = (ACTION_ALIASES[lowered] ?? lowered) as PlayerActionType;
+    let action = (ACTION_ALIASES[lowered] ?? lowered) as PlayerActionType;
     let amount = raw.amount;
+    let size: string | undefined;
     if (action === "raise") {
-      const opt = availableActions.find((a) => a.type === "raise");
-      if (!opt) continue;
-      const lo = opt.min ?? 0;
-      const hi = opt.max ?? lo;
-      amount =
-        amount === undefined || !Number.isFinite(amount)
-          ? lo
-          : Math.min(Math.max(Math.round(amount), lo), hi);
+      const trimmed = typeof raw.size === "string" ? raw.size.trim() : "";
+      let resolved = isSizingToken(trimmed)
+        ? resolveSizing(trimmed, sizingCtx)
+        : null;
+      // Compat: a legacy free-form amount snaps to the nearest tier.
+      if (!resolved && raw.amount !== undefined) {
+        resolved = snapAmount(raw.amount, sizingCtx);
+      }
+      // Missing or unusable size: drop this option rather than guess.
+      if (!resolved) continue;
+      if (resolved.kind === "allin") {
+        action = "allin";
+        amount =
+          availableActions.find((a) => a.type === "allin")?.amount ??
+          resolved.amount;
+      } else {
+        amount = resolved.amount;
+      }
+      size = resolved.token;
     } else if (action === "allin") {
       amount = availableActions.find((a) => a.type === "allin")?.amount;
     }
+    // Tiers collapsing onto the same action+amount keep the first (smallest)
+    // one only.
+    const key = `${action}:${amount ?? "na"}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
     if (!isActionAllowed(availableActions, action, amount)) continue;
-    legal.push({ action, rawWeight: raw.weight, amount });
+    legal.push({ action, rawWeight: raw.weight, amount, size });
   }
 
   if (legal.length < 2) return null;
@@ -253,6 +285,7 @@ export function normalizePolicyOptions(
     action: o.action,
     weight: probs[i],
     amount: o.amount,
+    size: o.size,
   }));
 }
 
@@ -314,6 +347,18 @@ export async function decideAiAction(
     }
   }
 
+  // Sizing ladder context for resolving size tokens in both output formats.
+  // Uses only this player's own view of the state.
+  const sizingCtx: SizingContext = {
+    phase: state.phase,
+    pot: state.pot,
+    bigBlind: state.bigBlind,
+    currentBet: state.currentBet,
+    playerBet: me?.bet ?? 0,
+    chips: me?.chips ?? 0,
+    minRaise: state.minRaise,
+  };
+
   const meta = {
     username: me?.username ?? userId,
     phase: state.phase,
@@ -334,7 +379,8 @@ export async function decideAiAction(
     detail?: {
       llmRaw?: string;
       outputFormat?: "policy" | "single";
-      policy?: { action: string; weight: number }[];
+      policy?: { action: string; weight: number; size?: string }[];
+      size?: string;
     },
   ): AiAction => {
     recordAiDecision({
@@ -344,6 +390,7 @@ export async function decideAiAction(
       llmRaw: detail?.llmRaw,
       outputFormat: detail?.outputFormat,
       policy: detail?.policy,
+      sizeToken: detail?.size,
       equityPct: equityHint?.equityPct,
       finalAction: result.action,
       finalAmount: result.amount,
@@ -387,6 +434,7 @@ export async function decideAiAction(
         const options = normalizePolicyOptions(
           policyParsed.data.options,
           availableActions,
+          sizingCtx,
         );
         if (options) {
           const picked = samplePolicyOption(options, sampleRng());
@@ -400,7 +448,9 @@ export async function decideAiAction(
               policy: options.map((o) => ({
                 action: o.action,
                 weight: Math.round(o.weight * 1000) / 10,
+                size: o.size,
               })),
+              size: picked.size,
             },
           );
         }
@@ -415,21 +465,28 @@ export async function decideAiAction(
     if (!parsed.success)
       return finish(fallback, "fallback", "schema", { llmRaw: rawStr });
 
-    const { action } = parsed.data;
+    let { action } = parsed.data;
     let { amount } = parsed.data;
+    let sizeToken: string | undefined;
 
     if (action === "raise") {
-      // Clamp an off-target amount into the legal window instead of
-      // discarding the model's aggressive intent into a fold.
-      const opt = availableActions.find((a) => a.type === "raise");
-      if (!opt)
+      const sizeRaw =
+        typeof parsed.data.size === "string" ? parsed.data.size.trim() : "";
+      let resolved = isSizingToken(sizeRaw)
+        ? resolveSizing(sizeRaw, sizingCtx)
+        : null;
+      // Compat: a legacy free-form amount snaps to the nearest tier instead
+      // of failing the switch-over with a fallback spike.
+      if (!resolved) resolved = snapAmount(amount, sizingCtx);
+      if (!resolved)
         return finish(fallback, "fallback", "illegal", { llmRaw: rawStr });
-      const lo = opt.min ?? 0;
-      const hi = opt.max ?? lo;
-      amount =
-        amount === undefined || !Number.isFinite(amount)
-          ? lo
-          : Math.min(Math.max(Math.round(amount), lo), hi);
+      if (resolved.kind === "allin") {
+        action = "allin";
+        amount = availableActions.find((a) => a.type === "allin")?.amount;
+      } else {
+        amount = resolved.amount;
+      }
+      sizeToken = resolved.token;
     }
 
     // Allin never validates the model's amount; the engine uses the full stack.
@@ -443,6 +500,7 @@ export async function decideAiAction(
     return finish({ action, amount }, "llm", undefined, {
       llmRaw: rawStr,
       outputFormat: "single",
+      size: sizeToken,
     });
   } catch {
     return finish(fallback, "fallback", "error");

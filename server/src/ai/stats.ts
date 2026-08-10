@@ -24,12 +24,14 @@ export interface AiDecisionRecord {
   // Mixed-policy output: which format the LLM answered in, the normalized
   // option weights (percent, 1 decimal) and the equity anchor fed to it.
   outputFormat?: "policy" | "single";
-  policy?: { action: string; weight: number }[];
+  policy?: { action: string; weight: number; size?: string }[];
   equityPct?: number;
   // Pot at decision time and the sampled amount (raise/allin) so sizing can
-  // be audited as a fraction of the pot.
+  // be audited as a fraction of the pot; sizeToken is the fixed-ladder token
+  // the amount was resolved from.
   pot?: number;
   finalAmount?: number;
+  sizeToken?: string;
 }
 
 export interface AiStats {
@@ -98,13 +100,16 @@ export function recordAiDecision(rec: AiDecisionRecord): void {
       : "";
   const fmt = rec.outputFormat ? ` fmt=${rec.outputFormat}` : "";
   const policy = rec.policy?.length
-    ? ` policy[${rec.policy.map((p) => `${p.action}=${p.weight}`).join(" ")}]`
+    ? ` policy[${rec.policy
+        .map((p) => `${p.action}${p.size ? `:${p.size}` : ""}=${p.weight}`)
+        .join(" ")}]`
     : "";
   const eq = rec.equityPct !== undefined ? ` eq=${rec.equityPct}%` : "";
   const pot = rec.pot !== undefined ? ` pot=${rec.pot}` : "";
   const amt = rec.finalAmount !== undefined ? ` amt=${rec.finalAmount}` : "";
+  const size = rec.sizeToken ? ` size=${rec.sizeToken}` : "";
   console.info(
-    `[ai][decision] ${rec.username} hand=${rec.handNo} phase=${rec.phase} toCall=${rec.toCall}${pot}${persona}${hint}${bluff}${fmt}${policy}${eq} src=${rec.source}${reason}${raw} -> ${rec.finalAction}${amt}`,
+    `[ai][decision] ${rec.username} hand=${rec.handNo} phase=${rec.phase} toCall=${rec.toCall}${pot}${persona}${hint}${bluff}${fmt}${policy}${eq} src=${rec.source}${reason}${raw} -> ${rec.finalAction}${amt}${size}`,
   );
 
   const s = stats;

@@ -27,6 +27,7 @@ import { callLlm } from "../ai/llm.client.js";
 import { config } from "../config.js";
 import { bindUserPersona, resetPersonasForTests } from "../ai/personas.js";
 import type { GameState, ActionOption } from "../poker/types.js";
+import type { SizingContext } from "../ai/sizing.js";
 
 function state(): GameState {
   const base = {
@@ -56,10 +57,24 @@ function state(): GameState {
     dealerIndex: 0,
     smallBlind: 1,
     bigBlind: 2,
-    currentBet: 0,
+    currentBet: 2,
     minRaise: 2,
     handNumber: 1,
     actionLog: [],
+  };
+}
+
+// Mirrors the SizingContext decideAiAction builds for the acting player.
+function sizingCtxOf(s: GameState = state()): SizingContext {
+  const me = s.players[0];
+  return {
+    phase: s.phase,
+    pot: s.pot,
+    bigBlind: s.bigBlind,
+    currentBet: s.currentBet,
+    playerBet: me.bet,
+    chips: me.chips,
+    minRaise: s.minRaise,
   };
 }
 
@@ -95,6 +110,7 @@ describe("normalizePolicyOptions", () => {
         { action: "fold", weight: 1 },
       ],
       withCheck,
+      sizingCtxOf(),
     );
     expect(opts).not.toBeNull();
     expect(opts![0]).toMatchObject({ action: "check", weight: 0.75 });
@@ -108,6 +124,7 @@ describe("normalizePolicyOptions", () => {
         { action: "fold", weight: 7 },
       ],
       withCheck,
+      sizingCtxOf(),
     );
     expect(opts).not.toBeNull();
     expect(opts![0].weight).toBeCloseTo(0.3, 6);
@@ -121,6 +138,7 @@ describe("normalizePolicyOptions", () => {
         { action: "fold", weight: 1e-9 },
       ],
       withCheck,
+      sizingCtxOf(),
     );
     expect(opts).not.toBeNull();
     expect(opts![0].weight).toBeCloseTo(POLICY_MAX_SINGLE_WEIGHT, 6);
@@ -137,6 +155,7 @@ describe("normalizePolicyOptions", () => {
         { action: "call", weight: 4 },
       ],
       withCheck,
+      sizingCtxOf(),
     );
     expect(opts).not.toBeNull();
     const byAction = Object.fromEntries(opts!.map((o) => [o.action, o.weight]));
@@ -152,9 +171,10 @@ describe("normalizePolicyOptions", () => {
       [
         { action: "fold", weight: 90 },
         { action: "call", weight: 6 },
-        { action: "raise", weight: 4, amount: 10 },
+        { action: "raise", weight: 4, size: "4x" },
       ],
       noCheck,
+      sizingCtxOf(),
     );
     expect(opts).not.toBeNull();
     const byAction = Object.fromEntries(opts!.map((o) => [o.action, o.weight]));
@@ -164,6 +184,8 @@ describe("normalizePolicyOptions", () => {
     expect(byAction.raise).toBeCloseTo(0.04 + 0.02, 6);
     const total = opts!.reduce((s, o) => s + o.weight, 0);
     expect(total).toBeCloseTo(1, 6);
+    const raise = opts!.find((o) => o.action === "raise");
+    expect(raise).toMatchObject({ amount: 8, size: "4x" });
   });
 
   it("keeps every option at or below the cap", () => {
@@ -173,6 +195,7 @@ describe("normalizePolicyOptions", () => {
         { action: "call", weight: 5 },
       ],
       noCheck,
+      sizingCtxOf(),
     );
     expect(opts).not.toBeNull();
     for (const o of opts!)
@@ -189,6 +212,7 @@ describe("normalizePolicyOptions", () => {
         { action: "call", weight: 20 },
       ],
       noCheck,
+      sizingCtxOf(),
     );
     expect(opts).not.toBeNull();
     expect(opts!.map((o) => o.action)).toEqual(["fold", "call"]);
@@ -198,7 +222,11 @@ describe("normalizePolicyOptions", () => {
 
   it("returns null when fewer than 2 legal options survive", () => {
     expect(
-      normalizePolicyOptions([{ action: "fold", weight: 100 }], noCheck),
+      normalizePolicyOptions(
+        [{ action: "fold", weight: 100 }],
+        noCheck,
+        sizingCtxOf(),
+      ),
     ).toBeNull();
     expect(
       normalizePolicyOptions(
@@ -207,47 +235,109 @@ describe("normalizePolicyOptions", () => {
           { action: "call", weight: 40 },
         ],
         withCheck, // call is not available in withCheck
+        sizingCtxOf(),
       ),
     ).toBeNull();
-    expect(normalizePolicyOptions([], withCheck)).toBeNull();
+    expect(normalizePolicyOptions([], withCheck, sizingCtxOf())).toBeNull();
   });
 
   it("maps action aliases inside options", () => {
     const opts = normalizePolicyOptions(
       [
-        { action: "bet", weight: 60, amount: 10 },
+        { action: "bet", weight: 60, amount: 10 }, // legacy amount snaps to 4x
         { action: "all-in", weight: 40 },
       ],
       withCheck,
+      sizingCtxOf(),
     );
     expect(opts).not.toBeNull();
     expect(opts!.map((o) => o.action)).toEqual(["raise", "allin"]);
+    expect(opts![0].amount).toBe(8);
     expect(opts![1].amount).toBe(100);
   });
 
-  it("clamps a raise option amount into the legal window", () => {
+  it("resolves raise size tokens through the fixed ladder", () => {
     const opts = normalizePolicyOptions(
       [
-        { action: "raise", weight: 60, amount: 1 }, // below min 2
-        { action: "raise", weight: 40, amount: 500 }, // above max 100
+        { action: "raise", weight: 60, size: "2.5x" },
+        { action: "raise", weight: 40, size: "4x" },
       ],
       withCheck,
+      sizingCtxOf(),
     );
     expect(opts).not.toBeNull();
-    expect(opts![0].amount).toBe(2);
-    expect(opts![1].amount).toBe(100);
+    expect(opts![0]).toMatchObject({
+      action: "raise",
+      amount: 5,
+      size: "2.5x",
+    });
+    expect(opts![1]).toMatchObject({ action: "raise", amount: 8, size: "4x" });
   });
 
-  it("defaults an omitted raise amount to the minimum", () => {
+  it("drops a raise option whose size token is invalid for the street", () => {
+    // "1/2" is a postflop token; preflop drops the option entirely.
     const opts = normalizePolicyOptions(
       [
-        { action: "raise", weight: 60 },
-        { action: "fold", weight: 40 },
+        { action: "raise", weight: 60, size: "1/2" },
+        { action: "check", weight: 25 },
+        { action: "fold", weight: 15 },
       ],
       withCheck,
+      sizingCtxOf(),
     );
     expect(opts).not.toBeNull();
-    expect(opts![0].amount).toBe(2);
+    expect(opts!.map((o) => o.action)).toEqual(["check", "fold"]);
+  });
+
+  it("drops a raise option missing both size and amount", () => {
+    // Only fold survives -> the whole policy is void.
+    expect(
+      normalizePolicyOptions(
+        [
+          { action: "raise", weight: 60 },
+          { action: "fold", weight: 40 },
+        ],
+        withCheck,
+        sizingCtxOf(),
+      ),
+    ).toBeNull();
+  });
+
+  it("snaps a legacy raise amount to the nearest ladder tier", () => {
+    const opts = normalizePolicyOptions(
+      [
+        { action: "raise", weight: 50, amount: 1 }, // nearest is 2.5x (5)
+        { action: "raise", weight: 50, amount: 500 }, // nearest is 4x (8)
+      ],
+      withCheck,
+      sizingCtxOf(),
+    );
+    expect(opts).not.toBeNull();
+    expect(opts![0].amount).toBe(5);
+    expect(opts![1].amount).toBe(8);
+  });
+
+  it("converts stack-collapsed raises to allin and dedups them", () => {
+    // 6 chips left: every preflop tier commits >= 75% of the stack.
+    const s = state();
+    s.players[0].chips = 6;
+    const opts = normalizePolicyOptions(
+      [
+        { action: "raise", weight: 40, size: "2.5x" },
+        { action: "raise", weight: 30, size: "4x" },
+        { action: "allin", weight: 20 },
+        { action: "fold", weight: 10 },
+      ],
+      [
+        { type: "fold" },
+        { type: "raise", min: 2, max: 6 },
+        { type: "allin", amount: 6 },
+      ],
+      sizingCtxOf(s),
+    );
+    expect(opts).not.toBeNull();
+    expect(opts!.map((o) => o.action)).toEqual(["allin", "fold"]);
+    expect(opts![0]).toMatchObject({ amount: 6, size: "2.5x" });
   });
 
   it("returns null on a non-positive total weight", () => {
@@ -258,6 +348,7 @@ describe("normalizePolicyOptions", () => {
           { action: "fold", weight: -2 },
         ],
         withCheck,
+        sizingCtxOf(),
       ),
     ).toBeNull();
   });
@@ -296,10 +387,18 @@ describe("decideAiAction legacy single-action compat path", () => {
   });
 
   it("passes through a legal single-action LLM decision", async () => {
+    vi.mocked(callLlm).mockResolvedValue({ action: "raise", size: "3x" });
+    await expect(decideAiAction(state(), "ai1", withCheck)).resolves.toEqual({
+      action: "raise",
+      amount: 6,
+    });
+  });
+
+  it("snaps a legacy amount-only raise to the nearest ladder tier", async () => {
     vi.mocked(callLlm).mockResolvedValue({ action: "raise", amount: 10 });
     await expect(decideAiAction(state(), "ai1", withCheck)).resolves.toEqual({
       action: "raise",
-      amount: 10,
+      amount: 8, // nearest tier is 4x
     });
   });
 
@@ -328,25 +427,38 @@ describe("decideAiAction legacy single-action compat path", () => {
     });
   });
 
-  it("clamps an out-of-bounds raise amount into the legal window", async () => {
-    vi.mocked(callLlm).mockResolvedValue({ action: "raise", amount: 1 }); // min 2
+  it("snaps out-of-bounds legacy raise amounts onto the ladder", async () => {
+    vi.mocked(callLlm).mockResolvedValue({ action: "raise", amount: 1 });
     await expect(decideAiAction(state(), "ai1", withCheck)).resolves.toEqual({
       action: "raise",
-      amount: 2,
+      amount: 5, // nearest tier is 2.5x
     });
-    vi.mocked(callLlm).mockResolvedValue({ action: "raise", amount: 500 }); // max 100
+    vi.mocked(callLlm).mockResolvedValue({ action: "raise", amount: 500 });
     await expect(decideAiAction(state(), "ai1", withCheck)).resolves.toEqual({
       action: "raise",
-      amount: 100,
+      amount: 8, // nearest tier is 4x
     });
   });
 
-  it("defaults the raise amount to the minimum when omitted", async () => {
+  it("snaps an omitted raise amount to the smallest tier", async () => {
     vi.mocked(callLlm).mockResolvedValue({ action: "raise" });
     await expect(decideAiAction(state(), "ai1", withCheck)).resolves.toEqual({
       action: "raise",
-      amount: 2,
+      amount: 5,
     });
+  });
+
+  it("collapses a short-stack raise into an allin action", async () => {
+    const s = state();
+    s.players[0].chips = 6;
+    vi.mocked(callLlm).mockResolvedValue({ action: "raise", size: "4x" });
+    await expect(
+      decideAiAction(s, "ai1", [
+        { type: "fold" },
+        { type: "raise", min: 2, max: 6 },
+        { type: "allin", amount: 6 },
+      ]),
+    ).resolves.toEqual({ action: "allin", amount: 6 });
   });
 
   it("rounds a fractional raise amount", async () => {
@@ -361,7 +473,7 @@ describe("decideAiAction legacy single-action compat path", () => {
     vi.mocked(callLlm).mockResolvedValue({ action: "bet", amount: 10 });
     await expect(decideAiAction(state(), "ai1", withCheck)).resolves.toEqual({
       action: "raise",
-      amount: 10,
+      amount: 8, // snapped to the nearest tier
     });
   });
 
@@ -458,14 +570,14 @@ describe("decideAiAction policy path", () => {
     setAiPolicySampleRngForTests(() => 0.4);
     vi.mocked(callLlm).mockResolvedValue({
       options: [
-        { action: "raise", amount: 10, weight: 50 },
+        { action: "raise", size: "3x", weight: 50 },
         { action: "check", weight: 30 },
         { action: "fold", weight: 20 },
       ],
     });
     await expect(decideAiAction(state(), "ai1", withCheck)).resolves.toEqual({
       action: "raise",
-      amount: 10,
+      amount: 6,
     });
   });
 
@@ -473,13 +585,47 @@ describe("decideAiAction policy path", () => {
     setAiPolicySampleRngForTests(() => 0.95);
     vi.mocked(callLlm).mockResolvedValue({
       options: [
-        { action: "raise", amount: 10, weight: 50 },
+        { action: "raise", size: "3x", weight: 50 },
         { action: "check", weight: 30 },
         { action: "fold", weight: 20 },
       ],
     });
     await expect(decideAiAction(state(), "ai1", withCheck)).resolves.toEqual({
       action: "fold",
+    });
+  });
+
+  it("resolves 3-bet sizings as multipliers of the open", async () => {
+    // Facing a 3BB open (currentBet 6, last raise increment 4).
+    const s = state();
+    s.currentBet = 6;
+    s.minRaise = 4;
+    setAiPolicySampleRngForTests(() => 0);
+    vi.mocked(callLlm).mockResolvedValue({
+      options: [
+        { action: "raise", size: "2.5x", weight: 60 },
+        { action: "fold", weight: 40 },
+      ],
+    });
+    await expect(
+      decideAiAction(s, "ai1", [
+        { type: "fold" },
+        { type: "call", amount: 6 },
+        { type: "raise", min: 8, max: 100 },
+        { type: "allin", amount: 100 },
+      ]),
+    ).resolves.toEqual({ action: "raise", amount: 15 });
+  });
+
+  it("falls back when every raise option lacks a size", async () => {
+    vi.mocked(callLlm).mockResolvedValue({
+      options: [
+        { action: "raise", weight: 60 }, // no size, no amount -> dropped
+        { action: "fold", weight: 40 },
+      ],
+    });
+    await expect(decideAiAction(state(), "ai1", withCheck)).resolves.toEqual({
+      action: "check",
     });
   });
 
