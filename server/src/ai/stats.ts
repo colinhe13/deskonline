@@ -26,6 +26,10 @@ export interface AiDecisionRecord {
   outputFormat?: "policy" | "single";
   policy?: { action: string; weight: number }[];
   equityPct?: number;
+  // Pot at decision time and the sampled amount (raise/allin) so sizing can
+  // be audited as a fraction of the pot.
+  pot?: number;
+  finalAmount?: number;
 }
 
 export interface AiStats {
@@ -97,8 +101,10 @@ export function recordAiDecision(rec: AiDecisionRecord): void {
     ? ` policy[${rec.policy.map((p) => `${p.action}=${p.weight}`).join(" ")}]`
     : "";
   const eq = rec.equityPct !== undefined ? ` eq=${rec.equityPct}%` : "";
+  const pot = rec.pot !== undefined ? ` pot=${rec.pot}` : "";
+  const amt = rec.finalAmount !== undefined ? ` amt=${rec.finalAmount}` : "";
   console.info(
-    `[ai][decision] ${rec.username} hand=${rec.handNo} phase=${rec.phase} toCall=${rec.toCall}${persona}${hint}${bluff}${fmt}${policy}${eq} src=${rec.source}${reason}${raw} -> ${rec.finalAction}`,
+    `[ai][decision] ${rec.username} hand=${rec.handNo} phase=${rec.phase} toCall=${rec.toCall}${pot}${persona}${hint}${bluff}${fmt}${policy}${eq} src=${rec.source}${reason}${raw} -> ${rec.finalAction}${amt}`,
   );
 
   const s = stats;

@@ -319,6 +319,7 @@ export async function decideAiAction(
     phase: state.phase,
     handNo: state.handNumber,
     toCall: me ? Math.max(0, state.currentBet - me.bet) : 0,
+    pot: state.pot,
     personaSlug: persona?.slug,
     bluffBias,
     bluffRate: persona ? Number(bluffHint.rate.toFixed(2)) : undefined,
@@ -345,6 +346,7 @@ export async function decideAiAction(
       policy: detail?.policy,
       equityPct: equityHint?.equityPct,
       finalAction: result.action,
+      finalAmount: result.amount,
     });
     return result;
   };
