@@ -380,7 +380,9 @@ describe("effectiveBluffHintRate", () => {
     expect(effectiveBluffHintRate(persona, "preflop")).toBeCloseTo(0.24, 5);
     expect(effectiveBluffHintRate(persona, "flop")).toBeCloseTo(0.4, 5);
     expect(effectiveBluffHintRate(persona, "turn")).toBeCloseTo(0.4, 5);
-    expect(effectiveBluffHintRate(persona, "river")).toBeCloseTo(0.28, 5);
+    expect(effectiveBluffHintRate(persona, "river")).toBeCloseTo(0.5, 5);
+    // River is the premium bluff street: factor tilts above flop/turn.
+    expect(bluffHintBreakdown(persona, "river").phaseFactor).toBe(1.25);
   });
 
   it("applies the table-image factor", () => {

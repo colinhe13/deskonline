@@ -84,12 +84,13 @@ export function setAiPolicySampleRngForTests(rng?: () => number): void {
   sampleRng = rng ?? Math.random;
 }
 
-// First-cut per-street bluff multipliers; tuned later from table observation.
+// Per-street bluff multipliers. River is the most valuable bluff street (no
+// future streets, maximal fold equity), so it tilts above flop/turn.
 const PHASE_FACTORS: Partial<Record<GamePhase, number>> = {
   preflop: 0.6,
   flop: 1.0,
   turn: 1.0,
-  river: 0.7,
+  river: 1.25,
 };
 
 // Anti-degenerate cap: no option may dominate the distribution beyond this,
