@@ -55,6 +55,11 @@ describe("PERSONA_SEEDS", () => {
     expect(new Set(PERSONA_SEEDS.map((s) => s.slug)).size).toBe(6);
   });
 
+  it("carves a pot-commitment exception out of TAG's fold discipline", () => {
+    const tag = PERSONA_SEEDS.find((s) => s.slug === "tight-aggressive")!;
+    expect(tag.promptSection).toContain("套池或跟注赔率已合适的局面除外");
+  });
+
   it("keeps temperature and bluffHintRate within sane bounds", () => {
     for (const seed of PERSONA_SEEDS) {
       expect(seed.temperature).toBeGreaterThan(0);
