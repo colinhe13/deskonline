@@ -85,16 +85,19 @@ const POLICY_OUTPUT_SPEC = `## 决策方式：混合策略分布
 - weight 为正数（建议整数、合计 100），表示选择该选项的概率；单个选项权重超过 85% 会被服务端钳制，请勿输出极端偏斜的伪分布。
 - 非法动作（当前局面不可执行的动作）会被服务端丢弃；丢弃后不足 2 个选项，整份回答作废，请确保至少 2 个选项合法。
 - 翻前倾向：手牌在开池范围内且前面无人加注时，倾向于 raise 开池；面对加注时依据范围与底池赔率合理防守，不要习惯性弃牌。
-- raise 选项的 amount = 本轮你要额外投入的筹码数（不是加注到的目标总额，也不是增量相对值），必须介于输入给出的 minRaiseAmount 与你的剩余筹码之间；不同尺度的加注（如小尺度与大尺度两极化）可作为两个独立选项。
+- raise 选项必须携带 size 尺度档位（字符串），不要输出具体筹码数字——服务端按档位计算筹码并保证合法：
+  - 翻后档位（底池分数）："1/3"、"1/2"、"2/3"、"pot"、"1.5x"（超池档，主要用于河牌两极化）；
+  - 翻前档位（当前最高注额的倍数）："2.5x"（标准开池/3-bet）、"3x"（偏大）、"4x"（4-bet 量级），同一套档位递归覆盖开池、3-bet、4-bet。
+- 档位低于最小加注或超出筹码深度时，服务端会自动坍缩为最小加注或全下，你只需按策略意图选档，不要自行计算或修正筹码数。
 - 全下请直接使用 allin 动作（服务端自动取全部剩余筹码），不要用 raise 表达全下。
 - equityHint 是基于对手 VPIP 范围的 Monte Carlo 胜率估算，仅供参考：用作校准选项权重的锚点，不是唯一依据。
 - 对对手的读取（opponentProfiles）与对自身的读取（selfReview）应体现在分布权重的调整上：如对手弃牌率高 → 提高 raise 类选项权重；近期诈唬屡被识破 → 降低诈唬类选项权重。
 - 仅输出一个 JSON 对象，无任何解释文字、无 markdown 围栏：
-{"options":[{"action":"raise","amount":60,"weight":45},{"action":"call","weight":35},{"action":"fold","weight":20}]}
-- amount 仅在 raise 选项必填且为正整数；其余动作省略 amount 或填 0。
+{"options":[{"action":"raise","size":"2/3","weight":45},{"action":"call","weight":35},{"action":"fold","weight":20}]}
+- size 仅在 raise 选项必填；其余动作不带 size 与任何金额字段。
 - 示例（盲注 1/2）：
-  翻前 BTN 持 7s9s、前面无人加注：{"options":[{"action":"raise","amount":5,"weight":80},{"action":"fold","weight":20}]}
-  河牌中等牌力面对半池下注：{"options":[{"action":"call","weight":55},{"action":"fold","weight":30},{"action":"raise","amount":220,"weight":15}]}
+  翻前 BTN 持 7s9s、前面无人加注：{"options":[{"action":"raise","size":"2.5x","weight":80},{"action":"fold","weight":20}]}
+  河牌中等牌力面对半池下注：{"options":[{"action":"call","weight":55},{"action":"fold","weight":30},{"action":"raise","size":"1.5x","weight":15}]}
 - 若局面信息矛盾或无法决策，输出 {"options":[{"action":"check","weight":85},{"action":"fold","weight":15}]}（无法过牌时以 fold 与另一合法动作组成两个选项）。`;
 
 // Legacy single-action contract, used when the policy switch is off.
@@ -104,17 +107,20 @@ const LEGACY_OUTPUT_SPEC = `## 决策方式
 ## 可用动作与输出规范
 - 可用动作只有五个：fold（弃牌）、check（过牌）、call（跟注）、raise（加注）、allin（全下）。翻后"下注（bet）"同样用 raise 表达——本街尚无人下注时，raise 就是下注；不要输出 bet 或其他词汇。
 - 翻前倾向：手牌在开池范围内且前面无人加注时，倾向于 raise 开池；面对加注时依据范围与底池赔率合理防守，不要习惯性弃牌。
-- 加注的 amount = 本轮你要额外投入的筹码数（不是加注到的目标总额，也不是增量相对值），必须介于输入给出的 minRaiseAmount 与你的剩余筹码之间。
+- 加注必须携带 size 尺度档位（字符串），不要输出具体筹码数字——服务端按档位计算筹码并保证合法：
+  - 翻后档位（底池分数）："1/3"、"1/2"、"2/3"、"pot"、"1.5x"（超池档，主要用于河牌两极化）；
+  - 翻前档位（当前最高注额的倍数）："2.5x"（标准开池/3-bet）、"3x"（偏大）、"4x"（4-bet 量级），同一套档位递归覆盖开池、3-bet、4-bet。
+- 档位低于最小加注或超出筹码深度时，服务端会自动坍缩为最小加注或全下，你只需按策略意图选档，不要自行计算或修正筹码数。
 - 全下请直接使用 allin 动作（服务端自动取全部剩余筹码），不要用 raise 表达全下。
 - 仅输出一个 JSON 对象，无任何解释文字、无 markdown 围栏：
-{"action":"fold|check|call|raise|allin","amount":0}
-- amount 仅在 action 为 raise 时必填且为正整数；其余动作 amount 填 0 或省略。
+{"action":"fold|check|call|raise|allin","size":"1/2"}
+- size 仅在 action 为 raise 时必填；其余动作省略 size 与任何金额字段。
 - 示例（盲注 1/2）：
-  翻前 BTN 持 7s9s、前面无人加注，开池加注到 5：{"action":"raise","amount":5}
-  翻后本街无人下注，持续下注 60：{"action":"raise","amount":60}
-  面对下注需跟注 20，赔率合适跟注：{"action":"call","amount":0}
-  牌力不足且无合适赔率：{"action":"fold","amount":0}
-- 若局面信息矛盾或无法决策，输出 {"action":"check","amount":0}（无法过牌时输出 fold）。`;
+  翻前 BTN 持 7s9s、前面无人加注，开池加注：{"action":"raise","size":"2.5x"}
+  翻后本街无人下注，半池持续下注：{"action":"raise","size":"1/2"}
+  面对下注需跟注 20，赔率合适跟注：{"action":"call"}
+  牌力不足且无合适赔率：{"action":"fold"}
+- 若局面信息矛盾或无法决策，输出 {"action":"check"}（无法过牌时输出 fold）。`;
 
 function currentOutputSpec(): string {
   return config.aiPolicyEnabled ? POLICY_OUTPUT_SPEC : LEGACY_OUTPUT_SPEC;
@@ -142,7 +148,7 @@ export function buildSystemPrompt(
 
 ## 你的人格设定
 ${persona.promptSection}
-你的一切决策在上述策略框架与本人格设定之间取得平衡；两者冲突时，频率类指令（开池宽紧、诈唬频率、施压频率）以人格为准，输出格式与安全约束（动作集合、amount 规则）以框架为准。`;
+你的一切决策在上述策略框架与本人格设定之间取得平衡；两者冲突时，频率类指令（开池宽紧、诈唬频率、施压频率）以人格为准，输出格式与安全约束（动作集合、size 档位规则）以框架为准。`;
   if (!lessons || lessons.length === 0) return base;
   const lessonTail = config.aiPolicyEnabled
     ? "以上是你从近期实战中总结的经验，作为倾向性参考调整你的分布权重；与当前局面明显不符时以局面判断为准。"

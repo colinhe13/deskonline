@@ -111,7 +111,7 @@ describe("buildSystemPrompt lesson section", () => {
     expect(prompt).toContain("- 经验二");
     // Output contract stays intact.
     expect(prompt).toContain(
-      '{"options":[{"action":"raise","amount":60,"weight":45}',
+      '{"options":[{"action":"raise","size":"2/3","weight":45}',
     );
     // Lessons are framed as distribution-weight tendencies in policy mode.
     expect(prompt).toContain("分布权重");

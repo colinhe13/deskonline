@@ -713,7 +713,7 @@ describe("decideAiAction policy path", () => {
       await decideAiAction(state(), "ai1", withCheck);
       const [systemPrompt, userContent] = vi.mocked(callLlm).mock.calls[0];
       expect(systemPrompt).toContain(
-        '{"action":"fold|check|call|raise|allin","amount":0}',
+        '{"action":"fold|check|call|raise|allin","size":"1/2"}',
       );
       expect(systemPrompt).not.toContain('"options"');
       expect(userContent).not.toContain("equityHint");

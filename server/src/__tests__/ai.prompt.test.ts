@@ -182,14 +182,27 @@ describe("GTO_SYSTEM_PROMPT", () => {
   it("declares the policy distribution output contract and all five actions", () => {
     expect(GTO_SYSTEM_PROMPT).toContain("混合策略分布");
     expect(GTO_SYSTEM_PROMPT).toContain(
-      '{"options":[{"action":"raise","amount":60,"weight":45}',
+      '{"options":[{"action":"raise","size":"2/3","weight":45}',
     );
     expect(GTO_SYSTEM_PROMPT).toContain("fold（弃牌）");
     expect(GTO_SYSTEM_PROMPT).toContain("allin（全下）");
   });
 
-  it("explains the raise amount semantics used by the engine", () => {
-    expect(GTO_SYSTEM_PROMPT).toContain("本轮你要额外投入的筹码数");
+  it("mandates the fixed sizing ladder instead of free-form amounts", () => {
+    expect(GTO_SYSTEM_PROMPT).toContain("size 尺度档位");
+    expect(GTO_SYSTEM_PROMPT).toContain("不要输出具体筹码数字");
+    // Postflop pot-fraction tiers and preflop multipliers.
+    for (const token of ['"1/3"', '"1/2"', '"2/3"', '"pot"', '"1.5x"']) {
+      expect(GTO_SYSTEM_PROMPT).toContain(token);
+    }
+    for (const token of ['"2.5x"', '"3x"', '"4x"']) {
+      expect(GTO_SYSTEM_PROMPT).toContain(token);
+    }
+    // Server-side legality collapse is advertised so the model picks intent.
+    expect(GTO_SYSTEM_PROMPT).toContain("坍缩");
+    // The free-form amount contract is gone.
+    expect(GTO_SYSTEM_PROMPT).not.toContain("本轮你要额外投入的筹码数");
+    expect(GTO_SYSTEM_PROMPT).not.toContain('"amount":60');
   });
 
   it("enforces anti-degenerate distribution constraints", () => {
@@ -293,7 +306,7 @@ describe("GTO_SYSTEM_PROMPT strategy sections", () => {
 
   it("keeps the five-action set in the policy contract", () => {
     expect(GTO_SYSTEM_PROMPT).toContain(
-      '{"options":[{"action":"raise","amount":60,"weight":45}',
+      '{"options":[{"action":"raise","size":"2/3","weight":45}',
     );
   });
 });
@@ -333,7 +346,7 @@ describe("buildSystemPrompt", () => {
   it("keeps the output contract intact in persona prompts", () => {
     const prompt = buildSystemPrompt(persona);
     expect(prompt).toContain(
-      '{"options":[{"action":"raise","amount":60,"weight":45}',
+      '{"options":[{"action":"raise","size":"2/3","weight":45}',
     );
   });
 });
@@ -345,9 +358,11 @@ describe("output spec switching", () => {
     try {
       const prompt = buildSystemPrompt();
       expect(prompt).toContain(
-        '{"action":"fold|check|call|raise|allin","amount":0}',
+        '{"action":"fold|check|call|raise|allin","size":"1/2"}',
       );
       expect(prompt).not.toContain('"options"');
+      // Legacy mode uses the same sizing ladder.
+      expect(prompt).toContain("size 尺度档位");
       // Strategy framework is shared by both modes.
       expect(prompt).toContain("GTO 核心支柱");
     } finally {
