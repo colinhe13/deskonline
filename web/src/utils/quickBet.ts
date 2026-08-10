@@ -61,3 +61,38 @@ export function canQuickBet(ctx: QuickBetContext, fraction: number): boolean {
   const target = quickTarget(ctx.pot, ctx.bigBlind, fraction);
   return canTargetBet(ctx, target);
 }
+
+// Postflop overbet tier (150% pot), shared with the AI sizing ladder.
+export const OVERBET_FRACTION = 1.5;
+
+// Preflop ladder: multipliers of the current total bet, covering opens,
+// 3-bets and 4-bets recursively. Mirrors the preflop tiers of
+// server/src/ai/sizing.ts (deliberate cross-project duplicate; keep in sync).
+export function multiplierTarget(
+  currentBet: number,
+  multiplier: number,
+): number {
+  if (
+    !Number.isFinite(currentBet) ||
+    currentBet <= 0 ||
+    !Number.isFinite(multiplier) ||
+    multiplier <= 0
+  ) {
+    return 0;
+  }
+  return Math.round(currentBet * multiplier);
+}
+
+export function multiplierCommit(
+  ctx: QuickBetContext,
+  multiplier: number,
+): number {
+  return targetCommit(ctx, multiplierTarget(ctx.currentBet, multiplier));
+}
+
+export function canMultiplierBet(
+  ctx: QuickBetContext,
+  multiplier: number,
+): boolean {
+  return canTargetBet(ctx, multiplierTarget(ctx.currentBet, multiplier));
+}

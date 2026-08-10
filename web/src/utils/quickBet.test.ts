@@ -7,6 +7,10 @@ import {
   bbTarget,
   canTargetBet,
   parseIntegerAmount,
+  multiplierTarget,
+  multiplierCommit,
+  canMultiplierBet,
+  OVERBET_FRACTION,
 } from "./quickBet";
 import type { QuickBetContext } from "./quickBet";
 
@@ -97,5 +101,67 @@ describe("parseIntegerAmount", () => {
     expect(parseIntegerAmount("not-a-number")).toBeNull();
     expect(parseIntegerAmount("Infinity")).toBeNull();
     expect(parseIntegerAmount("9007199254740992")).toBeNull();
+  });
+});
+
+describe("multiplier ladder (preflop)", () => {
+  it("multiplies the current total bet, covering open/3-bet/4-bet", () => {
+    // Unopened (currentBet = BB 2): standard opens.
+    expect(multiplierTarget(2, 2.5)).toBe(5);
+    expect(multiplierTarget(2, 3)).toBe(6);
+    expect(multiplierTarget(2, 4)).toBe(8);
+    // Facing a 3BB open (currentBet 6): standard 3-bets.
+    expect(multiplierTarget(6, 2.5)).toBe(15);
+    expect(multiplierTarget(6, 3)).toBe(18);
+    expect(multiplierTarget(6, 4)).toBe(24);
+    // Facing a 3-bet to 15: 4-bet territory.
+    expect(multiplierTarget(15, 2.5)).toBe(38);
+  });
+
+  it("commits target minus the player's existing wager", () => {
+    // SB already in for 1, facing a 3BB open: 2.5x target 15 -> commit 14.
+    expect(
+      multiplierCommit(
+        ctx({ currentBet: 6, minRaise: 4, playerBet: 1, chips: 200 }),
+        2.5,
+      ),
+    ).toBe(14);
+  });
+
+  it("only offers a multiplier tier when it is a legal affordable raise", () => {
+    // Facing a 3BB open: min re-raise total is 10; all tiers clear it.
+    expect(canMultiplierBet(ctx({ currentBet: 6, minRaise: 4 }), 2.5)).toBe(
+      true,
+    );
+    // Short stack cannot afford the 4x tier.
+    expect(
+      canMultiplierBet(ctx({ currentBet: 6, minRaise: 4, chips: 10 }), 4),
+    ).toBe(false);
+    // Tier below the minimum re-raise is hidden.
+    expect(canMultiplierBet(ctx({ currentBet: 10, minRaise: 20 }), 2.5)).toBe(
+      false,
+    );
+  });
+
+  it("rejects invalid multiplier inputs", () => {
+    expect(multiplierTarget(0, 2.5)).toBe(0);
+    expect(multiplierTarget(6, 0)).toBe(0);
+    expect(multiplierTarget(NaN, 3)).toBe(0);
+  });
+});
+
+describe("overbet tier (postflop)", () => {
+  it("offers 1.5x pot when legal and affordable", () => {
+    expect(OVERBET_FRACTION).toBe(1.5);
+    expect(canQuickBet(ctx({ pot: 100, chips: 200 }), OVERBET_FRACTION)).toBe(
+      true,
+    );
+    // 1.5x target 150 unaffordable with 100 chips.
+    expect(canQuickBet(ctx({ pot: 100, chips: 100 }), OVERBET_FRACTION)).toBe(
+      false,
+    );
+    expect(quickCommit(ctx({ pot: 100, chips: 200 }), OVERBET_FRACTION)).toBe(
+      150,
+    );
   });
 });

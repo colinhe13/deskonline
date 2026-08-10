@@ -72,6 +72,30 @@
             >
               4BB ({{ fourBbCommit }})
             </button>
+            <button
+              v-if="showMultTwoPointFive"
+              class="action-btn btn-raise"
+              :class="{ selected: selected === 'multTwoPointFive' }"
+              @click="selectQuick('multTwoPointFive')"
+            >
+              2.5倍 ({{ multTwoPointFiveCommit }})
+            </button>
+            <button
+              v-if="showMultThree"
+              class="action-btn btn-raise"
+              :class="{ selected: selected === 'multThree' }"
+              @click="selectQuick('multThree')"
+            >
+              3倍 ({{ multThreeCommit }})
+            </button>
+            <button
+              v-if="showMultFour"
+              class="action-btn btn-raise"
+              :class="{ selected: selected === 'multFour' }"
+              @click="selectQuick('multFour')"
+            >
+              4倍 ({{ multFourCommit }})
+            </button>
           </template>
           <template v-else>
             <button
@@ -105,6 +129,14 @@
               @click="selectQuick('pot')"
             >
               满池 ({{ potCommit }})
+            </button>
+            <button
+              v-if="showOverbet"
+              class="action-btn btn-raise"
+              :class="{ selected: selected === 'overbet' }"
+              @click="selectQuick('overbet')"
+            >
+              1.5倍池 ({{ overbetCommit }})
             </button>
           </template>
           <button
@@ -150,6 +182,9 @@ import {
   bbTarget,
   canTargetBet,
   parseIntegerAmount,
+  multiplierCommit,
+  canMultiplierBet,
+  OVERBET_FRACTION,
 } from "../../utils/quickBet";
 
 interface ActionOption {
@@ -159,8 +194,15 @@ interface ActionOption {
   max?: number;
 }
 
-type QuickFraction = "third" | "half" | "twoThirds" | "pot";
-type PreflopQuick = "minRaise" | "twoPointFiveBb" | "threeBb" | "fourBb";
+type QuickFraction = "third" | "half" | "twoThirds" | "pot" | "overbet";
+type PreflopQuick =
+  | "minRaise"
+  | "twoPointFiveBb"
+  | "threeBb"
+  | "fourBb"
+  | "multTwoPointFive"
+  | "multThree"
+  | "multFour";
 type QuickPreset = QuickFraction | PreflopQuick;
 type QuickSelection = QuickPreset | "allin" | "manual";
 
@@ -213,10 +255,16 @@ const thirdCommit = computed(() => quickCommit(betContext.value, 1 / 3));
 const halfCommit = computed(() => quickCommit(betContext.value, 1 / 2));
 const twoThirdsCommit = computed(() => quickCommit(betContext.value, 2 / 3));
 const potCommit = computed(() => quickCommit(betContext.value, 1));
+const overbetCommit = computed(() =>
+  quickCommit(betContext.value, OVERBET_FRACTION),
+);
 const showThirdPot = computed(() => canQuickBet(betContext.value, 1 / 3));
 const showHalfPot = computed(() => canQuickBet(betContext.value, 1 / 2));
 const showTwoThirdsPot = computed(() => canQuickBet(betContext.value, 2 / 3));
 const showPotSize = computed(() => canQuickBet(betContext.value, 1));
+const showOverbet = computed(() =>
+  canQuickBet(betContext.value, OVERBET_FRACTION),
+);
 const minRaiseTarget = computed(() => currentBet.value + minRaise.value);
 const minRaiseCommit = computed(() =>
   targetCommit(betContext.value, minRaiseTarget.value),
@@ -233,6 +281,17 @@ const threeBbCommit = computed(() =>
 const fourBbCommit = computed(() =>
   targetCommit(betContext.value, fourBbTarget.value),
 );
+// Facing a preflop raise, absolute BB targets fall below the min re-raise and
+// hide; multiplier tiers of the current bet stay usable (aligned with the AI
+// sizing ladder in server/src/ai/sizing.ts).
+const facingPreflopRaise = computed(
+  () => isPreflop.value && currentBet.value > bigBlind.value,
+);
+const multTwoPointFiveCommit = computed(() =>
+  multiplierCommit(betContext.value, 2.5),
+);
+const multThreeCommit = computed(() => multiplierCommit(betContext.value, 3));
+const multFourCommit = computed(() => multiplierCommit(betContext.value, 4));
 const showMinRaise = computed(
   () =>
     !!raiseAction.value && canTargetBet(betContext.value, minRaiseTarget.value),
@@ -240,15 +299,38 @@ const showMinRaise = computed(
 const showTwoPointFiveBb = computed(
   () =>
     !!raiseAction.value &&
+    !facingPreflopRaise.value &&
     canTargetBet(betContext.value, twoPointFiveBbTarget.value),
 );
 const showThreeBb = computed(
   () =>
-    !!raiseAction.value && canTargetBet(betContext.value, threeBbTarget.value),
+    !!raiseAction.value &&
+    !facingPreflopRaise.value &&
+    canTargetBet(betContext.value, threeBbTarget.value),
 );
 const showFourBb = computed(
   () =>
-    !!raiseAction.value && canTargetBet(betContext.value, fourBbTarget.value),
+    !!raiseAction.value &&
+    !facingPreflopRaise.value &&
+    canTargetBet(betContext.value, fourBbTarget.value),
+);
+const showMultTwoPointFive = computed(
+  () =>
+    !!raiseAction.value &&
+    facingPreflopRaise.value &&
+    canMultiplierBet(betContext.value, 2.5),
+);
+const showMultThree = computed(
+  () =>
+    !!raiseAction.value &&
+    facingPreflopRaise.value &&
+    canMultiplierBet(betContext.value, 3),
+);
+const showMultFour = computed(
+  () =>
+    !!raiseAction.value &&
+    facingPreflopRaise.value &&
+    canMultiplierBet(betContext.value, 4),
 );
 const showAllInQuick = computed(
   () => !!raiseAction.value && !!allInAction.value && chips.value > 0,
@@ -264,6 +346,8 @@ function presetCommit(kind: QuickPreset): number {
       return twoThirdsCommit.value;
     case "pot":
       return potCommit.value;
+    case "overbet":
+      return overbetCommit.value;
     case "minRaise":
       return minRaiseCommit.value;
     case "twoPointFiveBb":
@@ -272,6 +356,12 @@ function presetCommit(kind: QuickPreset): number {
       return threeBbCommit.value;
     case "fourBb":
       return fourBbCommit.value;
+    case "multTwoPointFive":
+      return multTwoPointFiveCommit.value;
+    case "multThree":
+      return multThreeCommit.value;
+    case "multFour":
+      return multFourCommit.value;
   }
 }
 
