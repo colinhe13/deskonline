@@ -278,6 +278,10 @@ describe("AI mutual profiling", () => {
         expect(note).not.toMatch(/\d+(\.\d+)?%/);
       }
     });
+
+    it("keeps the maniac note in sync with the 3-bet restraint clause", () => {
+      expect(personaNoteBySlug["maniac"]).toContain("频率有节制");
+    });
   });
 
   // ----------------------------------------------------------------

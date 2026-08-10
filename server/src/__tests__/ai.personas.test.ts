@@ -60,6 +60,12 @@ describe("PERSONA_SEEDS", () => {
     expect(tag.promptSection).toContain("套池或跟注赔率已合适的局面除外");
   });
 
+  it("caps maniac aggression with a 3-bet restraint clause", () => {
+    const maniac = PERSONA_SEEDS.find((s) => s.slug === "maniac")!;
+    expect(maniac.promptSection).toContain("3-bet 频率控制在约 35% 以内");
+    expect(maniac.promptSection).toContain("面对 4-bet 不用纯空气牌继续加注");
+  });
+
   it("keeps temperature and bluffHintRate within sane bounds", () => {
     for (const seed of PERSONA_SEEDS) {
       expect(seed.temperature).toBeGreaterThan(0);
