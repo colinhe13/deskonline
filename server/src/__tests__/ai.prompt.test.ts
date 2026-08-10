@@ -423,6 +423,13 @@ describe("GTO_SYSTEM_PROMPT strategy sections", () => {
     expect(GTO_SYSTEM_PROMPT).toContain("禁止不算赔率的默认弃牌");
   });
 
+  it("ties initiative to default c-betting and narrows pot control", () => {
+    expect(GTO_SYSTEM_PROMPT).toContain("主动权（initiative）");
+    expect(GTO_SYSTEM_PROMPT).toContain("默认动作是持续下注");
+    expect(GTO_SYSTEM_PROMPT).toContain("仅用中等摊牌价值牌");
+    expect(GTO_SYSTEM_PROMPT).toContain("强牌与强听牌不控池");
+  });
+
   it("has a facing-allin chapter pricing the call by pot odds", () => {
     expect(GTO_SYSTEM_PROMPT).toContain("面对全下");
     expect(GTO_SYSTEM_PROMPT).toContain("满池约 33%");
