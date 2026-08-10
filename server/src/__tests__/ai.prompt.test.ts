@@ -363,6 +363,26 @@ describe("GTO_SYSTEM_PROMPT strategy sections", () => {
       '{"options":[{"action":"raise","size":"2/3","weight":45}',
     );
   });
+
+  it("has a short-stack push-or-fold chapter with position ranges", () => {
+    expect(GTO_SYSTEM_PROMPT).toContain("短筹码策略（stackBB < 20）");
+    expect(GTO_SYSTEM_PROMPT).toContain("push-or-fold");
+    expect(GTO_SYSTEM_PROMPT).toContain("3-bet shove");
+    expect(GTO_SYSTEM_PROMPT).toContain("check-shove");
+  });
+
+  it("has a pot-commitment / SPR chapter tied to the context fields", () => {
+    expect(GTO_SYSTEM_PROMPT).toContain("套池与 SPR");
+    expect(GTO_SYSTEM_PROMPT).toContain("committed=true");
+    expect(GTO_SYSTEM_PROMPT).toContain("requiredEquityPct");
+    expect(GTO_SYSTEM_PROMPT).toContain("禁止不算赔率的默认弃牌");
+  });
+
+  it("has a facing-allin chapter pricing the call by pot odds", () => {
+    expect(GTO_SYSTEM_PROMPT).toContain("面对全下");
+    expect(GTO_SYSTEM_PROMPT).toContain("满池约 33%");
+    expect(GTO_SYSTEM_PROMPT).toContain("尊重全下即弃牌");
+  });
 });
 
 describe("buildSystemPrompt", () => {
