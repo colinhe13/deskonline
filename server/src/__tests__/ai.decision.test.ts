@@ -220,21 +220,36 @@ describe("normalizePolicyOptions", () => {
     expect(opts![1].weight).toBeCloseTo(0.4, 6);
   });
 
-  it("returns null when fewer than 2 legal options survive", () => {
+  it("rescues a single surviving option instead of voiding the policy", () => {
+    const single = normalizePolicyOptions(
+      [{ action: "fold", weight: 100 }],
+      noCheck,
+      sizingCtxOf(),
+    );
+    expect(single).toEqual([
+      { action: "fold", weight: 1, amount: undefined, size: undefined },
+    ]);
+
+    // call is unavailable in withCheck; check survives alone -> rescued.
+    const collapsed = normalizePolicyOptions(
+      [
+        { action: "check", weight: 60 },
+        { action: "call", weight: 40 },
+      ],
+      withCheck,
+      sizingCtxOf(),
+    );
+    expect(collapsed).toEqual([
+      { action: "check", weight: 1, amount: undefined, size: undefined },
+    ]);
+  });
+
+  it("returns null when no legal option survives", () => {
+    // call is not available in withCheck.
     expect(
       normalizePolicyOptions(
-        [{ action: "fold", weight: 100 }],
-        noCheck,
-        sizingCtxOf(),
-      ),
-    ).toBeNull();
-    expect(
-      normalizePolicyOptions(
-        [
-          { action: "check", weight: 60 },
-          { action: "call", weight: 40 },
-        ],
-        withCheck, // call is not available in withCheck
+        [{ action: "call", weight: 100 }],
+        withCheck,
         sizingCtxOf(),
       ),
     ).toBeNull();
@@ -289,8 +304,8 @@ describe("normalizePolicyOptions", () => {
     expect(opts!.map((o) => o.action)).toEqual(["check", "fold"]);
   });
 
-  it("drops a raise option missing both size and amount", () => {
-    // Only fold survives -> the whole policy is void.
+  it("drops a raise option missing both size and amount, rescuing the rest", () => {
+    // raise is dropped; fold survives alone and is rescued.
     expect(
       normalizePolicyOptions(
         [
@@ -300,7 +315,9 @@ describe("normalizePolicyOptions", () => {
         withCheck,
         sizingCtxOf(),
       ),
-    ).toBeNull();
+    ).toEqual([
+      { action: "fold", weight: 1, amount: undefined, size: undefined },
+    ]);
   });
 
   it("snaps a legacy raise amount to the nearest ladder tier", () => {
@@ -617,15 +634,15 @@ describe("decideAiAction policy path", () => {
     ).resolves.toEqual({ action: "raise", amount: 15 });
   });
 
-  it("falls back when every raise option lacks a size", async () => {
+  it("rescues the surviving option when every raise option lacks a size", async () => {
     vi.mocked(callLlm).mockResolvedValue({
       options: [
         { action: "raise", weight: 60 }, // no size, no amount -> dropped
-        { action: "fold", weight: 40 },
+        { action: "fold", weight: 40 }, // survives alone -> rescued
       ],
     });
     await expect(decideAiAction(state(), "ai1", withCheck)).resolves.toEqual({
-      action: "check",
+      action: "fold",
     });
   });
 
@@ -643,7 +660,17 @@ describe("decideAiAction policy path", () => {
     });
   });
 
-  it("falls back when fewer than 2 legal options survive", async () => {
+  it("rescues a degenerate policy whose only legal option survives", async () => {
+    vi.mocked(callLlm).mockResolvedValue({
+      options: [{ action: "call", weight: 100, amount: 4 }],
+    });
+    await expect(decideAiAction(state(), "ai1", noCheck)).resolves.toEqual({
+      action: "call",
+      amount: 4,
+    });
+  });
+
+  it("falls back when no legal option survives", async () => {
     vi.mocked(callLlm).mockResolvedValue({
       options: [{ action: "check", weight: 100 }], // check illegal under noCheck
     });

@@ -204,9 +204,9 @@ interface RawPolicyOption {
 // Validates and normalizes a raw policy into a samplable distribution:
 // alias mapping, raise sizing resolved through the fixed ladder (size token,
 // or a legacy amount snapped to the nearest tier), per-option legality, a
-// hard floor of 2 legal options, weights normalized to probabilities with
-// POLICY_MAX_SINGLE_WEIGHT cap and proportional redistribution. Returns null
-// when fewer than 2 options survive.
+// 2-option floor with a single-option rescue, weights normalized to
+// probabilities with POLICY_MAX_SINGLE_WEIGHT cap and proportional
+// redistribution. Returns null only when no option survives.
 export function normalizePolicyOptions(
   rawOptions: RawPolicyOption[],
   availableActions: ActionOption[],
@@ -257,7 +257,16 @@ export function normalizePolicyOptions(
     legal.push({ action, rawWeight: raw.weight, amount, size });
   }
 
-  if (legal.length < 2) return null;
+  if (legal.length === 0) return null;
+  // Single-option rescue: a degenerate one-option policy (or a wider one that
+  // collapsed to a single legal option) still names the model's intent —
+  // execute it instead of dropping to an unrelated check/fold fallback.
+  if (legal.length === 1) {
+    const only = legal[0];
+    return [
+      { action: only.action, weight: 1, amount: only.amount, size: only.size },
+    ];
+  }
 
   const total = legal.reduce((sum, o) => sum + o.rawWeight, 0);
   if (total <= 0 || !Number.isFinite(total)) return null;
@@ -455,8 +464,8 @@ export async function decideAiAction(
             },
           );
         }
-        // Fewer than 2 legal options: the payload has no top-level action,
-        // so the single-action tier below cannot rescue it — fall through.
+        // No legal option survived: the payload has no top-level action, so
+        // the single-action tier below cannot rescue it — fall through.
       }
     }
 
