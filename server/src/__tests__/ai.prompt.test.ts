@@ -267,7 +267,9 @@ describe("buildDecisionContext initiative", () => {
     const limp = state({
       actionLog: ["SB (h) posts 1", "BB (h) posts 2", "--- flop ---"],
     });
-    expect((buildDecisionContext(limp, "ai1") as Ctx).initiative).toBeUndefined();
+    expect(
+      (buildDecisionContext(limp, "ai1") as Ctx).initiative,
+    ).toBeUndefined();
 
     const pf = state({
       phase: "preflop",
