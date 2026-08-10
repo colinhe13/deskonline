@@ -123,3 +123,10 @@ export function estimateEquity(input: EquityInput): EquityResult {
 export function equityPercent(equity: number): number {
   return Math.round(Math.min(Math.max(equity, 0), 1) * 1000) / 10;
 }
+
+// Pot odds: the equity share a call needs to break even. Shared by the
+// advice module and the AI decision context so both use one formula.
+export function computePotOdds(pot: number, toCall: number) {
+  if (toCall <= 0) return null;
+  return { toCall, requiredEquity: toCall / (pot + toCall) };
+}

@@ -63,7 +63,8 @@ import { Room } from "../lobby/room.js";
 import { PokerEngine } from "../poker/engine.js";
 import { profileStore } from "../ai/profiling/store.js";
 import { adviceStore } from "../ai/advice/store.js";
-import { generateAdvice, computePotOdds } from "../ai/advice/advice.js";
+import { generateAdvice } from "../ai/advice/advice.js";
+import { computePotOdds } from "../ai/advice/equity.js";
 import type { Card } from "../poker/types.js";
 
 const card = (rank: string, suit: string): Card =>

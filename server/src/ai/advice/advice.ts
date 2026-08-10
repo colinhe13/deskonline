@@ -6,7 +6,7 @@ import { selfReviewStore } from "../selfreview/store.js";
 import type { PokerEngine } from "../../poker/engine.js";
 import { buildAdviceContext } from "./context.js";
 import { ADVICE_SYSTEM_PROMPT, buildAdviceUserMessage } from "./prompt.js";
-import { estimateEquity } from "./equity.js";
+import { estimateEquity, computePotOdds } from "./equity.js";
 import { parseRange, type HoldingPattern } from "./range.js";
 import { adviceStore } from "./store.js";
 import {
@@ -122,9 +122,4 @@ export async function generateAdvice(
   };
   adviceStore.set(roomId, userId, result);
   return result;
-}
-
-export function computePotOdds(pot: number, toCall: number) {
-  if (toCall <= 0) return null;
-  return { toCall, requiredEquity: toCall / (pot + toCall) };
 }

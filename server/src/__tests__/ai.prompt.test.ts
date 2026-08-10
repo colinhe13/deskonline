@@ -178,6 +178,60 @@ describe("buildDecisionContext", () => {
   });
 });
 
+describe("buildDecisionContext derived depth/odds fields", () => {
+  type Derived = {
+    stackBB: number;
+    effectiveStackBB: number;
+    spr?: number;
+    requiredEquityPct?: number;
+    committed?: boolean;
+  };
+
+  it("exposes stack depth and SPR on the default fixture", () => {
+    // me 148 chips, largest active opponent 120, pot 9, bb 2, toCall 4.
+    const ctx = buildDecisionContext(state(), "ai1") as Derived;
+    expect(ctx.stackBB).toBe(74);
+    expect(ctx.effectiveStackBB).toBe(60); // min(148, 120) / 2
+    expect(ctx.spr).toBe(13.3); // 120 / 9
+    expect(ctx.requiredEquityPct).toBe(31); // 4 / (9 + 4)
+    expect(ctx.committed).toBeUndefined(); // shallow pot, tiny call
+  });
+
+  it("marks committed when SPR <= 2 or the call costs half the stack", () => {
+    // SPR side: huge pot vs short stacks. me 40, opp 100, pot 60, call 20.
+    const s = state({ pot: 60, currentBet: 24 });
+    s.players[0].chips = 40;
+    s.players[0].bet = 4;
+    s.players[1].chips = 100;
+    s.players[1].bet = 24;
+    const sprSide = buildDecisionContext(s, "ai1") as Derived;
+    expect(sprSide.spr).toBe(0.7); // 40 / 60
+    expect(sprSide.committed).toBe(true);
+    expect(sprSide.requiredEquityPct).toBe(25); // 20 / 80
+
+    // toCall side: call >= 50% of stack while SPR still > 2.
+    const t = state({ pot: 15, currentBet: 20 });
+    t.players[0].chips = 40;
+    t.players[0].bet = 0;
+    t.players[1].chips = 100;
+    t.players[1].bet = 20;
+    const callSide = buildDecisionContext(t, "ai1") as Derived;
+    expect(callSide.spr).toBe(2.7); // 40 / 15
+    expect(callSide.committed).toBe(true);
+    expect(callSide.requiredEquityPct).toBe(57); // 20 / 35
+  });
+
+  it("omits requiredEquityPct and committed when there is nothing to call", () => {
+    const s = state({ currentBet: 0 });
+    s.players[0].bet = 0;
+    s.players[1].bet = 0;
+    const ctx = buildDecisionContext(s, "ai1") as Derived;
+    expect(ctx.requiredEquityPct).toBeUndefined();
+    expect(ctx.committed).toBeUndefined();
+    expect(ctx.stackBB).toBe(74);
+  });
+});
+
 describe("GTO_SYSTEM_PROMPT", () => {
   it("declares the policy distribution output contract and all five actions", () => {
     expect(GTO_SYSTEM_PROMPT).toContain("混合策略分布");
