@@ -406,8 +406,10 @@ export function rangeForOpponent(
 
 // Monte-Carlo equity anchor for the decision context. Preflop uses a
 // heads-up approximation against the first non-folded opponent; postflop
-// runs one lane per non-folded, non-allin opponent (ranges stay VPIP-tier
-// preflop approximations — an anchor, not an exact read).
+// runs one lane per non-folded opponent — all-in opponents stay in, since
+// equity against their range is exactly what a call/shove decision needs
+// (ranges stay VPIP-tier preflop approximations — an anchor, not an exact
+// read).
 export function buildEquityHint(
   state: GameState,
   userId: string,
@@ -419,7 +421,6 @@ export function buildEquityHint(
   const preflop = state.communityCards.length === 0;
   let opponents = state.players.filter((p) => p.userId !== userId && !p.folded);
   if (preflop) opponents = opponents.slice(0, 1);
-  else opponents = opponents.filter((p) => !p.allIn);
   if (opponents.length === 0) return null;
 
   const deadCards: Card[] = [...me.cards, ...state.communityCards];

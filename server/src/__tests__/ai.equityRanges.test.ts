@@ -205,7 +205,7 @@ describe("buildEquityHint", () => {
     expect(hint!.basis).toBe("vpip-range");
   });
 
-  it("uses every non-folded non-allin opponent postflop", () => {
+  it("uses every non-folded opponent postflop, including allin lanes", () => {
     const s = state({
       phase: "flop",
       communityCards: [
@@ -219,21 +219,40 @@ describe("buildEquityHint", () => {
       userId: "u3",
       username: "h3",
       seatIndex: 2,
-      allIn: true, // allin lanes are excluded from the estimate
+      allIn: true, // allin lanes stay in: they define the call decision
     });
     s.players.push({
       ...s.players[1],
       userId: "u4",
       username: "h4",
       seatIndex: 3,
-      folded: true, // folded lanes are excluded too
+      folded: true, // folded lanes are excluded
     });
     const hint = buildEquityHint(s, "ai1", [profile(30)]);
     expect(hint).not.toBeNull();
-    expect(hint!.opponents).toBe(1);
+    expect(hint!.opponents).toBe(2);
   });
 
-  it("returns null when every opponent is folded or allin postflop", () => {
+  it("keeps the equity anchor when facing a heads-up all-in postflop", () => {
+    const s = state({
+      phase: "river",
+      communityCards: [
+        card("Q", "spades"),
+        card("7", "diamonds"),
+        card("2", "clubs"),
+        card("9", "hearts"),
+        card("4", "clubs"),
+      ],
+    });
+    s.players[1].allIn = true;
+    const hint = buildEquityHint(s, "ai1", [profile(30)]);
+    expect(hint).not.toBeNull();
+    expect(hint!.opponents).toBe(1);
+    expect(hint!.equityPct).toBeGreaterThan(0);
+    expect(hint!.equityPct).toBeLessThan(100);
+  });
+
+  it("returns null when every opponent has folded postflop", () => {
     const s = state({
       phase: "flop",
       communityCards: [
