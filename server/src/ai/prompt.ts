@@ -5,7 +5,6 @@ import { formatHand } from "./profiling/summarizer.js";
 import type { AiPersonaView } from "./personas.js";
 import type { SelfReviewView } from "./selfreview/store.js";
 import type { EquityHint } from "./equityRanges.js";
-import { computePotOdds } from "./advice/equity.js";
 
 // Strategy framework shared by both output modes. The output contract lives
 // in mode-specific sections below (mixed policy vs legacy single action).
@@ -240,6 +239,76 @@ export function preflopInitiative(
   return lastRaiser === username;
 }
 
+export interface BettingMath {
+  // Raw call amount before capping; the excess beyond toCall is uncallable.
+  toCallRaw: number;
+  // Actual call cost capped at the remaining stack (mirrors engine.ts call).
+  toCall: number;
+  // Pot minus the uncallable excess of the facing bet: the pot this player
+  // can actually win (engine.ts pots include the full current-street bet).
+  effectivePot: number;
+  requiredEquity: number | null;
+  committed: boolean;
+  spr: number | null;
+  stackBB: number;
+  effectiveStackBB: number;
+}
+
+// Shared source of truth for pot-odds / SPR / commitment math. The decision
+// context shows the model these values and the decision pipeline clamps on
+// them, so both must agree on one formula (esp. the capped toCall).
+export function deriveBettingMath(
+  state: GameState,
+  userId: string,
+): BettingMath {
+  const me = state.players.find((p) => p.userId === userId);
+  const bb = state.bigBlind > 0 ? state.bigBlind : 1;
+  if (!me) {
+    return {
+      toCallRaw: 0,
+      toCall: 0,
+      effectivePot: state.pot,
+      requiredEquity: null,
+      committed: false,
+      spr: null,
+      stackBB: 0,
+      effectiveStackBB: 0,
+    };
+  }
+  const toCallRaw = Math.max(0, state.currentBet - me.bet);
+  const toCall = Math.min(toCallRaw, me.chips);
+  // The uncallable excess is returned to the bettor at showdown, so it never
+  // sits in the pot this player's call is priced against.
+  const effectivePot = Math.max(0, state.pot - (toCallRaw - toCall));
+  const requiredEquity = toCall > 0 ? toCall / (effectivePot + toCall) : null;
+
+  const largestOppStack = Math.max(
+    0,
+    ...state.players
+      .filter((p) => p.userId !== userId && !p.folded)
+      .map((p) => p.chips),
+  );
+  const effectiveStack = Math.min(me.chips, largestOppStack || me.chips);
+  const sprRaw = effectivePot > 0 ? effectiveStack / effectivePot : null;
+  const spr =
+    sprRaw !== null ? Math.max(0.1, Math.round(sprRaw * 10) / 10) : null;
+  // Committed: calling costs half the stack, or the pot is already so large
+  // relative to stacks that folding top-pair+ is negative EV.
+  const committed =
+    toCall > 0 &&
+    (toCall >= me.chips * 0.5 || (sprRaw !== null && sprRaw <= 2));
+  return {
+    toCallRaw,
+    toCall,
+    effectivePot,
+    requiredEquity,
+    committed,
+    spr,
+    stackBB: Math.round((me.chips / bb) * 10) / 10,
+    effectiveStackBB: Math.round((effectiveStack / bb) * 10) / 10,
+  };
+}
+
 // Assembles the AI-visible situation. Opponents' hole cards are NEVER
 // included — mirrors the getStateForPlayer isolation guarantee.
 export function buildDecisionContext(
@@ -254,37 +323,19 @@ export function buildDecisionContext(
   const me = state.players[myIndex];
   const n = state.players.length;
 
-  const toCall = Math.max(0, state.currentBet - me.bet);
+  // Derived depth/odds fields: spare the model chip arithmetic so its
+  // reasoning goes into strategy (SPR, pot commitment, call threshold).
+  const math = deriveBettingMath(state, userId);
+  const { toCall, spr, committed, stackBB, effectiveStackBB } = math;
+  const requiredEquityPct =
+    math.requiredEquity !== null
+      ? Math.round(math.requiredEquity * 100)
+      : undefined;
   // Mirrors src/poker/actions.ts raise minimums.
   const minRaiseAmount =
     toCall > 0
       ? Math.min(state.currentBet + state.minRaise - me.bet, me.chips)
       : Math.min(state.bigBlind, me.chips);
-
-  // Derived depth/odds fields: spare the model chip arithmetic so its
-  // reasoning goes into strategy (SPR, pot commitment, call threshold).
-  const bb = state.bigBlind > 0 ? state.bigBlind : 1;
-  const largestOppStack = Math.max(
-    0,
-    ...state.players
-      .filter((p) => p.userId !== userId && !p.folded)
-      .map((p) => p.chips),
-  );
-  const effectiveStack = Math.min(me.chips, largestOppStack || me.chips);
-  const stackBB = Math.round((me.chips / bb) * 10) / 10;
-  const effectiveStackBB = Math.round((effectiveStack / bb) * 10) / 10;
-  const sprRaw = state.pot > 0 ? effectiveStack / state.pot : null;
-  const spr =
-    sprRaw !== null ? Math.max(0.1, Math.round(sprRaw * 10) / 10) : null;
-  const potOdds = computePotOdds(state.pot, toCall);
-  const requiredEquityPct = potOdds
-    ? Math.round(potOdds.requiredEquity * 100)
-    : undefined;
-  // Committed: calling costs half the stack, or the pot is already so large
-  // relative to stacks that folding top-pair+ is negative EV.
-  const committed =
-    toCall > 0 &&
-    (toCall >= me.chips * 0.5 || (sprRaw !== null && sprRaw <= 2));
   // Postflop only: preflop decisions have no c-bet concept.
   const initiative =
     state.phase !== "preflop" &&

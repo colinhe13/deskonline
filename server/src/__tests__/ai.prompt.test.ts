@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   buildDecisionContext,
   buildSystemPrompt,
+  deriveBettingMath,
   GTO_SYSTEM_PROMPT,
 } from "../ai/prompt.js";
 import { config } from "../config.js";
@@ -229,6 +230,64 @@ describe("buildDecisionContext derived depth/odds fields", () => {
     expect(ctx.requiredEquityPct).toBeUndefined();
     expect(ctx.committed).toBeUndefined();
     expect(ctx.stackBB).toBe(74);
+  });
+});
+
+describe("deriveBettingMath capped pot odds", () => {
+  type Derived = {
+    toCall: number;
+    pot: number;
+    requiredEquityPct?: number;
+    committed?: boolean;
+  };
+
+  it("caps toCall at the remaining stack and prices odds on the winnable pot", () => {
+    // Opponent bets 100 into a 640 pot; hero has 12 chips left. The engine
+    // only takes min(100, 12) and returns the 88 excess to the bettor.
+    const s = state({ pot: 640, currentBet: 100 });
+    s.players[0].chips = 12;
+    s.players[0].bet = 0;
+    s.players[1].bet = 100;
+    const math = deriveBettingMath(s, "ai1");
+    expect(math.toCallRaw).toBe(100);
+    expect(math.toCall).toBe(12);
+    expect(math.effectivePot).toBe(552); // 640 - 88 uncallable excess
+    expect(math.requiredEquity).toBeCloseTo(12 / 564, 6);
+    expect(math.committed).toBe(true); // call costs the whole remaining stack
+
+    const ctx = buildDecisionContext(s, "ai1") as Derived;
+    expect(ctx.toCall).toBe(12);
+    expect(ctx.pot).toBe(640); // displayed pot stays the real pot
+    expect(ctx.requiredEquityPct).toBe(2); // 12/564 ≈ 2.1%
+    expect(ctx.committed).toBe(true);
+  });
+
+  it("matches the legacy formula exactly when the call is affordable", () => {
+    // Default fixture: currentBet 4, pot 9, stack 148 — nothing to cap.
+    const math = deriveBettingMath(state(), "ai1");
+    expect(math.toCallRaw).toBe(4);
+    expect(math.toCall).toBe(4);
+    expect(math.effectivePot).toBe(9);
+    expect(math.requiredEquity).toBeCloseTo(4 / 13, 6);
+    expect(math.committed).toBe(false);
+    const ctx = buildDecisionContext(state(), "ai1") as Derived;
+    expect(ctx.toCall).toBe(4);
+    expect(ctx.requiredEquityPct).toBe(31);
+  });
+
+  it("still flags commitment through the capped SPR side", () => {
+    // Huge pot vs short stacks, small call: SPR path (regression of old
+    // committed=true cases must not regress through effectivePot).
+    const s = state({ pot: 60, currentBet: 24 });
+    s.players[0].chips = 40;
+    s.players[0].bet = 4;
+    s.players[1].chips = 100;
+    s.players[1].bet = 24;
+    const math = deriveBettingMath(s, "ai1");
+    expect(math.effectivePot).toBe(60);
+    expect(math.spr).toBe(0.7);
+    expect(math.committed).toBe(true);
+    expect(math.requiredEquity).toBeCloseTo(0.25, 6);
   });
 });
 
