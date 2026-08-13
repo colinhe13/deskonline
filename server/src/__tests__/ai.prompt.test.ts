@@ -495,6 +495,20 @@ describe("GTO_SYSTEM_PROMPT strategy sections", () => {
     expect(GTO_SYSTEM_PROMPT).toContain("面对全下");
     expect(GTO_SYSTEM_PROMPT).toContain("满池约 33%");
     expect(GTO_SYSTEM_PROMPT).toContain("尊重全下即弃牌");
+    expect(GTO_SYSTEM_PROMPT).toContain("默认跟注");
+    expect(GTO_SYSTEM_PROMPT).toContain("偏离须有明确理由");
+  });
+
+  it("has a reverse-exploit rule for aggressive bluff-heavy opponents", () => {
+    expect(GTO_SYSTEM_PROMPT).toContain("AF ≥ 3");
+    expect(GTO_SYSTEM_PROMPT).toContain("抓诈唬");
+    expect(GTO_SYSTEM_PROMPT).toContain("河牌尤甚");
+    expect(GTO_SYSTEM_PROMPT).toContain("facingBetFrom");
+  });
+
+  it("upgrades equityHint to the primary call anchor, dropping the caveat", () => {
+    expect(GTO_SYSTEM_PROMPT).toContain("首要决策锚点");
+    expect(GTO_SYSTEM_PROMPT).not.toContain("仅供参考");
   });
 });
 
@@ -528,6 +542,17 @@ describe("buildSystemPrompt", () => {
     // Conflict rule: frequency → persona, format → framework.
     expect(prompt).toContain("频率类指令");
     expect(prompt).toContain("以人格为准");
+  });
+
+  it("puts pot-odds and commitment discipline above persona fold bias", () => {
+    const prompt = buildSystemPrompt(persona);
+    expect(prompt).toContain("套池、底池赔率与面对全下的跟注纪律");
+    expect(prompt).toContain("属于安全约束");
+    expect(prompt).toContain("优先于人格的弃牌倾向");
+    const disciplineIdx = prompt.indexOf("属于安全约束");
+    expect(disciplineIdx).toBeGreaterThan(
+      prompt.indexOf(persona.promptSection),
+    );
   });
 
   it("keeps the output contract intact in persona prompts", () => {
