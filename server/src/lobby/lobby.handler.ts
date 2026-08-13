@@ -1217,7 +1217,6 @@ export class LobbyHandler {
         continue;
       }
 
-      const username = seat.username!;
       const chips = seat.chips;
       const holdOperationId = seat.buyInHoldOperationId;
       if (holdOperationId) {
@@ -1230,7 +1229,6 @@ export class LobbyHandler {
       this.clearSeatDisconnectTimer(userId);
       this.gateway.sendToUser(userId, "voice:disconnect", {});
       room.removePlayer(userId);
-      room.addSpectator(userId, username);
     }
   }
 

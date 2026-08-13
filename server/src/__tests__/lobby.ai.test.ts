@@ -1252,7 +1252,7 @@ describe("lobby AI lifecycle", () => {
       }
     });
 
-    it("moves an unreconnected managed player to spectators after settlement", async () => {
+    it("removes an unreconnected managed player from the room after settlement", async () => {
       await startPlayingWithHumans();
       const engine = handler["engines"].get(room.id)!;
       const seat = room.findSeatByUserId("h2")!;
@@ -1270,9 +1270,37 @@ describe("lobby AI lifecycle", () => {
       );
 
       expect(room.findSeatByUserId("h2")).toBeUndefined();
-      expect(room.isSpectator("h2")).toBe(true);
+      expect(room.isSpectator("h2")).toBe(false);
+      expect(room.spectators.map((sp) => sp.userId)).not.toContain("h2");
       expect(addPoints).toHaveBeenCalledWith("h2", 123);
       expect(room.status).toBe("waiting");
+    });
+
+    it("disconnect → auto-manage → hand end leaves no spectator residue", async () => {
+      vi.useFakeTimers();
+      try {
+        await startPlayingWithHumans();
+        const engine = handler["engines"].get(room.id)!;
+
+        handler.handleDisconnect("h2");
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(room.findSeatByUserId("h2")).toMatchObject({
+          connected: false,
+          autoManaged: true,
+        });
+
+        // Fold h1 out so the hand settles immediately.
+        engine.handleAction("h1", "fold");
+        await vi.advanceTimersByTimeAsync(0);
+        expect(engine.getState().phase).toBe("settled");
+
+        await vi.advanceTimersByTimeAsync(SETTLEMENT_WINDOW_MS + 1);
+
+        expect(room.findSeatByUserId("h2")).toBeUndefined();
+        expect(room.spectators.map((sp) => sp.userId)).not.toContain("h2");
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("settles an active hold exactly once when moving a managed player", async () => {
@@ -1296,7 +1324,7 @@ describe("lobby AI lifecycle", () => {
 
       expect(settleBuyInHold).toHaveBeenCalledWith("hold-h2", 234);
       expect(addPoints).not.toHaveBeenCalledWith("h2", expect.anything());
-      expect(room.isSpectator("h2")).toBe(true);
+      expect(room.isSpectator("h2")).toBe(false);
     });
   });
 
