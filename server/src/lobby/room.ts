@@ -301,7 +301,11 @@ export class Room {
       (id) => id !== userId,
     );
     if (this.hostId === userId) {
-      this.hostId = this.entryOrder[0] ?? null;
+      this.hostId =
+        this.entryOrder.find((id) => {
+          const s = this.findSeatByUserId(id);
+          return !!s && !s.isAi;
+        }) ?? null;
     }
     return chips;
   }
