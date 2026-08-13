@@ -219,12 +219,31 @@ export function normalizePolicyOptions(
     size?: string;
   }[] = [];
   const seen = new Set<string>();
+  // Keys that were created by remapping a call to allin; later explicit
+  // allin options merge into them so total intent is preserved.
+  const remappedCallKeys = new Set<string>();
   for (const raw of rawOptions) {
     const lowered =
       typeof raw.action === "string" ? raw.action.trim().toLowerCase() : "";
     let action = (ACTION_ALIASES[lowered] ?? lowered) as PlayerActionType;
     let amount = raw.amount;
     let size: string | undefined;
+    // Facing a bet larger than the stack, the engine offers no plain call —
+    // allin is the equivalent capped call. Remap so the model's intent
+    // survives instead of collapsing the policy to a fold-only rescue.
+    // A check option means no bet is faced (toCall = 0), so a stray call
+    // there is a model error and stays dropped.
+    let remappedCall = false;
+    if (
+      action === "call" &&
+      !availableActions.some((a) => a.type === "call") &&
+      !availableActions.some((a) => a.type === "check") &&
+      availableActions.some((a) => a.type === "allin")
+    ) {
+      action = "allin";
+      amount = availableActions.find((a) => a.type === "allin")!.amount;
+      remappedCall = true;
+    }
     if (action === "raise") {
       const trimmed = typeof raw.size === "string" ? raw.size.trim() : "";
       let resolved = isSizingToken(trimmed)
@@ -249,10 +268,20 @@ export function normalizePolicyOptions(
       amount = availableActions.find((a) => a.type === "allin")?.amount;
     }
     // Tiers collapsing onto the same action+amount keep the first (smallest)
-    // one only.
+    // one only — except remapped calls, which merge with the surviving entry
+    // so the model's allin weight is not silently lost.
     const key = `${action}:${amount ?? "na"}`;
-    if (seen.has(key)) continue;
+    if (seen.has(key)) {
+      if (remappedCall || remappedCallKeys.has(key)) {
+        const existing = legal.find(
+          (o) => o.action === action && o.amount === amount,
+        );
+        if (existing) existing.rawWeight += raw.weight;
+      }
+      continue;
+    }
     seen.add(key);
+    if (remappedCall) remappedCallKeys.add(key);
     if (!isActionAllowed(availableActions, action, amount)) continue;
     legal.push({ action, rawWeight: raw.weight, amount, size });
   }

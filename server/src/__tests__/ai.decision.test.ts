@@ -357,6 +357,72 @@ describe("normalizePolicyOptions", () => {
     expect(opts![0]).toMatchObject({ amount: 6, size: "2.5x" });
   });
 
+  it("remaps call to allin when the facing bet exceeds the stack", () => {
+    // 12 chips left facing a 40 bet: no plain call exists, allin is the
+    // equivalent capped call and must not collapse into a fold-only rescue.
+    const s = state();
+    s.players[0].chips = 12;
+    s.currentBet = 40;
+    const actions: ActionOption[] = [
+      { type: "fold" },
+      { type: "allin", amount: 12 },
+    ];
+    const opts = normalizePolicyOptions(
+      [
+        { action: "call", weight: 80 },
+        { action: "fold", weight: 20 },
+      ],
+      actions,
+      sizingCtxOf(s),
+    );
+    expect(opts).not.toBeNull();
+    expect(opts!.map((o) => o.action)).toEqual(["allin", "fold"]);
+    expect(opts![0]).toMatchObject({ amount: 12 });
+    expect(opts![0].weight).toBeCloseTo(0.8, 6);
+    expect(opts![1].weight).toBeCloseTo(0.2, 6);
+  });
+
+  it("merges a remapped call with an explicit allin option", () => {
+    const s = state();
+    s.players[0].chips = 12;
+    s.currentBet = 40;
+    const actions: ActionOption[] = [
+      { type: "fold" },
+      { type: "allin", amount: 12 },
+    ];
+    for (const raw of [
+      [
+        { action: "call", weight: 60 },
+        { action: "allin", weight: 40 },
+      ],
+      [
+        { action: "allin", weight: 40 },
+        { action: "call", weight: 60 },
+      ],
+    ]) {
+      const opts = normalizePolicyOptions(raw, actions, sizingCtxOf(s));
+      // Total allin intent survives either order: weights merge into one
+      // option that is then rescued as the sole survivor.
+      expect(opts).toEqual([
+        { action: "allin", weight: 1, amount: 12, size: undefined },
+      ]);
+    }
+  });
+
+  it("leaves call untouched when a plain call is available", () => {
+    const opts = normalizePolicyOptions(
+      [
+        { action: "call", weight: 70 },
+        { action: "fold", weight: 30 },
+      ],
+      noCheck,
+      sizingCtxOf(),
+    );
+    expect(opts).not.toBeNull();
+    expect(opts!.map((o) => o.action)).toEqual(["call", "fold"]);
+    expect(opts![0].weight).toBeCloseTo(0.7, 6);
+  });
+
   it("returns null on a non-positive total weight", () => {
     expect(
       normalizePolicyOptions(
