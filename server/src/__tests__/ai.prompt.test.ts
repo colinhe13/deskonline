@@ -575,3 +575,92 @@ describe("buildDecisionContext equityHint", () => {
     );
   });
 });
+
+describe("buildDecisionContext facingBetFrom", () => {
+  type Ctx = {
+    facingBetFrom?: {
+      name: string;
+      stats?: Record<string, unknown>;
+      note?: string;
+    };
+  };
+
+  const lagProfile = {
+    userId: "u2",
+    username: "human2",
+    isAi: false,
+    hands: 20,
+    ready: true,
+    stats: {
+      hands: 20,
+      vpip: 45,
+      pfr: 30,
+      threeBet: 18,
+      af: 3.5,
+      foldToRaise: 25,
+      foldToCbet: 40,
+      wtsd: 35,
+    },
+    note: "松凶，诈唬偏多",
+  };
+
+  it("names the current bettor with no stats when no profile is ready", () => {
+    // Default fixture: flop, human2 bet 4 = currentBet.
+    const ctx = buildDecisionContext(state(), "ai1") as Ctx;
+    expect(ctx.facingBetFrom).toEqual({ name: "human2" });
+  });
+
+  it("attaches the aggression stats subset and note from a ready profile", () => {
+    const ctx = buildDecisionContext(state(), "ai1", [lagProfile]) as Ctx;
+    expect(ctx.facingBetFrom).toEqual({
+      name: "human2",
+      stats: {
+        hands: 20,
+        vpip: 45,
+        pfr: 30,
+        threeBet: 18,
+        af: 3.5,
+        foldToRaise: 25,
+        wtsd: 35,
+      },
+      note: "松凶，诈唬偏多",
+    });
+  });
+
+  it("omits the field when nothing is being faced", () => {
+    const s = state({ currentBet: 0 });
+    s.players[0].bet = 0;
+    s.players[1].bet = 0;
+    const ctx = buildDecisionContext(s, "ai1") as Ctx;
+    expect(ctx.facingBetFrom).toBeUndefined();
+  });
+
+  it("picks the last raiser of the current street in multiway action", () => {
+    const s = state({
+      actionLog: [
+        "SB (h) posts 1",
+        "BB (h) posts 2",
+        "AI_XiaoZhi raise 6",
+        "human2 call 4",
+        "human3 call 4",
+        "--- flop ---",
+        "human3 check",
+        "AI_XiaoZhi check",
+        "human2 raise 10",
+        "human3 call 10",
+      ],
+    });
+    s.players[1].bet = 10;
+    s.players[2].bet = 10;
+    s.players[2].folded = false;
+    s.currentBet = 10;
+    const ctx = buildDecisionContext(s, "ai1") as Ctx;
+    expect(ctx.facingBetFrom?.name).toBe("human2");
+  });
+
+  it("stays name-only when the bettor's profile is below threshold", () => {
+    const cold = { ...lagProfile, ready: false, stats: null, note: null };
+    const ctx = buildDecisionContext(state(), "ai1", [cold]) as Ctx;
+    expect(ctx.facingBetFrom).toEqual({ name: "human2" });
+  });
+});

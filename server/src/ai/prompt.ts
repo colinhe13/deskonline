@@ -309,6 +309,68 @@ export function deriveBettingMath(
   };
 }
 
+// The opponent who made the last aggressive move of the current street.
+// Gives the model a direct anchor for the reverse-exploit rules instead of
+// making it infer "who is betting and how aggressive are they" from history.
+function currentStreetAggressor(
+  state: GameState,
+  myUsername: string,
+): { userId: string; username: string } | null {
+  const log = state.actionLog ?? [];
+  let segStart = 0;
+  for (let i = log.length - 1; i >= 0; i--) {
+    if (log[i].startsWith("---")) {
+      segStart = i + 1;
+      break;
+    }
+  }
+  for (let i = log.length - 1; i >= segStart; i--) {
+    const m = /^(.+?) (?:raise|allin)(?: |$)/.exec(log[i]);
+    if (m && m[1] !== myUsername) {
+      const username = m[1];
+      const player = state.players.find((p) => p.username === username);
+      if (player) return { userId: player.userId, username };
+    }
+  }
+  // Preflop blind posts have no raise/allin record: whoever holds the
+  // current bet is the bettor the model is facing.
+  const candidate = state.players.find(
+    (p) =>
+      p.username !== myUsername &&
+      !p.folded &&
+      p.bet === state.currentBet &&
+      p.bet > 0,
+  );
+  return candidate
+    ? { userId: candidate.userId, username: candidate.username }
+    : null;
+}
+
+// Compact per-bettor view: name plus the aggression-relevant stats subset
+// and note when a ready profile exists. Never exposes hole cards.
+function facingBetFromView(
+  aggressor: { userId: string; username: string },
+  profiles?: ProfileView[],
+): Record<string, unknown> {
+  const profile = (profiles ?? []).find(
+    (p) => p.userId === aggressor.userId && p.ready && p.stats,
+  );
+  const view: Record<string, unknown> = { name: aggressor.username };
+  if (!profile) return view;
+  const s = profile.stats!;
+  view.stats = {
+    hands: s.hands,
+    vpip: s.vpip,
+    pfr: s.pfr,
+    threeBet: s.threeBet,
+    af: s.af,
+    foldToRaise: s.foldToRaise,
+    wtsd: s.wtsd,
+  };
+  if (profile.note) view.note = profile.note;
+  return view;
+}
+
 // Assembles the AI-visible situation. Opponents' hole cards are NEVER
 // included — mirrors the getStateForPlayer isolation guarantee.
 export function buildDecisionContext(
@@ -340,6 +402,9 @@ export function buildDecisionContext(
   const initiative =
     state.phase !== "preflop" &&
     preflopInitiative(state.actionLog, me.username);
+  // Only present while facing a bet: the bettor of the current street with
+  // aggression stats, the anchor for the reverse-exploit rules.
+  const facing = toCall > 0 ? currentStreetAggressor(state, me.username) : null;
 
   const base: Record<string, unknown> = {
     phase: state.phase,
@@ -363,6 +428,7 @@ export function buildDecisionContext(
     ...(requiredEquityPct !== undefined ? { requiredEquityPct } : {}),
     ...(committed ? { committed: true } : {}),
     ...(initiative ? { initiative: true } : {}),
+    ...(facing ? { facingBetFrom: facingBetFromView(facing, profiles) } : {}),
     opponents: state.players
       .filter((p) => p.userId !== userId)
       .map((p) => ({
