@@ -282,6 +282,10 @@ describe("AI mutual profiling", () => {
     it("keeps the maniac note in sync with the 3-bet restraint clause", () => {
       expect(personaNoteBySlug["maniac"]).toContain("频率有节制");
     });
+
+    it("keeps the nit-rock note in sync with the pot-commitment exception", () => {
+      expect(personaNoteBySlug["nit-rock"]).toContain("套池或赔率合适时");
+    });
   });
 
   // ----------------------------------------------------------------

@@ -60,6 +60,12 @@ describe("PERSONA_SEEDS", () => {
     expect(tag.promptSection).toContain("套池或跟注赔率已合适的局面除外");
   });
 
+  it("carves a pot-commitment exception out of NIT's passive fold bias", () => {
+    const nit = PERSONA_SEEDS.find((s) => s.slug === "nit-rock")!;
+    expect(nit.promptSection).toContain("套池或跟注赔率已合适的局面除外");
+    expect(nit.promptSection).toContain("不得因求稳弃掉赔率足够的牌");
+  });
+
   it("caps maniac aggression with a 3-bet restraint clause", () => {
     const maniac = PERSONA_SEEDS.find((s) => s.slug === "maniac")!;
     expect(maniac.promptSection).toContain("3-bet 频率控制在约 35% 以内");
