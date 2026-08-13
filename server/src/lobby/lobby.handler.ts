@@ -145,7 +145,10 @@ export class LobbyHandler {
         await this.handleJoinRoom(userId, username, payload);
         break;
       case "room:confirm":
-        await this.handleConfirmBuyIn(userId, payload);
+        await this.withRoomCommandLock(
+          this.findRoomForUser(userId)?.id ?? "main",
+          () => this.handleConfirmBuyIn(userId, payload),
+        );
         break;
       case "room:queue-join":
         await this.withRoomCommandLock(this.getRoomIdFromPayload(payload), () =>
@@ -165,7 +168,10 @@ export class LobbyHandler {
         );
         break;
       case "room:update-settings":
-        await this.handleUpdateSettings(userId, payload);
+        await this.withRoomCommandLock(
+          this.findRoomForUser(userId)?.id ?? "main",
+          () => this.handleUpdateSettings(userId, payload),
+        );
         break;
       case "room:transfer-host":
         this.handleTransferHost(userId, payload);
@@ -1994,6 +2000,30 @@ export class LobbyHandler {
 
   // Removes a player, settling chips and keeping the system room alive.
   private async ejectPlayer(room: Room, userId: string) {
+    try {
+      await this.ejectPlayerUnsafe(room, userId);
+    } catch (err) {
+      console.error("[lobby] ejectPlayer failed", err);
+      this.recoverEjectFailure(room);
+      throw err;
+    }
+  }
+
+  // A settlement failure (e.g. transient DB error) must not leave the room
+  // stuck in "playing" with no engine — mirrors the handEnd timer fallback.
+  private recoverEjectFailure(room: Room) {
+    if (this.engines.has(room.id) || room.status !== "playing") return;
+    if (room.confirmedCount >= 2) {
+      this.sendRoomState(room);
+      this.startEngine(room);
+    } else {
+      room.status = "waiting";
+      room.autoResume = true;
+      this.sendRoomState(room);
+    }
+  }
+
+  private async ejectPlayerUnsafe(room: Room, userId: string) {
     this.clearSeatDisconnectTimer(userId);
     const engine = this.engines.get(room.id);
     const state = engine?.getState();

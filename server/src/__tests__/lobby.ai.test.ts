@@ -871,6 +871,123 @@ describe("lobby AI lifecycle", () => {
   });
 
   // ----------------------------------------------------------------
+  // Adversarial regressions (lock coverage + eject failure recovery)
+  // ----------------------------------------------------------------
+
+  describe("adversarial regressions", () => {
+    it("recovers to a fresh hand when eject settlement fails after teardown", async () => {
+      await joinAndConfirm("h1", "alice");
+      await addAiAs("h1");
+      room.status = "playing";
+      handler["startEngine"](room);
+      const aiId = room.aiSeats()[0]!.userId!;
+      // AI is queued for hand-boundary removal and carries a poisoned hold.
+      room.queuePendingLeave(aiId);
+      room.findSeatByUserId(aiId)!.buyInHoldOperationId = "hold-poison";
+      vi.mocked(settleBuyInHold).mockImplementation(
+        async (operationId: string) => operationId !== "hold-poison",
+      );
+
+      // Last human leaves → void → destroyEngine → settleSeatChanges throws.
+      await expect(
+        handler.handleMessage("h1", "alice", "room:leave", {}),
+      ).rejects.toThrow("HOLD_SETTLEMENT_FAILED");
+
+      // Recovery: engine destroyed mid-flow must not strand the room in
+      // "playing" with no engine. Only an AI seat remains (confirmedCount
+      // 1), so the room degrades to waiting + autoResume instead.
+      expect(handler["engines"].has(room.id)).toBe(false);
+      expect(room.status).toBe("waiting");
+      expect(room.autoResume).toBe(true);
+      expect(room.findSeatByUserId("h1")).toBeUndefined();
+    });
+
+    it("keeps the live engine untouched when eject fails before teardown", async () => {
+      await joinAndConfirm("h1", "alice");
+      await addAiAs("h1");
+      room.status = "playing";
+      handler["startEngine"](room);
+      // Poison the leaver's own hold so eject aborts before destroyEngine.
+      room.findSeatByUserId("h1")!.buyInHoldOperationId = "hold-poison";
+      vi.mocked(settleBuyInHold).mockImplementation(
+        async (operationId: string) => operationId !== "hold-poison",
+      );
+
+      await expect(
+        handler.handleMessage("h1", "alice", "room:leave", {}),
+      ).rejects.toThrow("HOLD_SETTLEMENT_FAILED");
+
+      // Engine still alive → recovery is a no-op; the hand plays on and the
+      // seat state re-syncs from the engine at settlement.
+      expect(handler["engines"].has(room.id)).toBe(true);
+      expect(room.status).toBe("playing");
+      expect(room.findSeatByUserId("h1")).toBeDefined();
+    });
+
+    it("serializes duplicate room:confirm so the buy-in is deducted once", async () => {
+      await handler.handleMessage("h1", "alice", "room:join", {
+        roomId: "main",
+      });
+      // Hang the first confirm inside the lock; a pre-lock implementation
+      // would let the second call read confirmed===false and double-deduct.
+      vi.mocked(deductPoints).mockReturnValueOnce(
+        new Promise(() => {}) as never,
+      );
+      const first = handler.handleMessage("h1", "alice", "room:confirm", {
+        buyIn: room.settings.minBuyIn,
+      });
+      // Not awaited: it must stay queued behind the hung first confirm.
+      const second = handler.handleMessage("h1", "alice", "room:confirm", {
+        buyIn: room.settings.minBuyIn,
+      });
+      const firstState = await Promise.race([
+        first.then(() => "done"),
+        new Promise((resolve) => setTimeout(() => resolve("blocked"), 50)),
+      ]);
+      const secondState = await Promise.race([
+        second.then(() => "done"),
+        new Promise((resolve) => setTimeout(() => resolve("blocked"), 50)),
+      ]);
+
+      expect(firstState).toBe("blocked");
+      expect(secondState).toBe("blocked");
+      expect(deductPoints).toHaveBeenCalledTimes(1); // no double deduction
+      expect(room.findSeatByUserId("h1")!.confirmed).toBe(false);
+      handler["roomCommandQueues"].clear(); // drop the hung chain
+    });
+
+    it("serializes room:update-settings against room:start", async () => {
+      await joinAndConfirm("h1", "alice");
+      await addAiAs("h1");
+      // Hang update-settings inside the lock at its first refund await.
+      vi.mocked(addPoints).mockReturnValueOnce(new Promise(() => {}) as never);
+      const update = handler.handleMessage(
+        "h1",
+        "host",
+        "room:update-settings",
+        { minBuyIn: 200, maxBuyIn: 2000 },
+      );
+      // Not awaited: it must stay queued behind the hung settings change.
+      const start = handler.handleMessage("h1", "alice", "room:start", {});
+      const startState = await Promise.race([
+        start.then(() => "done"),
+        new Promise((resolve) => setTimeout(() => resolve("blocked"), 50)),
+      ]);
+      const updateState = await Promise.race([
+        update.then(() => "done"),
+        new Promise((resolve) => setTimeout(() => resolve("blocked"), 50)),
+      ]);
+
+      // start must not slip past the in-flight settings change.
+      expect(startState).toBe("blocked");
+      expect(updateState).toBe("blocked");
+      expect(room.status).toBe("waiting");
+      expect(handler["engines"].has(room.id)).toBe(false);
+      handler["roomCommandQueues"].clear(); // drop the hung chain
+    });
+  });
+
+  // ----------------------------------------------------------------
   // room:start buy-in gate
   // ----------------------------------------------------------------
 
