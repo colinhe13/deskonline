@@ -1976,8 +1976,7 @@ export class LobbyHandler {
         .humanSeats()
         .every(
           (s) =>
-            s.userId === userId ||
-            room.pendingLeaveUserIds.includes(s.userId!),
+            s.userId === userId || room.pendingLeaveUserIds.includes(s.userId!),
         );
       if (isLastHuman) {
         await this.ejectPlayer(room, userId);

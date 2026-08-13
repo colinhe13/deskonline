@@ -30,9 +30,7 @@
       v-if="game.room?.status === 'waiting' && !canStart && isHost"
       class="start-hint"
     >
-      <template v-if="!mySeat?.confirmed">
-        请先确认你的带入再开始
-      </template>
+      <template v-if="!mySeat?.confirmed"> 请先确认你的带入再开始 </template>
       <template v-else>
         至少需要 2 名玩家确认带入后才能开始（已确认
         {{ game.room?.confirmedCount ?? 0 }}）
@@ -334,8 +332,7 @@ const canUseAdvice = computed(
 );
 
 const canStart = computed(
-  () =>
-    (game.room?.confirmedCount ?? 0) >= 2 && !!mySeat.value?.confirmed,
+  () => (game.room?.confirmedCount ?? 0) >= 2 && !!mySeat.value?.confirmed,
 );
 const isRoomFull = computed(
   () =>

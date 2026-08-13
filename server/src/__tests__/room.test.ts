@@ -197,9 +197,7 @@ describe("Room system model", () => {
 
     room.queuePendingLeave("u1");
     const after = room.toDetail();
-    expect(after.seats.find((s) => s.userId === "u1")!.pendingLeave).toBe(
-      true,
-    );
+    expect(after.seats.find((s) => s.userId === "u1")!.pendingLeave).toBe(true);
   });
 
   it("tracks auto-management and clears it on reconnect", () => {

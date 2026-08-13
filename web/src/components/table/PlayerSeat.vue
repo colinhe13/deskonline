@@ -39,10 +39,7 @@
         </span>
         <span class="seat-chips">{{ seat.chips }}</span>
       </div>
-      <span
-        v-if="canRemoveAi && seat.pendingLeave"
-        class="pending-leave-badge"
-      >
+      <span v-if="canRemoveAi && seat.pendingLeave" class="pending-leave-badge">
         本手后离场
       </span>
       <button
