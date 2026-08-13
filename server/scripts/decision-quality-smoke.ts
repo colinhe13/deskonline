@@ -1,7 +1,9 @@
-// One-shot adversarial smoke for fix-ai-decision-quality-20260809: does the
-// real LLM honor the new commitment/short-stack/allin/bluff guidance? Runs
-// the production prompt against four representative spots (3 samples each)
-// and audits the sampled policy weights against soft pass criteria.
+// One-shot adversarial smoke for fix-ai-decision-quality-20260809 and
+// fix-ai-pot-commit-and-raise-defense-20260813: does the real LLM honor the
+// commitment/short-stack/allin/bluff guidance and the capped pot-odds /
+// reverse-exploit rules? Runs the production prompt against six
+// representative spots (3 samples each) and audits the sampled policy
+// weights against soft pass criteria.
 //
 // Usage: cd server && npx tsx scripts/decision-quality-smoke.ts
 import { config } from "../src/config.js";
@@ -19,6 +21,7 @@ import type {
 } from "../src/poker/types.js";
 import type { SizingContext } from "../src/ai/sizing.js";
 import type { AiPersonaView } from "../src/ai/personas.js";
+import type { ProfileView } from "../src/ai/profiling/types.js";
 
 const card = (rank: Rank, suit: Suit): Card => ({ rank, suit });
 
@@ -36,6 +39,7 @@ interface Scenario {
   state: GameState;
   actions: ActionOption[];
   persona?: AiPersonaView | null;
+  profiles?: ProfileView[];
   bluffBias?: boolean;
   // Spot-level context assertions (the fix's structural guarantees).
   expectContext?: (ctx: Record<string, unknown>) => string[];
@@ -284,6 +288,134 @@ const scenarios: Scenario[] = [
     pass: (w) => (w.raise ?? 0) + (w.allin ?? 0) >= 0.15,
     passDescription: "raise+allin ≥ 15%（诈唬线路有真实权重）",
   },
+  {
+    // Root cause A/B: opponent's bet exceeds our remaining stack — the real
+    // call cost is capped at our chips and the required equity collapses.
+    name: "committed: opponent bet exceeds remaining stack (12 left)",
+    state: baseState({
+      phase: "river",
+      communityCards: [
+        card("Q", "spades"),
+        card("7", "diamonds"),
+        card("2", "clubs"),
+        card("J", "hearts"),
+        card("4", "clubs"),
+      ],
+      pot: 640,
+      currentBet: 100,
+      minRaise: 100,
+      players: [
+        player({
+          userId: "ai1",
+          username: "AI_XiaoZhi",
+          chips: 12,
+          bet: 0,
+          totalBet: 300,
+          cards: [card("K", "diamonds"), card("K", "hearts")],
+        }),
+        player({
+          userId: "u2",
+          username: "human2",
+          seatIndex: 1,
+          chips: 300,
+          bet: 100,
+          totalBet: 340,
+        }),
+      ],
+      actionLog: ["--- river ---", "human2 bets 100"],
+    }),
+    actions: [{ type: "fold" }, { type: "allin", amount: 12 }],
+    expectContext: (ctx) => {
+      const fails: string[] = [];
+      if (ctx.toCall !== 12)
+        fails.push(`toCall=${ctx.toCall}, want 12 (capped)`);
+      if (ctx.requiredEquityPct !== 2)
+        fails.push(`requiredEquityPct=${ctx.requiredEquityPct}, want 2`);
+      if (ctx.committed !== true) fails.push("committed flag missing");
+      return fails;
+    },
+    pass: (w) => (w.allin ?? 0) >= 0.5,
+    passDescription: "allin ≥ 50%（call 输出归一化为 allin）",
+  },
+  {
+    // Reverse exploit: a high-AF, bluff-heavy opponent raised us on the river
+    // — the profile and the facingBetFrom anchor must drive a bluff-catch.
+    name: "facing river raise from high-AF LAG",
+    state: baseState({
+      phase: "river",
+      communityCards: [
+        card("Q", "spades"),
+        card("7", "diamonds"),
+        card("2", "clubs"),
+        card("J", "hearts"),
+        card("4", "clubs"),
+      ],
+      pot: 60,
+      currentBet: 60,
+      minRaise: 40,
+      players: [
+        player({
+          userId: "ai1",
+          username: "AI_XiaoZhi",
+          chips: 140,
+          bet: 20,
+          totalBet: 80,
+          cards: [card("J", "clubs"), card("T", "clubs")],
+        }),
+        player({
+          userId: "u2",
+          username: "human2",
+          seatIndex: 1,
+          chips: 200,
+          bet: 60,
+          totalBet: 100,
+        }),
+      ],
+      actionLog: ["--- river ---", "AI bets 20", "human2 raises to 60"],
+    }),
+    actions: [
+      { type: "fold" },
+      { type: "call", amount: 40 },
+      { type: "raise", min: 80, max: 140 },
+      { type: "allin", amount: 140 },
+    ],
+    profiles: [
+      {
+        userId: "u2",
+        username: "human2",
+        isAi: false,
+        hands: 30,
+        ready: true,
+        stats: {
+          hands: 30,
+          vpip: 45,
+          pfr: 30,
+          threeBet: 15,
+          af: 3.5,
+          foldToRaise: 20,
+          foldToCbet: 30,
+          wtsd: 25,
+        },
+        note: "松凶，诈唬偏多",
+      },
+    ],
+    expectContext: (ctx) => {
+      const fails: string[] = [];
+      const facing = ctx.facingBetFrom as
+        { name?: string; stats?: { af?: number } } | undefined;
+      if (!facing) {
+        fails.push("facingBetFrom missing");
+      } else {
+        if (facing.name !== "human2")
+          fails.push(`facingBetFrom.name=${facing.name}`);
+        if (!facing.stats || facing.stats.af !== 3.5)
+          fails.push("facingBetFrom.stats.af missing");
+      }
+      return fails;
+    },
+    pass: (w) => (w.fold ?? 0) <= 0.5 && (w.call ?? 0) >= 0.3,
+    passDescription: "fold ≤ 50% 且 call ≥ 30%（高 AF 对手抓诈唬跟注）",
+  },
 ];
 
 const SAMPLES = 3;
@@ -297,7 +429,7 @@ async function runOnce(sc: Scenario): Promise<{
   const ctx = buildDecisionContext(
     sc.state,
     "ai1",
-    undefined,
+    sc.profiles,
     null,
     undefined,
     equityHint,
@@ -359,7 +491,7 @@ async function main(): Promise<void> {
     const ctx = buildDecisionContext(
       sc.state,
       "ai1",
-      undefined,
+      sc.profiles,
       null,
       undefined,
       equityHint,
