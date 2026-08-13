@@ -869,6 +869,59 @@ describe("lobby AI lifecycle", () => {
   });
 
   // ----------------------------------------------------------------
+  // room:start buy-in gate
+  // ----------------------------------------------------------------
+
+  describe("room:start buy-in gate", () => {
+    it("rejects start while the host has not confirmed their buy-in", async () => {
+      await handler.handleMessage("h1", "alice", "room:join", {
+        roomId: "main",
+      });
+      // Host stays unconfirmed; two AI seats auto-confirm and satisfy the
+      // confirmed-count threshold on their own.
+      await addAiAs("h1");
+      await addAiAs("h1", "AI_LaoWang");
+      expect(room.confirmedCount).toBeGreaterThanOrEqual(2);
+
+      await handler.handleMessage("h1", "alice", "room:start", {});
+
+      expect(room.status).toBe("waiting");
+      expect(handler["engines"].has(room.id)).toBe(false);
+      expect(
+        gateway.sent.some(
+          (m) =>
+            m.userId === "h1" &&
+            m.type === "room:error" &&
+            (m.payload as { code: string }).code === "BUY_IN_NOT_CONFIRMED",
+        ),
+      ).toBe(true);
+    });
+
+    it("starts once the host confirms; unconfirmed humans sit out", async () => {
+      await handler.handleMessage("h1", "alice", "room:join", {
+        roomId: "main",
+      });
+      await handler.handleMessage("h2", "bob", "room:join", {
+        roomId: "main",
+      });
+      await addAiAs("h1");
+      // Only the host confirms; h2 stays seated but unconfirmed.
+      await handler.handleMessage("h1", "alice", "room:confirm", {
+        buyIn: room.settings.minBuyIn,
+      });
+
+      await handler.handleMessage("h1", "alice", "room:start", {});
+
+      expect(room.status).toBe("playing");
+      const engine = handler["engines"].get(room.id)!;
+      const playerIds = engine.getState().players.map((p) => p.userId);
+      expect(playerIds).toContain("h1");
+      expect(playerIds).not.toContain("h2"); // sits out until they confirm
+      expect(room.findSeatByUserId("h2")).toBeDefined();
+    });
+  });
+
+  // ----------------------------------------------------------------
   // Spectating (观战)
   // ----------------------------------------------------------------
 

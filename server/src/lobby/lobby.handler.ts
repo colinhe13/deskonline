@@ -174,7 +174,10 @@ export class LobbyHandler {
         this.handleMoveSeat(userId, payload);
         break;
       case "room:start":
-        this.handleStartGame(userId);
+        await this.withRoomCommandLock(
+          this.findRoomForUser(userId)?.id ?? "main",
+          () => this.handleStartGame(userId),
+        );
         break;
       case "poker:action":
         await this.withRoomCommandLock(
@@ -1892,7 +1895,7 @@ export class LobbyHandler {
     this.sendRoomState(room);
   }
 
-  private handleStartGame(userId: string) {
+  private async handleStartGame(userId: string) {
     const room = roomManager.findRoomByPlayer(userId);
     if (!room) return;
 
@@ -1904,6 +1907,16 @@ export class LobbyHandler {
       return;
     }
     if (room.status === "playing") return;
+
+    // Buy-in gate: the host must confirm their own buy-in before starting,
+    // even when AI seats already satisfy the confirmed-count threshold.
+    if (!room.findSeatByUserId(userId)?.confirmed) {
+      this.gateway.sendToUser(userId, "room:error", {
+        code: "BUY_IN_NOT_CONFIRMED",
+        message: "请先确认你的带入再开始游戏",
+      });
+      return;
+    }
 
     if (room.confirmedCount < 2) {
       this.gateway.sendToUser(userId, "room:error", {
