@@ -167,6 +167,19 @@ describe("UI smoke（SSR 渲染边界对抗）", () => {
     });
     expect(asRegularViewer).toContain("ai-badge");
     expect(asRegularViewer).not.toContain("移除");
+
+    // pendingLeave：移除按钮替换为不可点击的"本手后离场"徽标
+    const pendingLeaveSeat = await render(PlayerSeat, {
+      seat: { ...aiSeat, pendingLeave: true },
+      isHost: true,
+      isMe: true,
+      isCurrent: false,
+      isWinner: false,
+      canRemoveAi: true,
+    });
+    expect(pendingLeaveSeat).toContain("pending-leave-badge");
+    expect(pendingLeaveSeat).toContain("本手后离场");
+    expect(pendingLeaveSeat).not.toContain("remove-ai-btn");
   });
 
   it("PokerTable：room/pokerState 为 null 与正常状态均不抛错", async () => {

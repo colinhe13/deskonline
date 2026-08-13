@@ -39,8 +39,14 @@
         </span>
         <span class="seat-chips">{{ seat.chips }}</span>
       </div>
+      <span
+        v-if="canRemoveAi && seat.pendingLeave"
+        class="pending-leave-badge"
+      >
+        本手后离场
+      </span>
       <button
-        v-if="canRemoveAi"
+        v-else-if="canRemoveAi"
         class="remove-ai-btn"
         title="移除 AI"
         @click.stop="$emit('remove-ai')"
@@ -83,6 +89,7 @@ interface SeatView {
   allIn: boolean;
   isDealer: boolean;
   isAi?: boolean;
+  pendingLeave?: boolean;
   cards: { rank: string; suit: string }[];
   pendingReservation?: { username: string; seatIndex: number };
 }
@@ -280,21 +287,33 @@ const avatarStyle = computed(() => {
 }
 .remove-ai-btn {
   position: absolute;
-  top: -8px;
-  right: -6px;
+  top: -10px;
+  right: -8px;
   z-index: 2;
-  display: none;
-  padding: 1px 6px;
-  min-height: 0;
-  font-size: 0.55rem;
+  padding: 4px 10px;
+  min-height: 32px;
+  font-size: 0.7rem;
   color: var(--text);
   background: rgba(169, 50, 38, 0.9);
   border: 1px solid rgba(255, 255, 255, 0.35);
   border-radius: var(--radius-pill);
   cursor: pointer;
 }
-.player-seat:hover .remove-ai-btn {
-  display: block;
+.pending-leave-badge {
+  position: absolute;
+  top: -10px;
+  right: -8px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  min-height: 32px;
+  font-size: 0.6rem;
+  white-space: nowrap;
+  color: var(--text);
+  background: rgba(160, 174, 192, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: var(--radius-pill);
 }
 .me-badge {
   background: var(--info);
@@ -394,6 +413,12 @@ const avatarStyle = computed(() => {
   .unconfirmed-badge {
     font-size: 0.5rem;
     padding: 0 3px;
+  }
+  /* Keep the 32px tap target; only tighten text on narrow seats. */
+  .remove-ai-btn,
+  .pending-leave-badge {
+    padding: 2px 8px;
+    font-size: 0.55rem;
   }
 }
 </style>

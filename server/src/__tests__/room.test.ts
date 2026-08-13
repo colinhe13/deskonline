@@ -193,6 +193,13 @@ describe("Room system model", () => {
     const s1 = detail.seats.find((s) => s.userId === "u1")!;
     expect(s1.confirmed).toBe(true);
     expect(s1.buyIn).toBe(400);
+    expect(s1.pendingLeave).toBe(false);
+
+    room.queuePendingLeave("u1");
+    const after = room.toDetail();
+    expect(after.seats.find((s) => s.userId === "u1")!.pendingLeave).toBe(
+      true,
+    );
   });
 
   it("tracks auto-management and clears it on reconnect", () => {

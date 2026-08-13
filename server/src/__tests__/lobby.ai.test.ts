@@ -512,6 +512,10 @@ describe("lobby AI lifecycle", () => {
       });
       expect(room.findSeatByUserId(aiId)).toBeDefined();
       expect(room.pendingLeaveUserIds).toContain(aiId);
+      const detailSeat = room
+        .toDetail()
+        .seats.find((s) => s.userId === aiId)!;
+      expect(detailSeat.pendingLeave).toBe(true);
 
       await handler["handleHandEnd"](
         room,

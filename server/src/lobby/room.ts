@@ -449,6 +449,8 @@ export class Room {
         autoManaged: s.autoManaged,
         confirmed: s.confirmed,
         isAi: s.isAi,
+        pendingLeave:
+          s.userId !== null && this.pendingLeaveUserIds.includes(s.userId),
       })),
       spectators: this.spectators.map((sp) => ({
         userId: sp.userId,
