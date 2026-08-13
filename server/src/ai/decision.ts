@@ -5,7 +5,12 @@ import {
   GamePhase,
   PlayerActionType,
 } from "../poker/types.js";
-import { buildDecisionContext, buildSystemPrompt } from "./prompt.js";
+import {
+  buildDecisionContext,
+  buildSystemPrompt,
+  deriveBettingMath,
+  type BettingMath,
+} from "./prompt.js";
 import { callLlm } from "./llm.client.js";
 import { config } from "../config.js";
 import { recordAiDecision, AiFailReason } from "./stats.js";
@@ -341,6 +346,79 @@ export function samplePolicyOption(
   return options[options.length - 1];
 }
 
+// Hard caps on the fold weight of a sampled policy. The prompt alone cannot
+// be trusted in these spots: a small model at high temperature still folds
+// pot-committed hands. Only fold shrinks — the other options keep their
+// relative proportions, and a fold-only policy gets a defensive option
+// injected so the cap stays meaningful.
+export const FOLD_CAP_COMMITTED = 0.15;
+export const FOLD_CAP_EQUITY_ADVANTAGE = 0.1;
+
+export interface FoldCaps {
+  committed?: boolean;
+  equityAdvantage?: boolean;
+}
+
+export function applyFoldCaps(
+  options: PolicyOption[],
+  availableActions: ActionOption[],
+  caps: FoldCaps,
+): PolicyOption[] {
+  const cap = caps.equityAdvantage
+    ? FOLD_CAP_EQUITY_ADVANTAGE
+    : caps.committed
+      ? FOLD_CAP_COMMITTED
+      : null;
+  if (!cap) return options;
+  const foldIdx = options.findIndex((o) => o.action === "fold");
+  if (foldIdx === -1) return options;
+  if (options[foldIdx].weight <= cap) return options;
+
+  const rest = options.filter((_, i) => i !== foldIdx);
+  if (rest.length === 0) {
+    // Fold-only policy (e.g. single-option rescue): inject the cheapest
+    // defensive action the engine offers, keeping a capped fold minority.
+    const defensive =
+      availableActions.find((a) => a.type === "call") ??
+      availableActions.find((a) => a.type === "allin");
+    if (!defensive) return options;
+    return [
+      {
+        action: defensive.type,
+        weight: 1 - cap,
+        amount: defensive.amount,
+        size: undefined,
+      },
+      { action: "fold", weight: cap, amount: undefined, size: undefined },
+    ];
+  }
+
+  const excess = options[foldIdx].weight - cap;
+  const restTotal = rest.reduce((sum, o) => sum + o.weight, 0);
+  const result = options.map((o) =>
+    o.action === "fold" ? { ...o, weight: cap } : { ...o },
+  );
+  if (restTotal > 0) {
+    for (const o of result) {
+      if (o.action !== "fold") o.weight += (o.weight / restTotal) * excess;
+    }
+  }
+  return result;
+}
+
+// Equity anchor beats the break-even threshold of the facing bet: calling is
+// +EV against the modeled range, so folding deserves the stricter cap.
+export function hasEquityAdvantage(
+  equityHint: EquityHint | undefined,
+  math: BettingMath,
+): boolean {
+  return (
+    equityHint !== undefined &&
+    math.requiredEquity !== null &&
+    equityHint.equityPct / 100 >= math.requiredEquity
+  );
+}
+
 // LLM-driven decision with a hard fallback: the game must never stall on an
 // AI turn, so every failure path returns fallbackAction. Output parsing is
 // three-tier: mixed policy (sampled server-side) -> legacy single action ->
@@ -476,7 +554,14 @@ export async function decideAiAction(
           sizingCtx,
         );
         if (options) {
-          const picked = samplePolicyOption(options, sampleRng());
+          // Pot-commitment / equity clamps run before sampling: the LLM's
+          // fold weight cannot dominate in spots where folding is dominated.
+          const math = deriveBettingMath(state, userId);
+          const clamped = applyFoldCaps(options, availableActions, {
+            committed: math.committed,
+            equityAdvantage: hasEquityAdvantage(equityHint, math),
+          });
+          const picked = samplePolicyOption(clamped, sampleRng());
           return finish(
             { action: picked.action, amount: picked.amount },
             "llm",
@@ -484,7 +569,7 @@ export async function decideAiAction(
             {
               llmRaw: rawStr,
               outputFormat: "policy",
-              policy: options.map((o) => ({
+              policy: clamped.map((o) => ({
                 action: o.action,
                 weight: Math.round(o.weight * 1000) / 10,
                 size: o.size,

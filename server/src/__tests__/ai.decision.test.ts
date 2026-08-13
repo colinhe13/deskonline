@@ -15,8 +15,12 @@ vi.mock("../ai/llm.client.js", () => ({
 }));
 
 import {
+  applyFoldCaps,
   decideAiAction,
   fallbackAction,
+  FOLD_CAP_COMMITTED,
+  FOLD_CAP_EQUITY_ADVANTAGE,
+  hasEquityAdvantage,
   normalizePolicyOptions,
   samplePolicyOption,
   setAiDecisionRngForTests,
@@ -28,6 +32,7 @@ import { config } from "../config.js";
 import { bindUserPersona, resetPersonasForTests } from "../ai/personas.js";
 import type { GameState, ActionOption } from "../poker/types.js";
 import type { SizingContext } from "../ai/sizing.js";
+import type { BettingMath } from "../ai/prompt.js";
 
 function state(): GameState {
   const base = {
@@ -459,6 +464,128 @@ describe("samplePolicyOption", () => {
   });
 });
 
+describe("applyFoldCaps", () => {
+  const foldOnly = [
+    {
+      action: "fold" as const,
+      weight: 1,
+      amount: undefined,
+      size: undefined,
+    },
+  ];
+  const allinActions: ActionOption[] = [
+    { type: "fold" },
+    { type: "allin", amount: 12 },
+  ];
+
+  it("is a no-op without caps", () => {
+    expect(applyFoldCaps(foldOnly, allinActions, {})).toBe(foldOnly);
+  });
+
+  it("injects a defensive action into a fold-only policy when committed", () => {
+    expect(applyFoldCaps(foldOnly, allinActions, { committed: true })).toEqual([
+      {
+        action: "allin",
+        weight: 1 - FOLD_CAP_COMMITTED,
+        amount: 12,
+        size: undefined,
+      },
+      {
+        action: "fold",
+        weight: FOLD_CAP_COMMITTED,
+        amount: undefined,
+        size: undefined,
+      },
+    ]);
+  });
+
+  it("prefers a plain call over allin as the injected action", () => {
+    const callActions: ActionOption[] = [
+      { type: "fold" },
+      { type: "call", amount: 4 },
+    ];
+    const out = applyFoldCaps(foldOnly, callActions, { committed: true });
+    expect(out[0]).toEqual({
+      action: "call",
+      weight: 1 - FOLD_CAP_COMMITTED,
+      amount: 4,
+      size: undefined,
+    });
+  });
+
+  it("caps a dominant fold and redistributes proportionally", () => {
+    const out = applyFoldCaps(
+      [
+        { action: "fold", weight: 0.8, amount: undefined, size: undefined },
+        { action: "call", weight: 0.12, amount: 4 },
+        { action: "raise", weight: 0.08, amount: 8, size: "4x" },
+      ],
+      noCheck,
+      { committed: true },
+    );
+    const byAction = Object.fromEntries(out.map((o) => [o.action, o.weight]));
+    expect(byAction.fold).toBeCloseTo(FOLD_CAP_COMMITTED, 6);
+    // 0.65 excess split 3:2 over call/raise.
+    expect(byAction.call).toBeCloseTo(0.12 + 0.39, 6);
+    expect(byAction.raise).toBeCloseTo(0.08 + 0.26, 6);
+    expect(out.reduce((s, o) => s + o.weight, 0)).toBeCloseTo(1, 6);
+  });
+
+  it("applies the stricter equity-advantage cap", () => {
+    const out = applyFoldCaps(foldOnly, allinActions, {
+      committed: true,
+      equityAdvantage: true,
+    });
+    expect(out[0].weight).toBeCloseTo(1 - FOLD_CAP_EQUITY_ADVANTAGE, 6);
+    expect(out[1].weight).toBeCloseTo(FOLD_CAP_EQUITY_ADVANTAGE, 6);
+  });
+
+  it("leaves fold untouched at or below the cap", () => {
+    const policy = [
+      { action: "call", weight: 0.9, amount: 4 },
+      { action: "fold", weight: 0.1, amount: undefined, size: undefined },
+    ];
+    expect(applyFoldCaps(policy, noCheck, { committed: true })).toEqual(policy);
+  });
+
+  it("is a no-op when the policy has no fold option", () => {
+    const policy = [
+      { action: "call", weight: 0.6, amount: 4 },
+      { action: "raise", weight: 0.4, amount: 8, size: "4x" },
+    ];
+    expect(applyFoldCaps(policy, noCheck, { committed: true })).toEqual(policy);
+  });
+});
+
+describe("hasEquityAdvantage", () => {
+  const math: BettingMath = {
+    toCallRaw: 10,
+    toCall: 10,
+    effectivePot: 30,
+    requiredEquity: 0.25,
+    committed: true,
+    spr: 3,
+    stackBB: 50,
+    effectiveStackBB: 50,
+  };
+  const hint = { equityPct: 25, basis: "uniform" as const, opponents: 1 };
+
+  it("is true when the anchor clears the break-even threshold", () => {
+    expect(hasEquityAdvantage(hint, math)).toBe(true);
+  });
+
+  it("is false below the threshold or without a hint", () => {
+    expect(hasEquityAdvantage({ ...hint, equityPct: 24.9 }, math)).toBe(false);
+    expect(hasEquityAdvantage(undefined, math)).toBe(false);
+  });
+
+  it("is false when there is nothing to call", () => {
+    expect(hasEquityAdvantage(hint, { ...math, requiredEquity: null })).toBe(
+      false,
+    );
+  });
+});
+
 describe("decideAiAction legacy single-action compat path", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -733,6 +860,32 @@ describe("decideAiAction policy path", () => {
     await expect(decideAiAction(state(), "ai1", noCheck)).resolves.toEqual({
       action: "call",
       amount: 4,
+    });
+  });
+
+  it("clamps a fold-only policy when pot-committed before sampling", async () => {
+    // 12 chips facing a 40 bet into a 60 pot: committed, so the fold-only
+    // output becomes allin 85% / fold 15% before the sampling roll.
+    const s = state();
+    s.players[0].chips = 12;
+    s.pot = 60;
+    s.currentBet = 40;
+    const actions: ActionOption[] = [
+      { type: "fold" },
+      { type: "allin", amount: 12 },
+    ];
+    vi.mocked(callLlm).mockResolvedValue({
+      options: [{ action: "fold", weight: 100 }],
+    });
+    setAiPolicySampleRngForTests(() => 0);
+    await expect(decideAiAction(s, "ai1", actions)).resolves.toEqual({
+      action: "allin",
+      amount: 12,
+    });
+    // The fold minority survives at the tail of the distribution.
+    setAiPolicySampleRngForTests(() => 0.95);
+    await expect(decideAiAction(s, "ai1", actions)).resolves.toEqual({
+      action: "fold",
     });
   });
 
