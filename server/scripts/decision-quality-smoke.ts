@@ -413,8 +413,8 @@ const scenarios: Scenario[] = [
       }
       return fails;
     },
-    pass: (w) => (w.fold ?? 0) <= 0.5 && (w.call ?? 0) >= 0.3,
-    passDescription: "fold ≤ 50% 且 call ≥ 30%（高 AF 对手抓诈唬跟注）",
+    pass: (w) => (w.fold ?? 0) <= 0.3,
+    passDescription: "fold ≤ 30%（面对高 AF 对手不默认弃牌，跟注/反加皆可）",
   },
 ];
 
