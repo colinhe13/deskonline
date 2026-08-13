@@ -770,7 +770,7 @@ describe("lobby AI lifecycle", () => {
       expect(aiPlayer.totalBet).toBeGreaterThanOrEqual(0);
     });
 
-    it("dissolves a pure-AI table when the last human leaves mid-hand", async () => {
+    it("dissolves a pure-AI table immediately when the last human leaves mid-hand", async () => {
       await joinAndConfirm("h1", "alice");
       await addAiAs("h1");
       room.status = "playing";
@@ -779,15 +779,92 @@ describe("lobby AI lifecycle", () => {
       vi.mocked(addPoints).mockClear();
 
       await handler.handleMessage("h1", "alice", "room:leave", {});
+
+      // Teardown is immediate — no AI-vs-AI continuation, no waiting for
+      // the hand to finish.
+      expect(room.playerCount).toBe(0);
+      expect(room.aiSeats()).toHaveLength(0);
+      expect(addPoints).toHaveBeenCalledWith(aiId, expect.any(Number));
+      expect(room.status).toBe("waiting");
+      expect(handler["engines"].has(room.id)).toBe(false);
+    });
+
+    it("voids the in-progress hand and refunds every in-hand bet on last-human leave", async () => {
+      await joinAndConfirm("h1", "alice");
+      await addAiAs("h1");
+      room.status = "playing";
+      handler["startEngine"](room);
+      const engine = handler["engines"].get(room.id)!;
+      const aiId = room.aiSeats()[0]!.userId!;
+      const buyIn = room.settings.minBuyIn;
+
+      // Keep the hand alive: AI calls the preflop raise, then checks the
+      // flop, handing the action back to h1.
+      vi.mocked(callLlm)
+        .mockResolvedValueOnce({ action: "call" })
+        .mockResolvedValueOnce({ action: "check" });
+      engine.handleAction("h1", "raise", 4);
+      await vi.waitFor(() => {
+        const state = engine.getState();
+        expect(state.phase).toBe("flop");
+        expect(state.currentPlayerIndex).toBe(0);
+      });
+      const h1Bet = engine
+        .getState()
+        .players.find((p) => p.userId === "h1")!.totalBet;
+      expect(h1Bet).toBeGreaterThan(0);
+      vi.mocked(addPoints).mockClear();
+      vi.mocked(deductPoints).mockClear();
+
+      await handler.handleMessage("h1", "alice", "room:leave", {});
+
+      expect(handler["engines"].has(room.id)).toBe(false);
+      expect(room.status).toBe("waiting");
+      expect(room.playerCount).toBe(0);
+      // Full refund: the voided hand returns h1's buy-in incl. the live bet,
+      // and the AI's full stack is refunded — nothing minted, nothing lost.
+      expect(addPoints).toHaveBeenCalledWith("h1", buyIn);
+      expect(addPoints).toHaveBeenCalledWith(aiId, buyIn);
+      expect(deductPoints).not.toHaveBeenCalled();
+    });
+
+    it("still plays the hand out when another human remains seated", async () => {
+      await joinAndConfirm("h1", "alice");
+      await joinAndConfirm("h2", "bob");
+      room.status = "playing";
+      handler["startEngine"](room);
+      const engine = handler["engines"].get(room.id)!;
+
+      await handler.handleMessage("h2", "bob", "room:leave", {});
+
+      // h2 folded (heads-up, so the hand settles naturally — it is NOT voided)
+      // and h2 is queued for removal at the hand boundary.
+      expect(room.pendingLeaveUserIds).toContain("h2");
+      expect(handler["engines"].has(room.id)).toBe(true);
+      await vi.waitFor(() => {
+        expect(engine.getState().phase).toBe("settled");
+      });
+      // The winner keeps the pot: no refund for either seat.
+      expect(room.findSeatByUserId("h1")!.chips).toBe(
+        room.settings.minBuyIn + room.settings.bigBlind,
+      );
+      expect(room.findSeatByUserId("h2")!.chips).toBe(
+        room.settings.minBuyIn - room.settings.bigBlind,
+      );
+      vi.mocked(addPoints).mockClear();
+
       await handler["handleHandEnd"](
         room,
         handler["engineGeneration"].get(room.id)!,
       );
 
-      expect(room.playerCount).toBe(0);
-      expect(addPoints).toHaveBeenCalledWith(aiId, expect.any(Number));
-      expect(room.status).toBe("waiting");
-      expect(handler["engines"].has(room.id)).toBe(false);
+      expect(room.findSeatByUserId("h2")).toBeUndefined();
+      expect(room.findSeatByUserId("h1")).toBeDefined();
+      // h2 is refunded exactly the settled stack — points stay balanced.
+      expect(addPoints).toHaveBeenCalledWith(
+        "h2",
+        room.settings.minBuyIn - room.settings.bigBlind,
+      );
     });
   });
 

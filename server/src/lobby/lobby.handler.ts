@@ -1956,6 +1956,20 @@ export class LobbyHandler {
 
     const engine = this.engines.get(room.id);
     if (room.status === "playing" && engine) {
+      // Last active human leaving mid-hand: void the hand (refund all
+      // in-hand bets), settle the leaver and tear the table down instead
+      // of letting AI-vs-AI play out.
+      const isLastHuman = room
+        .humanSeats()
+        .every(
+          (s) =>
+            s.userId === userId ||
+            room.pendingLeaveUserIds.includes(s.userId!),
+        );
+      if (isLastHuman) {
+        await this.ejectPlayer(room, userId);
+        return;
+      }
       if (room.markManualLeave(userId)) {
         engine.foldPlayer(userId);
         this.sendRoomState(room);
