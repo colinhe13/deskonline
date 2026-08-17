@@ -1,5 +1,8 @@
 <template>
   <div class="action-bar" v-if="actions.length > 0">
+    <p class="turn-status">
+      轮到你了<span v-if="toCall !== null"> · 需跟注 {{ toCall }}</span>
+    </p>
     <div v-if="!showRaisePanel" class="actions">
       <button
         v-if="foldAction"
@@ -149,6 +152,16 @@
           </button>
         </div>
         <div class="raise-control">
+          <input
+            type="range"
+            class="raise-slider"
+            :min="raiseMin"
+            :max="raiseMax"
+            step="1"
+            aria-label="下注金额滑块"
+            :value="sliderValue"
+            @input="handleSliderInput"
+          />
           <input
             type="number"
             :min="raiseMin"
@@ -377,6 +390,23 @@ const inputValue = computed(() => {
   return amount === null ? "" : String(amount);
 });
 
+const toCall = computed(() =>
+  callAction.value?.type === "call" && callAction.value.amount != null
+    ? callAction.value.amount
+    : null,
+);
+
+const sliderValue = computed(() => {
+  const amount = selectedAmount.value ?? raiseMin.value;
+  return Math.min(Math.max(amount, raiseMin.value), raiseMax.value);
+});
+
+function handleSliderInput(event: Event) {
+  const target = event.target as HTMLInputElement;
+  raiseAmount.value = target.value;
+  selected.value = "manual";
+}
+
 const confirmAmountLabel = computed(() => inputValue.value || "—");
 
 const canConfirmBet = computed(() => {
@@ -446,17 +476,26 @@ function handleAction(action: ActionOption) {
   -webkit-backdrop-filter: blur(14px);
   border-top: 1px solid var(--border);
   box-shadow: 0 -6px 24px rgba(30, 28, 24, 0.06);
-  padding: 0.85rem 1rem;
-  padding-bottom: calc(0.85rem + env(safe-area-inset-bottom));
+  padding: 0.75rem 1rem;
+  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
+}
+.turn-status {
+  margin: 0;
+  text-align: center;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
 }
 .actions {
   display: flex;
   gap: 0.55rem;
   justify-content: center;
   flex-wrap: wrap;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
 }
 .action-btn {
   padding: 0.7rem 1.35rem;
@@ -484,42 +523,32 @@ function handleAction(action: ActionOption) {
   opacity: 0.5;
   cursor: not-allowed;
 }
-.action-btn.selected {
-  box-shadow:
-    0 0 0 2px var(--surface-2),
-    0 0 0 4px var(--accent);
+.action-bar > .actions .action-btn {
+  flex: 1 1 0;
+  min-width: 0;
 }
-.btn-fold {
-  background: var(--surface-2);
-  color: var(--danger);
-  border: 1px solid rgba(198, 90, 81, 0.3);
-}
+.btn-fold,
 .btn-check,
-.btn-cancel {
-  background: var(--surface-2);
-  color: var(--text-2);
-  border: 1px solid var(--border);
-}
+.btn-cancel,
 .btn-call {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+}
+.btn-fold:hover:not(:disabled),
+.btn-check:hover:not(:disabled),
+.btn-cancel:hover:not(:disabled),
+.btn-call:hover:not(:disabled) {
+  background: var(--bg-1);
+}
+.btn-raise,
+.btn-allin {
   background: var(--text);
   color: #fff;
 }
-.btn-call:hover:not(:disabled) {
-  background: #3a3f46;
-}
-.btn-raise {
-  background: var(--accent);
-  color: #fff;
-}
-.btn-raise:hover:not(:disabled) {
-  background: var(--accent-strong);
-}
-.btn-allin {
-  background: var(--allin);
-  color: #fff;
-}
+.btn-raise:hover:not(:disabled),
 .btn-allin:hover:not(:disabled) {
-  background: #66579f;
+  background: #3a3f46;
 }
 .raise-panel {
   display: flex;
@@ -537,16 +566,49 @@ function handleAction(action: ActionOption) {
   opacity: 0;
   transform: translateY(10px);
 }
+.raise-panel .actions {
+  gap: 0.4rem;
+}
+.raise-panel .actions .action-btn {
+  flex: 0 1 auto;
+  padding: 0.3rem 0.8rem;
+  min-height: 34px;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1px solid var(--border-strong);
+  box-shadow: none;
+  white-space: nowrap;
+}
+.raise-panel .actions .action-btn:hover:not(:disabled) {
+  transform: none;
+  box-shadow: none;
+  background: var(--bg-1);
+  color: var(--text);
+}
+.raise-panel .actions .action-btn.selected {
+  background: var(--text);
+  border-color: var(--text);
+  color: #fff;
+}
 .raise-control {
   display: flex;
   align-items: center;
   gap: 0.6rem;
   justify-content: center;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
 }
-.raise-control input {
-  flex: 1;
-  width: 120px;
-  max-width: 220px;
+.raise-slider {
+  flex: 1 1 auto;
+  min-width: 80px;
+}
+.raise-control input[type="number"] {
+  width: 110px;
+  flex-shrink: 0;
   min-height: 44px;
   padding: 0.55rem 0.7rem;
   border: 1px solid var(--border);
@@ -559,10 +621,14 @@ function handleAction(action: ActionOption) {
     border-color var(--dur-fast) var(--ease-out),
     box-shadow var(--dur-fast) var(--ease-out);
 }
-.raise-control input:focus {
+.raise-control input[type="number"]:focus {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-ring);
+}
+.raise-control .action-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 @media (max-width: 480px) {
@@ -570,12 +636,10 @@ function handleAction(action: ActionOption) {
     padding: 0.85rem 0.75rem;
     padding-bottom: calc(0.85rem + env(safe-area-inset-bottom));
   }
-  .actions {
+  .action-bar > .actions {
     gap: 0.65rem;
   }
-  .actions .action-btn {
-    flex: 1 1 0;
-    min-width: 0;
+  .action-bar > .actions .action-btn {
     padding: 0.8rem 0.4rem;
     min-height: 48px;
     font-size: var(--fs-md);
@@ -585,9 +649,15 @@ function handleAction(action: ActionOption) {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
   }
-  .raise-control input {
+  .raise-control {
+    flex-wrap: wrap;
+  }
+  .raise-slider {
+    flex-basis: 100%;
+  }
+  .raise-control input[type="number"] {
     min-height: 48px;
-    max-width: 180px;
+    flex: 1;
   }
 }
 </style>

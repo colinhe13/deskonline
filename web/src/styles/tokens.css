@@ -6,16 +6,10 @@
   --surface-2: #ffffff;
   --surface-sunken: #ebe7df;
 
-  /* 牌桌毛毡：低饱和鼠尾草绿 */
-  --felt-0: #7ba189;
-  --felt-1: #5e8571;
-  --felt-2: #4b6e5d;
-
   /* 文字层级：深炭 → 灰阶 */
   --text: #26292e;
   --text-2: #5d6167;
   --text-3: #9a9da3;
-  --text-on-felt: #f5f4ef;
 
   /* 唯一强调色：克制的靛蓝 */
   --accent: #5160c2;

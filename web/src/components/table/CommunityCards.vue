@@ -25,23 +25,42 @@ const emptySlots = computed(() => Math.max(0, 5 - props.cards.length));
   display: flex;
   gap: 6px;
   justify-content: center;
-  min-height: 56px;
+  min-height: 58px;
   align-items: center;
 }
+.community-cards :deep(.card) {
+  width: 42px;
+  height: 58px;
+}
+.community-cards :deep(.card-rank) {
+  font-size: 1rem;
+}
+.community-cards :deep(.card-suit) {
+  font-size: 1.2rem;
+}
 .card-slot {
-  width: 40px;
-  height: 56px;
-  border: 1px dashed rgba(255, 255, 255, 0.4);
-  border-radius: 7px;
-  background: rgba(255, 255, 255, 0.06);
+  width: 42px;
+  height: 58px;
+  border: 1px dashed rgba(38, 41, 46, 0.18);
+  border-radius: 6px;
 }
 @media (max-width: 768px) {
   .community-cards {
-    min-height: 44px;
+    min-height: 40px;
+  }
+  .community-cards :deep(.card) {
+    width: 30px;
+    height: 42px;
+  }
+  .community-cards :deep(.card-rank) {
+    font-size: 0.75rem;
+  }
+  .community-cards :deep(.card-suit) {
+    font-size: 0.9rem;
   }
   .card-slot {
-    width: 32px;
-    height: 44px;
+    width: 30px;
+    height: 42px;
   }
 }
 </style>

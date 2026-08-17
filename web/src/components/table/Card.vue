@@ -52,9 +52,9 @@ const cardStyle = computed(() => {
 
 <style scoped>
 .card {
-  width: 40px;
-  height: 56px;
-  border-radius: 7px;
+  width: 34px;
+  height: 48px;
+  border-radius: 6px;
   perspective: 200px;
   flex-shrink: 0;
 }
@@ -86,23 +86,23 @@ const cardStyle = computed(() => {
   background: #fffefa;
   color: var(--card-color, var(--text));
   border: 1px solid rgba(38, 41, 46, 0.1);
-  box-shadow: 0 2px 6px rgba(30, 28, 24, 0.16);
+  box-shadow: 0 1px 3px rgba(30, 28, 24, 0.1);
 }
 .card-back-face {
   transform: rotateY(180deg);
   background:
     repeating-linear-gradient(
       45deg,
-      rgba(255, 255, 255, 0.07) 0 3px,
+      rgba(38, 41, 46, 0.045) 0 3px,
       transparent 3px 6px
     ),
-    linear-gradient(160deg, #5a67b0, #47529a);
+    linear-gradient(160deg, #f0ede5, #e6e2d6);
   border: 1px solid rgba(38, 41, 46, 0.12);
-  box-shadow: 0 2px 6px rgba(30, 28, 24, 0.16);
+  box-shadow: 0 1px 3px rgba(30, 28, 24, 0.1);
 }
 .card-pattern {
-  font-size: 1.5rem;
-  color: rgba(255, 255, 255, 0.7);
+  font-size: 1.2rem;
+  color: rgba(38, 41, 46, 0.22);
 }
 .card-rank {
   font-size: 0.9rem;
@@ -142,14 +142,14 @@ const cardStyle = computed(() => {
 
 @media (max-width: 768px) {
   .card {
-    width: 32px;
-    height: 44px;
+    width: 27px;
+    height: 38px;
   }
   .card-rank {
-    font-size: 0.75rem;
+    font-size: 0.68rem;
   }
   .card-suit {
-    font-size: 0.9rem;
+    font-size: 0.8rem;
   }
 }
 </style>
