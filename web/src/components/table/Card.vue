@@ -54,7 +54,7 @@ const cardStyle = computed(() => {
 .card {
   width: 40px;
   height: 56px;
-  border-radius: 6px;
+  border-radius: 7px;
   perspective: 200px;
   flex-shrink: 0;
 }
@@ -79,54 +79,38 @@ const cardStyle = computed(() => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  font-weight: bold;
-  color: #fff;
+  font-weight: 600;
   overflow: hidden;
 }
 .card-front {
-  background:
-    linear-gradient(
-      160deg,
-      rgba(255, 255, 255, 0.35) 0%,
-      rgba(255, 255, 255, 0) 42%
-    ),
-    var(--card-color, #2563eb);
-  border: 1px solid rgba(0, 0, 0, 0.3);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
-}
-.card-front::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  pointer-events: none;
+  background: #fffefa;
+  color: var(--card-color, var(--text));
+  border: 1px solid rgba(38, 41, 46, 0.1);
+  box-shadow: 0 2px 6px rgba(30, 28, 24, 0.16);
 }
 .card-back-face {
   transform: rotateY(180deg);
   background:
     repeating-linear-gradient(
       45deg,
-      rgba(255, 255, 255, 0.05) 0 3px,
+      rgba(255, 255, 255, 0.07) 0 3px,
       transparent 3px 6px
     ),
-    linear-gradient(160deg, var(--card-back-0), var(--card-back-1));
-  border: 1px solid var(--card-back-1);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+    linear-gradient(160deg, #5a67b0, #47529a);
+  border: 1px solid rgba(38, 41, 46, 0.12);
+  box-shadow: 0 2px 6px rgba(30, 28, 24, 0.16);
 }
 .card-pattern {
   font-size: 1.5rem;
-  color: rgba(255, 255, 255, 0.65);
+  color: rgba(255, 255, 255, 0.7);
 }
 .card-rank {
   font-size: 0.9rem;
   line-height: 1;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
 }
 .card-suit {
   font-size: 1.1rem;
   line-height: 1;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
 }
 
 .card-deal .card-inner {
@@ -138,7 +122,7 @@ const cardStyle = computed(() => {
 @keyframes card-deal-in {
   from {
     opacity: 0;
-    transform: translateY(-16px) scale(0.7);
+    transform: translateY(-14px) scale(0.75);
   }
   to {
     opacity: 1;

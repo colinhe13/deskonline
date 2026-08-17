@@ -30,13 +30,13 @@ defineProps<{ speaking: boolean; muted: boolean }>();
 }
 @keyframes pulse {
   0% {
-    box-shadow: 0 0 0 0 rgba(104, 211, 145, 0.6);
+    box-shadow: 0 0 0 0 rgba(62, 155, 120, 0.5);
   }
   70% {
-    box-shadow: 0 0 0 6px rgba(104, 211, 145, 0);
+    box-shadow: 0 0 0 6px rgba(62, 155, 120, 0);
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(104, 211, 145, 0);
+    box-shadow: 0 0 0 0 rgba(62, 155, 120, 0);
   }
 }
 </style>

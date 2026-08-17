@@ -61,31 +61,28 @@ defineEmits<{
   align-items: center;
   justify-content: center;
   padding: 1rem;
-  background: rgba(4, 10, 7, 0.6);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: rgba(38, 41, 46, 0.28);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
 }
 .modal {
   width: min(92vw, 390px);
-  padding: 1.4rem;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-lg);
-  background: linear-gradient(
-    170deg,
-    rgba(26, 48, 36, 0.97),
-    rgba(12, 28, 19, 0.98)
-  );
+  padding: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--surface-2);
   box-shadow: var(--shadow-lg);
 }
 .modal h2 {
   margin-bottom: 0.3rem;
-  color: var(--gold);
-  letter-spacing: 0.05em;
+  color: var(--text);
+  font-weight: 600;
+  letter-spacing: 0.02em;
 }
 .hint,
 .empty {
   margin-bottom: 1rem;
-  color: var(--text-dim);
+  color: var(--text-3);
   font-size: var(--fs-sm);
 }
 .ai-options {
@@ -101,21 +98,19 @@ defineEmits<{
   gap: 0.75rem;
   min-height: 54px;
   padding: 0.65rem 0.75rem;
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--surface-2);
   color: var(--text);
   text-align: left;
   cursor: pointer;
   transition:
-    transform var(--dur-fast) var(--ease-out),
     background var(--dur-fast),
     border-color var(--dur-fast);
 }
 .ai-option:hover:not(:disabled) {
-  transform: translateY(-1px);
-  border-color: rgba(240, 199, 94, 0.55);
-  background: rgba(240, 199, 94, 0.12);
+  border-color: rgba(81, 96, 194, 0.35);
+  background: var(--accent-soft);
 }
 .ai-option:disabled {
   cursor: not-allowed;
@@ -128,17 +123,17 @@ defineEmits<{
 }
 .option-name {
   overflow: hidden;
-  font-weight: 700;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .option-style {
-  color: var(--text-dim);
+  color: var(--text-3);
   font-size: var(--fs-xs);
 }
 .option-state {
   flex: 0 0 auto;
-  color: var(--gold-soft);
+  color: var(--text-2);
   font-size: var(--fs-xs);
 }
 .modal-actions {
@@ -149,15 +144,19 @@ defineEmits<{
   flex: 1;
   min-height: 44px;
   padding: 0.6rem;
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--text-dim);
+  background: transparent;
+  color: var(--text-2);
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
+  transition:
+    background var(--dur-fast),
+    color var(--dur-fast);
 }
 .modal-actions button:hover {
   color: var(--text);
+  background: var(--bg-1);
 }
 </style>

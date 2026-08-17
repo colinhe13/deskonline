@@ -23,8 +23,12 @@ const displayAmount = useCountUp(computed(() => props.amount));
   display: flex;
   flex-direction: column;
   align-items: center;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  padding: 0.35rem 1rem;
+  box-shadow: var(--shadow-sm);
   color: var(--text);
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
 }
 .chip-stack {
   position: relative;
@@ -37,42 +41,32 @@ const displayAmount = useCountUp(computed(() => props.amount));
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  border: 2px dashed rgba(0, 0, 0, 0.35);
-  box-shadow:
-    inset 0 0 4px rgba(255, 255, 255, 0.45),
-    0 1px 3px rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(38, 41, 46, 0.16);
+  box-shadow: 0 1px 3px rgba(30, 28, 24, 0.18);
 }
 .chip-a {
   left: 1px;
   top: 6px;
-  background: radial-gradient(
-    circle at 50% 50%,
-    var(--gold-strong) 0 38%,
-    var(--gold) 40% 100%
-  );
+  background: linear-gradient(135deg, #c9c2b2, #a89f87);
 }
 .chip-b {
   left: 8px;
   top: 3px;
-  background: radial-gradient(circle at 50% 50%, #fff 0 38%, #dfe3e8 40% 100%);
+  background: linear-gradient(135deg, #ffffff, #dfe3e8);
 }
 .chip-c {
   left: 15px;
   top: 0;
-  background: radial-gradient(
-    circle at 50% 50%,
-    var(--success) 0 38%,
-    #2f855a 40% 100%
-  );
+  background: linear-gradient(135deg, #a9bfa4, #87a181);
 }
 .pot-label {
   font-size: var(--fs-xs);
-  opacity: 0.7;
+  color: var(--text-3);
   letter-spacing: 0.08em;
 }
 .pot-amount {
-  font-size: 1.2rem;
-  font-weight: bold;
-  color: var(--gold);
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--text);
 }
 </style>

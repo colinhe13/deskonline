@@ -12,14 +12,12 @@ body,
 
 body {
   font-family:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   -webkit-font-smoothing: antialiased;
-  background: radial-gradient(
-    130% 100% at 50% 0%,
-    var(--bg-1) 0%,
-    var(--bg-0) 62%
-  );
+  background: var(--bg-0);
   color: var(--text);
+  line-height: 1.5;
   font-variant-numeric: tabular-nums;
 }
 
@@ -36,47 +34,47 @@ select {
 }
 
 :focus-visible {
-  outline: 2px solid var(--gold);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-/* 金色 range 滑杆（加注面板 / 带入 sheet 复用） */
+/* 中性 range 滑杆（加注面板 / 带入 sheet 复用） */
 input[type="range"] {
   -webkit-appearance: none;
   appearance: none;
-  height: 6px;
+  height: 4px;
   border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.16);
+  background: var(--surface-sunken);
   outline-offset: 4px;
 }
 input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
-  background: linear-gradient(160deg, var(--gold), var(--gold-strong));
-  border: 2px solid rgba(0, 0, 0, 0.35);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 1px 4px rgba(30, 28, 24, 0.14);
   cursor: pointer;
   transition: transform var(--dur-fast) var(--ease-out);
 }
 input[type="range"]::-webkit-slider-thumb:hover {
-  transform: scale(1.15);
+  transform: scale(1.1);
 }
 input[type="range"]::-moz-range-thumb {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: linear-gradient(160deg, var(--gold), var(--gold-strong));
-  border: 2px solid rgba(0, 0, 0, 0.35);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 1px 4px rgba(30, 28, 24, 0.14);
   cursor: pointer;
 }
 input[type="range"]::-moz-range-track {
-  height: 6px;
+  height: 4px;
   border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.16);
+  background: var(--surface-sunken);
 }
 
 /* 页面路由切换过渡 */
@@ -88,20 +86,20 @@ input[type="range"]::-moz-range-track {
 }
 .page-enter-from {
   opacity: 0;
-  transform: translateY(8px);
+  transform: translateY(6px);
 }
 .page-leave-to {
   opacity: 0;
 }
 
-/* 模态框过渡（遮罩淡入 + 面板弹性缩放） */
+/* 模态框过渡（遮罩淡入 + 面板轻柔升起） */
 .modal-enter-active,
 .modal-leave-active {
   transition: opacity var(--dur-base) var(--ease-out);
 }
 .modal-enter-active .modal,
 .modal-leave-active .modal {
-  transition: transform var(--dur-base) var(--ease-spring);
+  transition: transform var(--dur-base) var(--ease-out);
 }
 .modal-enter-from,
 .modal-leave-to {
@@ -109,7 +107,7 @@ input[type="range"]::-moz-range-track {
 }
 .modal-enter-from .modal,
 .modal-leave-to .modal {
-  transform: scale(0.92) translateY(10px);
+  transform: scale(0.96) translateY(8px);
 }
 
 /* 减弱动态效果降级 */

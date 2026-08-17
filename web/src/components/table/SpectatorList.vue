@@ -25,7 +25,7 @@ const names = computed(() =>
 <style scoped>
 .spectator-list {
   text-align: center;
-  color: var(--text-faint);
+  color: var(--text-3);
   font-size: var(--fs-xs);
   padding: 0.25rem 1rem 0;
   margin: 0;

@@ -1,44 +1,65 @@
 :root {
-  /* 颜色 */
-  --bg-0: #0a1c12;
-  --bg-1: #12291c;
-  --felt-0: #22704a;
-  --felt-1: #155231;
-  --rail-0: #7a4b26;
-  --rail-1: #4a2c15;
-  --gold: #f0c75e;
-  --gold-strong: #d4a017;
-  --gold-soft: #fbd38d;
-  --text: #f4f1e8;
-  --text-dim: rgba(244, 241, 232, 0.62);
-  --text-faint: rgba(244, 241, 232, 0.38);
-  --danger: #e05252;
-  --info: #4a90d9;
-  --allin: #8b5cf6;
-  --success: #68d391;
-  --glass-bg: rgba(255, 255, 255, 0.07);
-  --glass-border: rgba(255, 255, 255, 0.14);
-  --card-back-0: #2b5797;
-  --card-back-1: #1a3a6b;
+  /* 背景与表面层级：暖白 → 悬浮表面 */
+  --bg-0: #f1eee8;
+  --bg-1: #f8f6f1;
+  --surface-1: #fcfbf8;
+  --surface-2: #ffffff;
+  --surface-sunken: #ebe7df;
 
-  /* 阴影 */
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
-  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.35);
-  --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.45);
-  --shadow-glow-gold: 0 0 12px rgba(240, 199, 94, 0.45);
+  /* 牌桌毛毡：低饱和鼠尾草绿 */
+  --felt-0: #7ba189;
+  --felt-1: #5e8571;
+  --felt-2: #4b6e5d;
 
-  /* 圆角 */
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  /* 文字层级：深炭 → 灰阶 */
+  --text: #26292e;
+  --text-2: #5d6167;
+  --text-3: #9a9da3;
+  --text-on-felt: #f5f4ef;
+
+  /* 唯一强调色：克制的靛蓝 */
+  --accent: #5160c2;
+  --accent-strong: #43509f;
+  --accent-soft: rgba(81, 96, 194, 0.1);
+  --accent-ring: rgba(81, 96, 194, 0.22);
+
+  /* 语义色（低饱和） */
+  --danger: #c65a51;
+  --danger-soft: rgba(198, 90, 81, 0.1);
+  --success: #3e9b78;
+  --success-soft: rgba(62, 155, 120, 0.12);
+  --info: #5b7fb2;
+  --info-soft: rgba(91, 127, 178, 0.12);
+  --warn: #bd8f3e;
+  --warn-soft: rgba(189, 143, 62, 0.12);
+  --allin: #7a6bc0;
+  --allin-soft: rgba(122, 107, 192, 0.12);
+
+  /* 边框 */
+  --border: rgba(38, 41, 46, 0.08);
+  --border-strong: rgba(38, 41, 46, 0.16);
+
+  /* 阴影：几乎不可察觉的悬浮感 */
+  --shadow-sm:
+    0 1px 2px rgba(30, 28, 24, 0.04), 0 2px 8px rgba(30, 28, 24, 0.05);
+  --shadow-md:
+    0 2px 6px rgba(30, 28, 24, 0.05), 0 10px 28px rgba(30, 28, 24, 0.08);
+  --shadow-lg:
+    0 6px 16px rgba(30, 28, 24, 0.06), 0 24px 60px rgba(30, 28, 24, 0.12);
+
+  /* 圆角：统一的软几何家族 */
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
   --radius-pill: 999px;
 
-  /* 动效 */
-  --dur-fast: 150ms;
-  --dur-base: 250ms;
-  --dur-slow: 400ms;
+  /* 动效：平静的物理感 */
+  --dur-fast: 160ms;
+  --dur-base: 240ms;
+  --dur-slow: 420ms;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-spring: cubic-bezier(0.32, 1.2, 0.5, 1);
 
   /* z-index 分层 */
   --z-actionbar: 40;
@@ -49,9 +70,9 @@
   --z-modal: 100;
 
   /* 字号 */
-  --fs-xs: 0.65rem;
-  --fs-sm: 0.8rem;
-  --fs-md: 1rem;
-  --fs-lg: 1.25rem;
-  --fs-xl: 1.6rem;
+  --fs-xs: 0.6875rem;
+  --fs-sm: 0.8125rem;
+  --fs-md: 0.9375rem;
+  --fs-lg: 1.1875rem;
+  --fs-xl: 1.5rem;
 }

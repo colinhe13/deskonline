@@ -185,20 +185,18 @@ function seatStyle(index: number) {
   aspect-ratio: 1.6;
   border-radius: 50%;
   background:
-    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/><feColorMatrix type='saturate' values='0'/><feComponentTransfer><feFuncA type='linear' slope='0.05'/></feComponentTransfer></filter><rect width='140' height='140' filter='url(%23n)'/></svg>"),
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/><feColorMatrix type='saturate' values='0'/><feComponentTransfer><feFuncA type='linear' slope='0.04'/></feComponentTransfer></filter><rect width='140' height='140' filter='url(%23n)'/></svg>"),
     radial-gradient(
       ellipse 62% 58% at 50% 42%,
       var(--felt-0) 0%,
       var(--felt-1) 68%,
-      #0d3a24 100%
+      var(--felt-2) 100%
     );
+  border: 1px solid rgba(38, 41, 46, 0.08);
   box-shadow:
-    inset 0 0 0 3px rgba(240, 199, 94, 0.2),
-    inset 0 0 60px rgba(0, 0, 0, 0.45),
-    inset 0 -18px 40px rgba(0, 0, 0, 0.28),
-    0 0 0 11px var(--rail-1),
-    0 0 0 14px var(--rail-0),
-    0 24px 60px rgba(0, 0, 0, 0.55);
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    inset 0 0 48px rgba(30, 28, 24, 0.12),
+    var(--shadow-lg);
 }
 .seat-position {
   position: absolute;
@@ -208,7 +206,7 @@ function seatStyle(index: number) {
   cursor: pointer;
 }
 .seat-position.selectable:hover {
-  filter: drop-shadow(0 0 8px rgba(240, 199, 94, 0.9));
+  filter: drop-shadow(0 2px 8px rgba(30, 28, 24, 0.28));
 }
 .table-center {
   position: absolute;
@@ -221,7 +219,7 @@ function seatStyle(index: number) {
   gap: 8px;
 }
 .table-id {
-  color: var(--text-faint);
+  color: rgba(245, 244, 239, 0.45);
   font-size: var(--fs-sm);
   letter-spacing: 0.1em;
 }
@@ -235,11 +233,9 @@ function seatStyle(index: number) {
     width: 94%;
     aspect-ratio: 1 / 1.05;
     box-shadow:
-      inset 0 0 0 2px rgba(240, 199, 94, 0.2),
-      inset 0 0 40px rgba(0, 0, 0, 0.45),
-      0 0 0 8px var(--rail-1),
-      0 0 0 11px var(--rail-0),
-      0 18px 40px rgba(0, 0, 0, 0.55);
+      inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+      inset 0 0 32px rgba(30, 28, 24, 0.12),
+      var(--shadow-md);
   }
   .table-center {
     z-index: 0;

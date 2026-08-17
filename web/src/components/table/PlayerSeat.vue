@@ -103,12 +103,12 @@ const props = defineProps<{
 defineEmits<{ "remove-ai": []; "show-profile": [] }>();
 
 const AVATAR_GRADIENTS = [
-  "linear-gradient(135deg, #e05252, #7f2b2b)",
-  "linear-gradient(135deg, #4a90d9, #2a5a8c)",
-  "linear-gradient(135deg, #8b5cf6, #4c2a8a)",
-  "linear-gradient(135deg, #2a9d8f, #15625a)",
-  "linear-gradient(135deg, #f0c75e, #a87a1e)",
-  "linear-gradient(135deg, #e76f51, #8c3a26)",
+  "linear-gradient(135deg, #9fb0c6, #7d92ad)",
+  "linear-gradient(135deg, #a9bfa4, #87a181)",
+  "linear-gradient(135deg, #c6b3a3, #a8917c)",
+  "linear-gradient(135deg, #b6acc7, #97889f)",
+  "linear-gradient(135deg, #c2bb9f, #a39a7a)",
+  "linear-gradient(135deg, #9fb6ba, #7d989d)",
 ];
 
 const avatarStyle = computed(() => {
@@ -144,84 +144,62 @@ const avatarStyle = computed(() => {
   width: 42px;
   height: 42px;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--felt-0), var(--felt-1));
-  color: var(--text);
+  background: var(--surface-sunken);
+  color: #fff;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: bold;
+  font-weight: 600;
   font-size: 1.05rem;
-  border: 2px solid rgba(255, 255, 255, 0.25);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+  border: 2px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 0 2px 8px rgba(30, 28, 24, 0.22);
   transition: border-color var(--dur-fast);
   cursor: pointer;
 }
 .current .avatar {
-  border-color: var(--gold);
-  animation: current-avatar-pulse 1.6s var(--ease-out) infinite;
+  border-color: var(--accent);
+  animation: current-avatar-pulse 2s var(--ease-out) infinite;
 }
 @keyframes current-avatar-pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 3px rgba(240, 199, 94, 0.2);
+    box-shadow: 0 0 0 3px var(--accent-ring);
   }
   50% {
-    box-shadow: 0 0 0 6px rgba(240, 199, 94, 0.5);
+    box-shadow: 0 0 0 6px rgba(81, 96, 194, 0.32);
   }
 }
 .winner .avatar {
-  border-color: var(--gold);
-  background: linear-gradient(
-    135deg,
-    var(--gold),
-    var(--gold-strong)
-  ) !important;
-  animation: winner-avatar-pulse 1.1s ease-in-out infinite;
-}
-@keyframes winner-avatar-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 6px rgba(240, 199, 94, 0.55);
-  }
-  50% {
-    box-shadow: 0 0 18px rgba(240, 199, 94, 1);
-  }
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 3px var(--accent-ring),
+    0 4px 14px rgba(30, 28, 24, 0.28);
 }
 .winner :deep(.card-front) {
-  animation: winner-card-pulse 1.1s ease-in-out infinite;
-}
-@keyframes winner-card-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 6px rgba(240, 199, 94, 0.45);
-    outline: 2px solid rgba(240, 199, 94, 0.55);
-    outline-offset: 1px;
-  }
-  50% {
-    box-shadow: 0 0 14px rgba(240, 199, 94, 0.95);
-    outline: 2px solid var(--gold);
-    outline-offset: 1px;
-  }
+  box-shadow:
+    0 0 0 2px var(--accent-ring),
+    0 2px 6px rgba(30, 28, 24, 0.2);
 }
 .is-me .avatar {
-  border-color: var(--info);
+  border-color: var(--accent);
 }
 .avatar.empty {
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--text-faint);
+  background: rgba(255, 255, 255, 0.14);
+  color: rgba(245, 244, 239, 0.75);
   font-size: var(--fs-sm);
-  border: 2px dashed var(--glass-border);
+  border: 2px dashed rgba(255, 255, 255, 0.5);
   box-shadow: none;
   cursor: default;
 }
 .reservation-badge {
-  color: var(--gold-soft);
+  color: var(--text-2);
   font-size: 0.58rem;
   white-space: nowrap;
-  background: rgba(240, 199, 94, 0.14);
-  border: 1px solid rgba(240, 199, 94, 0.35);
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--border);
   border-radius: var(--radius-pill);
   padding: 0.08rem 0.35rem;
+  box-shadow: var(--shadow-sm);
 }
 .dealer-btn {
   position: absolute;
@@ -230,15 +208,15 @@ const avatarStyle = computed(() => {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: radial-gradient(circle at 50% 40%, #fff, #e8e8e8);
-  color: #333;
+  background: var(--surface-2);
+  color: var(--text);
   font-size: 0.65rem;
-  font-weight: bold;
+  font-weight: 600;
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid #bbb;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 1px 3px rgba(30, 28, 24, 0.2);
 }
 .seat-info {
   display: flex;
@@ -246,11 +224,12 @@ const avatarStyle = computed(() => {
   align-items: center;
   font-size: var(--fs-xs);
   color: var(--text);
-  background: rgba(0, 0, 0, 0.42);
-  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid var(--border);
   border-radius: var(--radius-pill);
   padding: 0.18rem 0.55rem;
   max-width: 96px;
+  box-shadow: var(--shadow-sm);
 }
 .seat-name {
   display: flex;
@@ -267,16 +246,16 @@ const avatarStyle = computed(() => {
   text-overflow: ellipsis;
 }
 .host-badge {
-  background: var(--gold);
-  color: #333;
+  background: var(--text);
+  color: #fff;
   font-size: 0.55rem;
   padding: 0 3px;
   border-radius: 3px;
   flex-shrink: 0;
 }
 .ai-badge {
-  background: linear-gradient(135deg, #4a90d9, #8b5cf6);
-  color: #fff;
+  background: var(--allin-soft);
+  color: var(--allin);
   font-size: 0.55rem;
   padding: 0 3px;
   border-radius: 3px;
@@ -290,11 +269,12 @@ const avatarStyle = computed(() => {
   padding: 4px 10px;
   min-height: 32px;
   font-size: 0.7rem;
-  color: var(--text);
-  background: rgba(169, 50, 38, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: var(--danger);
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid rgba(198, 90, 81, 0.35);
   border-radius: var(--radius-pill);
   cursor: pointer;
+  box-shadow: var(--shadow-sm);
 }
 .pending-leave-badge {
   position: absolute;
@@ -307,32 +287,33 @@ const avatarStyle = computed(() => {
   min-height: 32px;
   font-size: 0.6rem;
   white-space: nowrap;
-  color: var(--text);
-  background: rgba(160, 174, 192, 0.55);
-  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: var(--text-2);
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid var(--border);
   border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-sm);
 }
 .me-badge {
-  background: var(--info);
-  color: var(--text);
+  background: var(--accent);
+  color: #fff;
   font-size: 0.55rem;
   padding: 0 3px;
   border-radius: 3px;
   flex-shrink: 0;
 }
 .seat-chips {
-  color: var(--gold);
-  font-weight: bold;
+  color: var(--text);
+  font-weight: 600;
 }
 .seat-bet {
-  background: rgba(0, 0, 0, 0.65);
-  border: 1px solid rgba(240, 199, 94, 0.45);
-  color: var(--gold);
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid var(--border);
+  color: var(--text);
   font-size: 0.65rem;
-  font-weight: bold;
+  font-weight: 600;
   padding: 1px 8px;
   border-radius: var(--radius-pill);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-sm);
 }
 .fold-badge,
 .allin-badge,
@@ -342,13 +323,13 @@ const avatarStyle = computed(() => {
   font-size: 0.6rem;
   padding: 0 5px;
   border-radius: var(--radius-pill);
-  color: var(--text);
+  color: #fff;
 }
 .fold-badge {
-  background: rgba(160, 174, 192, 0.35);
+  background: rgba(38, 41, 46, 0.4);
 }
 .unconfirmed-badge {
-  background: rgba(160, 174, 192, 0.25);
+  background: rgba(38, 41, 46, 0.28);
 }
 .allin-badge {
   background: var(--allin);
@@ -357,11 +338,10 @@ const avatarStyle = computed(() => {
   background: var(--danger);
 }
 .managed-badge {
-  background: rgba(240, 199, 94, 0.8);
-  color: #2a1b05;
+  background: var(--warn);
 }
 .folded {
-  opacity: 0.45;
+  opacity: 0.5;
 }
 
 @media (max-width: 768px) {

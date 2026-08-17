@@ -5,10 +5,10 @@ export const SUIT_SYMBOLS: Record<string, string> = {
   spades: "♠",
 };
 
-// Each suit gets a distinct fill color; rank/suit glyphs render in white for contrast.
+// Muted classic tones: warm reds for hearts/diamonds, charcoal for black suits.
 export const SUIT_COLORS: Record<string, string> = {
-  hearts: "#dc2626", // red
-  diamonds: "#ea580c", // orange
-  clubs: "#059669", // green
-  spades: "#2563eb", // blue
+  hearts: "#c9505f",
+  diamonds: "#cd7748",
+  clubs: "#3a414c",
+  spades: "#3a414c",
 };

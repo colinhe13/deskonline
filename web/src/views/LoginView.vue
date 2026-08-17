@@ -1,19 +1,11 @@
 <template>
   <div class="login-page">
-    <div class="decor" aria-hidden="true">
-      <span class="orb orb-1"></span>
-      <span class="orb orb-2"></span>
-      <span class="suit suit-1">♠</span>
-      <span class="suit suit-2">♥</span>
-      <span class="suit suit-3">♦</span>
-      <span class="suit suit-4">♣</span>
-    </div>
     <div class="login-card">
       <div class="brand">
         <span class="brand-mark" aria-hidden="true">♠</span>
         <h1>Texas Poker</h1>
       </div>
-      <div class="brand-line"></div>
+      <p class="brand-sub">和朋友安静地打一局牌</p>
       <form @submit.prevent="handleSubmit">
         <div class="field">
           <input
@@ -112,121 +104,35 @@ async function handleSubmit() {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1rem;
-  position: relative;
-  overflow: hidden;
+  padding: 1.5rem;
   background:
     radial-gradient(
-      90% 70% at 50% -10%,
-      var(--felt-0) 0%,
-      rgba(34, 112, 74, 0) 55%
+      90% 60% at 50% -10%,
+      var(--bg-1) 0%,
+      rgba(248, 246, 241, 0) 60%
     ),
-    radial-gradient(130% 100% at 50% 0%, var(--bg-1) 0%, var(--bg-0) 62%);
-}
-
-.decor {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.orb {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(70px);
-  opacity: 0.35;
-  animation: orb-drift 14s ease-in-out infinite alternate;
-}
-.orb-1 {
-  width: 340px;
-  height: 340px;
-  left: -80px;
-  top: -60px;
-  background: var(--gold);
-}
-.orb-2 {
-  width: 300px;
-  height: 300px;
-  right: -90px;
-  bottom: -70px;
-  background: var(--info);
-  animation-delay: -6s;
-}
-
-.suit {
-  position: absolute;
-  font-size: 7rem;
-  line-height: 1;
-  color: var(--gold);
-  opacity: 0.08;
-  animation: suit-float 16s ease-in-out infinite alternate;
-}
-.suit-1 {
-  left: 8%;
-  top: 14%;
-  transform: rotate(-18deg);
-}
-.suit-2 {
-  right: 10%;
-  top: 22%;
-  color: var(--danger);
-  animation-delay: -4s;
-  transform: rotate(14deg);
-}
-.suit-3 {
-  left: 14%;
-  bottom: 16%;
-  color: var(--danger);
-  animation-delay: -8s;
-  transform: rotate(12deg);
-}
-.suit-4 {
-  right: 14%;
-  bottom: 12%;
-  animation-delay: -12s;
-  transform: rotate(-10deg);
-}
-
-@keyframes orb-drift {
-  from {
-    transform: translate(0, 0) scale(1);
-  }
-  to {
-    transform: translate(40px, 30px) scale(1.12);
-  }
-}
-@keyframes suit-float {
-  from {
-    transform: translateY(0) rotate(-12deg);
-  }
-  to {
-    transform: translateY(-28px) rotate(12deg);
-  }
+    var(--bg-0);
 }
 
 .login-card {
-  position: relative;
-  z-index: 1;
   width: 90%;
-  max-width: 360px;
-  background: var(--glass-bg);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-lg);
-  padding: 2.25rem 2rem;
+  max-width: 380px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  padding: 2.75rem 2.25rem;
   box-shadow: var(--shadow-lg);
-  animation: card-in 0.5s var(--ease-spring) both;
+  animation: card-in 0.45s var(--ease-out) both;
 }
 
 @keyframes card-in {
   from {
     opacity: 0;
-    transform: translateY(18px) scale(0.96);
+    transform: translateY(12px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 
@@ -237,22 +143,22 @@ async function handleSubmit() {
   gap: 0.5rem;
 }
 .brand-mark {
-  font-size: 1.5rem;
-  color: var(--gold);
+  font-size: 1.3rem;
+  color: var(--text);
 }
 .login-card h1 {
   text-align: center;
   margin: 0;
   font-size: var(--fs-lg);
-  letter-spacing: 0.06em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   color: var(--text);
 }
-.brand-line {
-  width: 64px;
-  height: 2px;
-  margin: 0.9rem auto 1.6rem;
-  border-radius: var(--radius-pill);
-  background: linear-gradient(90deg, transparent, var(--gold), transparent);
+.brand-sub {
+  text-align: center;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+  margin: 0.5rem 0 2rem;
 }
 
 .field {
@@ -261,31 +167,33 @@ async function handleSubmit() {
 .field input {
   width: 100%;
   padding: 0.75rem 0.9rem;
-  background: rgba(0, 0, 0, 0.35);
-  border: 1px solid var(--glass-border);
+  background: var(--bg-1);
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
   font-size: var(--fs-md);
   color: var(--text);
   transition:
     border-color var(--dur-fast) var(--ease-out),
-    box-shadow var(--dur-fast) var(--ease-out);
+    box-shadow var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out);
 }
 .field input::placeholder {
-  color: var(--text-dim);
+  color: var(--text-3);
 }
 .field input:focus {
   outline: none;
-  border-color: var(--gold);
-  box-shadow: 0 0 0 3px rgba(240, 199, 94, 0.18);
+  background: var(--surface-2);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
 }
 
 .submit-btn {
   width: 100%;
   padding: 0.75rem;
-  margin-top: 0.4rem;
-  background: linear-gradient(160deg, var(--gold), var(--gold-strong));
-  color: #1c1304;
-  font-weight: 600;
+  margin-top: 0.5rem;
+  background: var(--text);
+  color: #fff;
+  font-weight: 500;
   border: none;
   border-radius: var(--radius-md);
   font-size: var(--fs-md);
@@ -298,11 +206,12 @@ async function handleSubmit() {
   transition:
     transform var(--dur-fast) var(--ease-out),
     box-shadow var(--dur-fast) var(--ease-out),
-    filter var(--dur-fast) var(--ease-out);
+    background var(--dur-fast) var(--ease-out);
 }
 .submit-btn:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-glow-gold);
+  background: #3a3f46;
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-md);
 }
 .submit-btn:active:not(:disabled) {
   transform: translateY(0) scale(0.98);
@@ -316,8 +225,8 @@ async function handleSubmit() {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  border: 2px solid rgba(28, 19, 4, 0.3);
-  border-top-color: #1c1304;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
   animation: spin 0.7s linear infinite;
 }
 @keyframes spin {
@@ -335,23 +244,20 @@ async function handleSubmit() {
 
 .toggle {
   text-align: center;
-  margin-top: 1.2rem;
+  margin-top: 1.4rem;
 }
 .toggle a {
-  color: var(--gold-soft);
+  color: var(--accent);
   text-decoration: none;
   font-size: var(--fs-sm);
   transition: color var(--dur-fast);
 }
 .toggle a:hover {
-  color: var(--gold);
+  color: var(--accent-strong);
 }
 @media (max-width: 480px) {
   .login-card {
-    padding: 1.75rem 1.25rem;
-  }
-  .suit {
-    font-size: 5rem;
+    padding: 2rem 1.5rem;
   }
 }
 </style>

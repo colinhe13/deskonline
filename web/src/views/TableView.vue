@@ -698,10 +698,10 @@ onUnmounted(() => {
   background:
     radial-gradient(
       85% 55% at 50% 30%,
-      var(--felt-0) 0%,
-      rgba(34, 112, 74, 0) 60%
+      var(--bg-1) 0%,
+      rgba(248, 246, 241, 0) 60%
     ),
-    radial-gradient(130% 100% at 50% 0%, var(--bg-1) 0%, var(--bg-0) 62%);
+    var(--bg-0);
 }
 .table-header {
   position: relative;
@@ -713,67 +713,69 @@ onUnmounted(() => {
   padding: 0.7rem 1.2rem;
   color: var(--text);
   font-size: var(--fs-sm);
-  background: rgba(10, 28, 18, 0.7);
+  background: rgba(252, 251, 248, 0.82);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--glass-border);
+  border-bottom: 1px solid var(--border);
 }
 .table-header button {
   padding: 0.4rem 0.85rem;
   min-height: 44px;
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--text);
-  border: 1px solid var(--glass-border);
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
   cursor: pointer;
+  box-shadow: var(--shadow-sm);
   transition:
-    transform var(--dur-fast) var(--ease-out),
     background var(--dur-fast),
-    border-color var(--dur-fast);
+    border-color var(--dur-fast),
+    color var(--dur-fast);
 }
 .table-header button:hover {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(240, 199, 94, 0.4);
-  transform: translateY(-1px);
+  background: var(--bg-1);
+  border-color: var(--border-strong);
+  color: var(--text);
 }
 .table-header button:active {
-  transform: scale(0.96);
+  transform: scale(0.97);
 }
 .room-no {
-  color: var(--text-dim);
-  letter-spacing: 0.06em;
+  color: var(--text-3);
+  letter-spacing: 0.04em;
 }
 .start-btn {
-  background: linear-gradient(
-    160deg,
-    var(--gold),
-    var(--gold-strong)
-  ) !important;
-  color: #1c1304 !important;
-  font-weight: 600;
+  background: var(--text) !important;
+  color: #fff !important;
+  font-weight: 500;
   border-color: transparent !important;
+}
+.start-btn:hover {
+  background: #3a3f46 !important;
 }
 .start-btn:disabled {
-  opacity: 0.45;
+  opacity: 0.4;
   cursor: not-allowed;
-  transform: none !important;
 }
 .add-ai-btn {
-  background: linear-gradient(160deg, #4a90d9, #8b5cf6) !important;
+  background: var(--accent) !important;
   color: #fff !important;
-  font-weight: 600;
+  font-weight: 500;
   border-color: transparent !important;
 }
+.add-ai-btn:hover:not(:disabled) {
+  background: var(--accent-strong) !important;
+}
 .add-ai-btn:disabled {
-  opacity: 0.45;
+  opacity: 0.4;
   cursor: not-allowed;
-  transform: none !important;
 }
 .advice-btn {
-  background: rgba(240, 199, 94, 0.12) !important;
-  color: var(--gold) !important;
-  font-weight: 600;
-  border-color: rgba(240, 199, 94, 0.45) !important;
+  background: var(--accent-soft) !important;
+  color: var(--accent) !important;
+  font-weight: 500;
+  border-color: rgba(81, 96, 194, 0.28) !important;
+  box-shadow: none !important;
 }
 .header-right {
   display: flex;
@@ -782,66 +784,69 @@ onUnmounted(() => {
 }
 .start-hint {
   text-align: center;
-  color: var(--gold-soft);
+  color: var(--text-2);
   font-size: var(--fs-xs);
-  padding: 0.35rem 1rem;
-  background: rgba(0, 0, 0, 0.25);
+  padding: 0.4rem 1rem;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border);
 }
 .pause-hint {
   text-align: center;
-  color: var(--text);
+  color: var(--warn);
   font-size: var(--fs-xs);
-  padding: 0.35rem 1rem;
-  background: rgba(240, 199, 94, 0.18);
-  border-bottom: 1px solid rgba(240, 199, 94, 0.3);
+  padding: 0.4rem 1rem;
+  background: var(--warn-soft);
+  border-bottom: 1px solid rgba(189, 143, 62, 0.25);
 }
 .spectate-banner {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 0.75rem;
-  padding: 0.4rem 1rem;
+  padding: 0.45rem 1rem;
   font-size: var(--fs-xs);
-  background: rgba(74, 144, 217, 0.18);
-  border-bottom: 1px solid rgba(74, 144, 217, 0.35);
+  background: var(--info-soft);
+  border-bottom: 1px solid rgba(91, 127, 178, 0.25);
   color: var(--text);
 }
 .spectate-badge {
   padding: 0.15rem 0.6rem;
   border-radius: var(--radius-pill);
-  background: rgba(74, 144, 217, 0.35);
-  color: #cfe6ff;
-  font-weight: 600;
+  background: var(--info);
+  color: #fff;
+  font-weight: 500;
 }
 .spectate-hint {
-  color: var(--text-dim);
+  color: var(--text-2);
 }
 .spectate-leave {
   padding: 0.25rem 0.7rem;
   min-height: 32px;
   background: transparent;
-  color: var(--text-dim);
-  border: 1px solid var(--glass-border);
+  color: var(--text-2);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-pill);
   font-size: var(--fs-xs);
   cursor: pointer;
   transition:
     color var(--dur-fast),
-    border-color var(--dur-fast);
+    border-color var(--dur-fast),
+    background var(--dur-fast);
 }
 .spectate-leave:hover {
   color: var(--text);
-  border-color: var(--gold);
+  background: var(--surface-2);
 }
 .spectate-cancel {
   padding: 0.25rem 0.7rem;
   min-height: 32px;
-  background: rgba(240, 199, 94, 0.12);
-  color: var(--gold-soft);
-  border: 1px solid rgba(240, 199, 94, 0.35);
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
   border-radius: var(--radius-pill);
   font-size: var(--fs-xs);
   cursor: pointer;
+  box-shadow: var(--shadow-sm);
 }
 .spectate-cancel:disabled {
   opacity: 0.55;
@@ -865,10 +870,10 @@ onUnmounted(() => {
   flex-direction: column;
 }
 .chat-container.has-new :deep(.chat-panel) {
-  border-color: var(--gold);
+  border-color: rgba(81, 96, 194, 0.4);
   box-shadow:
-    0 0 0 2px rgba(240, 199, 94, 0.35),
-    0 0 18px rgba(240, 199, 94, 0.3);
+    0 0 0 3px var(--accent-ring),
+    var(--shadow-md);
 }
 .chat-panel-slot {
   flex: 1;
@@ -891,7 +896,7 @@ onUnmounted(() => {
   background: var(--danger);
   color: #fff;
   font-size: var(--fs-xs);
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.25rem;
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -922,9 +927,9 @@ onUnmounted(() => {
     z-index: var(--z-chat);
     display: none;
     border-radius: 0;
-    background: rgba(10, 28, 18, 0.96);
+    background: var(--surface-1);
     border: none;
-    border-top: 1px solid var(--glass-border);
+    border-top: 1px solid var(--border);
     padding-bottom: env(safe-area-inset-bottom);
   }
   .chat-container.open {
@@ -944,14 +949,14 @@ onUnmounted(() => {
     padding: 0.45rem 0.75rem;
     color: var(--text);
     font-size: var(--fs-sm);
-    border-bottom: 1px solid var(--glass-border);
+    border-bottom: 1px solid var(--border);
   }
   .chat-close {
     padding: 0.3rem 0.8rem;
     min-height: 36px;
-    background: rgba(255, 255, 255, 0.1);
-    color: var(--text);
-    border: 1px solid var(--glass-border);
+    background: var(--surface-2);
+    color: var(--text-2);
+    border: 1px solid var(--border);
     border-radius: var(--radius-pill);
     font-size: var(--fs-xs);
     cursor: pointer;
@@ -964,9 +969,9 @@ onUnmounted(() => {
     z-index: var(--z-chat);
     padding: 0.55rem 1rem;
     min-height: 44px;
-    background: linear-gradient(160deg, var(--gold), var(--gold-strong));
-    color: #1c1304;
-    font-weight: 600;
+    background: var(--text);
+    color: #fff;
+    font-weight: 500;
     font-size: var(--fs-sm);
     border: none;
     border-radius: var(--radius-pill);
@@ -1010,39 +1015,20 @@ onUnmounted(() => {
   left: 0;
   right: 0;
   z-index: var(--z-banner);
-  background: linear-gradient(
-    180deg,
-    rgba(10, 26, 17, 0.94),
-    rgba(10, 26, 17, 0.88)
-  );
+  background: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  border-bottom: 1px solid rgba(240, 199, 94, 0.3);
-  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.4);
+  border-bottom: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
   color: var(--text);
-  padding: 0.55rem 1rem;
+  padding: 0.6rem 1rem;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 0.35rem;
   overflow: hidden;
-  animation: banner-drop 0.5s var(--ease-spring) both;
-}
-.hand-result-banner::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 55%;
-  background: linear-gradient(
-    105deg,
-    transparent,
-    rgba(255, 255, 255, 0.1),
-    transparent
-  );
-  animation: banner-shine 2.6s ease-in-out infinite;
-  pointer-events: none;
+  animation: banner-drop 0.45s var(--ease-out) both;
 }
 @keyframes banner-drop {
   from {
@@ -1054,15 +1040,6 @@ onUnmounted(() => {
     transform: translateY(0);
   }
 }
-@keyframes banner-shine {
-  0% {
-    left: -60%;
-  }
-  60%,
-  100% {
-    left: 115%;
-  }
-}
 .winner-block {
   display: flex;
   align-items: baseline;
@@ -1070,18 +1047,18 @@ onUnmounted(() => {
   position: relative;
 }
 .winner-name {
-  font-size: 1.1rem;
-  font-weight: bold;
-  color: var(--gold);
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--text);
 }
 .winner-hand {
   font-size: var(--fs-sm);
-  color: var(--gold-soft);
+  color: var(--text-2);
 }
 .winner-amount {
-  font-size: 1.1rem;
+  font-size: 1.05rem;
   color: var(--success);
-  font-weight: bold;
+  font-weight: 600;
 }
 .banner-main {
   display: flex;
@@ -1098,16 +1075,16 @@ onUnmounted(() => {
 }
 .refund-name {
   font-size: var(--fs-sm);
-  color: var(--text-dim);
-  font-weight: 600;
+  color: var(--text-2);
+  font-weight: 500;
 }
 .refund-text {
   font-size: var(--fs-sm);
-  color: var(--text-dim);
+  color: var(--text-3);
 }
 .refund-amount {
   font-size: var(--fs-sm);
-  color: var(--text-dim);
+  color: var(--text-2);
 }
 .banner-comparison {
   display: flex;
@@ -1118,40 +1095,40 @@ onUnmounted(() => {
   font-size: var(--fs-sm);
 }
 .comparison-item {
-  color: var(--text-dim);
+  color: var(--text-3);
 }
 .comparison-item.is-winner {
-  color: var(--gold);
-  font-weight: bold;
+  color: var(--text);
+  font-weight: 600;
 }
 .reveal-btn {
   padding: 0.35rem 0.95rem;
   min-height: 44px;
-  background: linear-gradient(160deg, var(--gold), var(--gold-strong));
-  color: #1c1304;
-  font-weight: 600;
+  background: var(--text);
+  color: #fff;
+  font-weight: 500;
   border: none;
   border-radius: var(--radius-md);
   font-size: var(--fs-sm);
   cursor: pointer;
   transition:
-    transform var(--dur-fast) var(--ease-out),
-    box-shadow var(--dur-fast) var(--ease-out);
+    background var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
 }
 .reveal-btn:hover {
+  background: #3a3f46;
   transform: translateY(-1px);
-  box-shadow: var(--shadow-glow-gold);
 }
 .reveal-btn:active {
-  transform: scale(0.96);
+  transform: scale(0.97);
 }
 .error-toast {
   position: fixed;
   bottom: 100px;
   left: 50%;
   transform: translateX(-50%);
-  background: linear-gradient(160deg, var(--danger), #a93226);
-  color: var(--text);
+  background: var(--text);
+  color: #fff;
   padding: 0.6rem 1.2rem;
   border-radius: var(--radius-md);
   z-index: var(--z-toast);
@@ -1175,12 +1152,12 @@ onUnmounted(() => {
   left: 0;
   right: 0;
   z-index: var(--z-reconnect);
-  background: linear-gradient(160deg, var(--gold), var(--gold-strong));
-  color: #1c1304;
+  background: var(--text);
+  color: #fff;
   text-align: center;
   padding: 0.5rem;
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: 500;
   box-shadow: var(--shadow-md);
 }
 .reconnect-enter-active,

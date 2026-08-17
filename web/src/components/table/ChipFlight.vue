@@ -62,13 +62,9 @@ function chipStyle(f: ChipFlightItem) {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: radial-gradient(
-    circle at 50% 50%,
-    var(--gold-strong) 0 38%,
-    var(--gold) 40% 100%
-  );
-  border: 2px dashed rgba(0, 0, 0, 0.35);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  background: linear-gradient(135deg, #ffffff, #d9dde2);
+  border: 1px solid rgba(38, 41, 46, 0.16);
+  box-shadow: 0 2px 6px rgba(30, 28, 24, 0.2);
   transition:
     left 0.6s var(--ease-out),
     top 0.6s var(--ease-out),

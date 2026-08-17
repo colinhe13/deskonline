@@ -28,11 +28,10 @@ defineExpose({ voice });
   align-items: center;
   gap: 0.5rem;
   padding: 0.4rem 0.8rem;
-  background: rgba(0, 0, 0, 0.45);
-  border: 1px solid var(--glass-border);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
   border-radius: var(--radius-pill);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  box-shadow: var(--shadow-sm);
 }
 .mute-btn {
   background: none;
@@ -46,24 +45,24 @@ defineExpose({ voice });
   transition: background var(--dur-fast);
 }
 .mute-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--bg-1);
 }
 .voice-status {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
   font-size: var(--fs-xs);
-  color: var(--text-dim);
+  color: var(--text-3);
 }
 .status-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--text-faint);
+  background: var(--border-strong);
 }
 .connected .status-dot {
   background: var(--success);
-  animation: dot-pulse 1.6s ease-in-out infinite;
+  animation: dot-pulse 2s ease-in-out infinite;
 }
 .connected .voice-status {
   color: var(--success);
@@ -71,10 +70,10 @@ defineExpose({ voice });
 @keyframes dot-pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(104, 211, 145, 0.5);
+    box-shadow: 0 0 0 0 rgba(62, 155, 120, 0.4);
   }
   50% {
-    box-shadow: 0 0 0 5px rgba(104, 211, 145, 0);
+    box-shadow: 0 0 0 5px rgba(62, 155, 120, 0);
   }
 }
 </style>

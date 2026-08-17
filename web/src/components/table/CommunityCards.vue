@@ -31,10 +31,9 @@ const emptySlots = computed(() => Math.max(0, 5 - props.cards.length));
 .card-slot {
   width: 40px;
   height: 56px;
-  border: 1px dashed rgba(244, 241, 232, 0.28);
-  border-radius: 6px;
-  background: rgba(0, 0, 0, 0.14);
-  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.25);
+  border: 1px dashed rgba(255, 255, 255, 0.4);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.06);
 }
 @media (max-width: 768px) {
   .community-cards {
