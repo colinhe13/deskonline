@@ -392,23 +392,41 @@ describe("lobby AI lifecycle", () => {
       room.settings.maxPlayers = 9;
     });
 
-    it("rejects when every active account is already seated", async () => {
+    it("rejects a third AI once the per-room limit is reached", async () => {
       await joinAndConfirm("h1", "alice");
       await addAiAs("h1");
       await addAiAs("h1");
-      await addAiAs("h1");
-      await addAiAs("h1");
-      expect(room.aiSeats()).toHaveLength(4);
+      expect(room.aiSeats()).toHaveLength(2);
+      vi.mocked(deductPoints).mockClear();
       gateway.sent.length = 0;
-      await addAiAs("h1", "AI_XiaoZhi");
-      expect(room.aiSeats()).toHaveLength(4);
+
+      await addAiAs("h1");
+
+      expect(room.aiSeats()).toHaveLength(2);
+      expect(deductPoints).not.toHaveBeenCalled();
       expect(
         gateway.sent.some(
           (m) =>
             m.type === "room:error" &&
-            (m.payload as { code: string }).code === "AI_ALREADY_SEATED",
+            (m.payload as { code: string }).code === "AI_LIMIT_REACHED",
         ),
       ).toBe(true);
+    });
+
+    it("frees a slot when an AI is removed, allowing a new one", async () => {
+      await joinAndConfirm("h1", "alice");
+      await addAiAs("h1");
+      await addAiAs("h1");
+      expect(room.aiSeats()).toHaveLength(2);
+
+      const removedId = room.aiSeats()[0]!.userId!;
+      await handler.handleMessage("h1", "host", "ai:remove", {
+        targetUserId: removedId,
+      });
+      expect(room.aiSeats()).toHaveLength(1);
+
+      await addAiAs("h1");
+      expect(room.aiSeats()).toHaveLength(2);
     });
 
     it("rolls the seat back when the AI account cannot pay", async () => {

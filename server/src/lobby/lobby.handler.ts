@@ -2142,6 +2142,13 @@ export class LobbyHandler {
       });
       return;
     }
+    if (room.aiSeats().length >= config.aiMaxPerRoom) {
+      this.gateway.sendToUser(userId, "room:error", {
+        code: "AI_LIMIT_REACHED",
+        message: `每桌最多只能添加 ${config.aiMaxPerRoom} 名 AI 玩家`,
+      });
+      return;
+    }
     if (room.isFull) {
       this.gateway.sendToUser(userId, "room:error", {
         code: "ROOM_FULL",

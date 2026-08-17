@@ -11,7 +11,7 @@
         <button
           v-if="isHost"
           class="add-ai-btn"
-          :disabled="isRoomFull"
+          :disabled="isRoomFull || aiLimitReached"
           @click="addAi"
         >
           添加 AI
@@ -339,6 +339,12 @@ const isRoomFull = computed(
     !!game.room &&
     game.room.playerCount + (game.room.pendingSeatReservationCount ?? 0) >=
       game.room.maxPlayers,
+);
+const AI_LIMIT_PER_TABLE = 2;
+const aiLimitReached = computed(
+  () =>
+    (game.room?.seats ?? []).filter((s) => s.isAi && s.userId).length >=
+    AI_LIMIT_PER_TABLE,
 );
 const canSitFromSpectate = computed(
   () =>
