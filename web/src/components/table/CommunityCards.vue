@@ -8,7 +8,7 @@
       effect="flip"
       :delay="i * 0.08"
     />
-    <div v-for="i in emptySlots" :key="'empty-' + i" class="card-slot"></div>
+    <Card v-for="i in emptySlots" :key="'empty-' + i" :visible="false" />
   </div>
 </template>
 
@@ -38,12 +38,6 @@ const emptySlots = computed(() => Math.max(0, 5 - props.cards.length));
 .community-cards :deep(.card-suit) {
   font-size: 1.2rem;
 }
-.card-slot {
-  width: 42px;
-  height: 58px;
-  border: 1px dashed rgba(38, 41, 46, 0.18);
-  border-radius: 6px;
-}
 @media (max-width: 768px) {
   .community-cards {
     min-height: 40px;
@@ -57,10 +51,6 @@ const emptySlots = computed(() => Math.max(0, 5 - props.cards.length));
   }
   .community-cards :deep(.card-suit) {
     font-size: 0.9rem;
-  }
-  .card-slot {
-    width: 30px;
-    height: 42px;
   }
 }
 </style>

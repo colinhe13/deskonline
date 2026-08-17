@@ -23,8 +23,8 @@
         />
       </div>
       <div class="table-center">
-        <CommunityCards :cards="pokerState?.communityCards || []" />
         <PotDisplay :amount="pokerState?.pot || 0" />
+        <CommunityCards :cards="pokerState?.communityCards || []" />
         <span class="table-id">#{{ room?.id }}</span>
       </div>
       <ChipFlight :flights="flights" @done="removeFlight" />
@@ -99,11 +99,13 @@ interface MergedSeat extends SeatInfo {
   allIn: boolean;
   isDealer: boolean;
   cards: { rank: string; suit: string }[];
+  showBacks: boolean;
   pendingReservation?: PendingSeatReservationInfo;
 }
 
 const mergedSeats = computed<MergedSeat[]>(() => {
   const seats = props.room?.seats || [];
+  const handActive = !!props.pokerState && props.pokerState.phase !== "settled";
   return seats.map((seat) => {
     const player: PokerPlayer | undefined = props.pokerState?.players.find(
       (p) => p.userId === seat.userId,
@@ -120,6 +122,7 @@ const mergedSeats = computed<MergedSeat[]>(() => {
       allIn: player?.allIn || false,
       isDealer: player?.isDealer || false,
       cards: player?.cards || [],
+      showBacks: handActive && !!player && !player.folded,
     };
   });
 });
@@ -183,6 +186,9 @@ function seatStyle(index: number) {
   width: 90%;
   max-width: 800px;
   aspect-ratio: 1.6;
+  border-radius: 50%;
+  background: #f7f7f7;
+  border: 1px solid rgba(38, 41, 46, 0.04);
 }
 .seat-position {
   position: absolute;

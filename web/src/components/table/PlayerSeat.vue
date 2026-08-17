@@ -18,25 +18,38 @@
           :card="card"
           :visible="true"
         />
+        <template v-if="showBacks">
+          <Card :visible="false" />
+          <Card :visible="false" />
+        </template>
       </div>
-      <div class="seat-info">
-        <span class="seat-name">
-          <span v-if="seat.isDealer" class="dealer-btn">D</span>
-          <span
-            class="seat-username"
-            title="查看玩家画像"
-            @click.stop="$emit('show-profile')"
-          >
-            {{ seat.username }}
+
+      <div class="seat-box">
+        <span v-if="seat.isDealer" class="dealer-btn">D</span>
+        <div
+          class="avatar"
+          :style="avatarStyle"
+          title="查看玩家画像"
+          @click.stop="$emit('show-profile')"
+        >
+          {{ seat.username?.charAt(0).toUpperCase() }}
+        </div>
+        <div class="box-meta">
+          <span class="seat-name">
+            <span class="seat-username" @click.stop="$emit('show-profile')">
+              {{ seat.username }}
+            </span>
+            <span v-if="isHost" class="host-badge">房主</span>
+            <span v-if="seat.isAi" class="ai-badge">AI</span>
+            <span v-if="isMe" class="me-badge">我</span>
           </span>
-          <span v-if="isHost" class="host-badge">房主</span>
-          <span v-if="seat.isAi" class="ai-badge">AI</span>
-          <span v-if="isMe" class="me-badge">我</span>
-        </span>
-        <span class="seat-chips">{{ seat.chips }}</span>
+          <span class="seat-chips">{{ seat.chips }}</span>
+        </div>
       </div>
+
       <div v-if="seat.bet > 0" class="seat-bet">下注 {{ seat.bet }}</div>
       <div v-if="isCurrent" class="thinking-note">思考中</div>
+
       <span v-if="canRemoveAi && seat.pendingLeave" class="pending-leave-badge">
         本手后离场
       </span>
@@ -66,6 +79,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from "vue";
 import Card from "./Card.vue";
 
 interface SeatView {
@@ -84,10 +98,11 @@ interface SeatView {
   isAi?: boolean;
   pendingLeave?: boolean;
   cards: { rank: string; suit: string }[];
+  showBacks?: boolean;
   pendingReservation?: { username: string; seatIndex: number };
 }
 
-defineProps<{
+const props = defineProps<{
   seat: SeatView;
   isHost: boolean;
   isMe: boolean;
@@ -97,6 +112,30 @@ defineProps<{
 }>();
 
 defineEmits<{ "remove-ai": []; "show-profile": [] }>();
+
+const showBacks = computed(
+  () => !!props.seat.showBacks && props.seat.cards.length === 0,
+);
+
+const AVATAR_GRADIENTS = [
+  "linear-gradient(135deg, #9fb0c6, #7d92ad)",
+  "linear-gradient(135deg, #a9bfa4, #87a181)",
+  "linear-gradient(135deg, #c6b3a3, #a8917c)",
+  "linear-gradient(135deg, #b6acc7, #97889f)",
+  "linear-gradient(135deg, #c2bb9f, #a39a7a)",
+  "linear-gradient(135deg, #9fb6ba, #7d989d)",
+];
+
+const avatarStyle = computed(() => {
+  const name = props.seat.username ?? "";
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) {
+    hash = (hash * 31 + name.charCodeAt(i)) | 0;
+  }
+  return {
+    background: AVATAR_GRADIENTS[Math.abs(hash) % AVATAR_GRADIENTS.length],
+  };
+});
 </script>
 
 <style scoped>
@@ -104,17 +143,9 @@ defineEmits<{ "remove-ai": []; "show-profile": [] }>();
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
-  min-width: 74px;
+  gap: 4px;
+  min-width: 96px;
   position: relative;
-  padding: 6px 8px;
-  border-radius: var(--radius-md);
-  border: 1.5px solid transparent;
-  transition: border-color var(--dur-base) var(--ease-out);
-}
-.current {
-  border-color: var(--accent);
-  background: rgba(255, 255, 255, 0.55);
 }
 .cards-row {
   display: flex;
@@ -122,12 +153,51 @@ defineEmits<{ "remove-ai": []; "show-profile": [] }>();
   min-height: 50px;
   align-items: center;
 }
-.seat-info {
+/* 玩家信息框：圆角，左头像，右上名称、右下筹码 */
+.seat-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 150px;
+  padding: 5px 10px 5px 5px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  transition: box-shadow var(--dur-base) var(--ease-out);
+}
+.current .seat-box {
+  border-color: transparent;
+  box-shadow:
+    0 0 0 2px var(--accent),
+    0 0 14px 3px var(--accent-ring);
+}
+.winner .seat-box {
+  border-color: transparent;
+  box-shadow:
+    0 0 0 2px var(--accent),
+    0 4px 14px rgba(30, 28, 24, 0.2);
+}
+.avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 0.95rem;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.box-meta {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: 1px;
-  max-width: 104px;
+  min-width: 0;
 }
 .seat-name {
   display: flex;
@@ -159,31 +229,36 @@ defineEmits<{ "remove-ai": []; "show-profile": [] }>();
     0 2px 6px rgba(30, 28, 24, 0.2);
 }
 .seat-chips {
-  color: var(--text-3);
+  color: var(--text-2);
   font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
+}
+.dealer-btn {
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  z-index: 2;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--text);
+  color: #fff;
+  font-size: 0.62rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 3px rgba(30, 28, 24, 0.25);
 }
 .seat-bet {
   color: var(--text-2);
   font-size: var(--fs-xs);
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 .thinking-note {
   color: var(--accent);
   font-size: var(--fs-xs);
-}
-.dealer-btn {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--text);
-  color: #fff;
-  font-size: 0.6rem;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
 }
 .empty-seat {
   color: var(--text-3);
@@ -191,6 +266,7 @@ defineEmits<{ "remove-ai": []; "show-profile": [] }>();
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-pill);
   padding: 0.4rem 0.9rem;
+  background: rgba(255, 255, 255, 0.6);
 }
 .reservation-badge {
   color: var(--text-2);
@@ -230,7 +306,7 @@ defineEmits<{ "remove-ai": []; "show-profile": [] }>();
   position: absolute;
   top: -10px;
   right: -8px;
-  z-index: 2;
+  z-index: 3;
   padding: 4px 10px;
   min-height: 32px;
   font-size: 0.7rem;
@@ -245,7 +321,7 @@ defineEmits<{ "remove-ai": []; "show-profile": [] }>();
   position: absolute;
   top: -10px;
   right: -8px;
-  z-index: 2;
+  z-index: 3;
   display: inline-flex;
   align-items: center;
   padding: 4px 10px;
@@ -284,24 +360,33 @@ defineEmits<{ "remove-ai": []; "show-profile": [] }>();
   background: var(--warn);
 }
 .folded {
-  opacity: 0.45;
+  opacity: 0.55;
 }
 
 @media (max-width: 768px) {
   .player-seat {
-    min-width: 54px;
-    gap: 2px;
-    padding: 4px 5px;
+    min-width: 72px;
+    gap: 3px;
   }
   .cards-row {
     min-height: 40px;
     gap: 1px;
   }
-  .seat-info {
-    max-width: 78px;
+  .seat-box {
+    max-width: 118px;
+    gap: 5px;
+    padding: 3px 7px 3px 3px;
+  }
+  .avatar {
+    width: 24px;
+    height: 24px;
+    font-size: 0.7rem;
   }
   .seat-username {
-    font-size: 0.62rem;
+    font-size: 0.6rem;
+  }
+  .seat-chips {
+    font-size: 0.55rem;
   }
   .host-badge,
   .me-badge,
@@ -310,12 +395,11 @@ defineEmits<{ "remove-ai": []; "show-profile": [] }>();
     padding: 0 2px;
   }
   .dealer-btn {
-    width: 13px;
-    height: 13px;
+    width: 14px;
+    height: 14px;
     font-size: 0.5rem;
-  }
-  .seat-chips {
-    font-size: 0.6rem;
+    top: -4px;
+    left: -4px;
   }
   .seat-bet,
   .thinking-note {

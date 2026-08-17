@@ -459,7 +459,7 @@ describe("UI smoke（SSR 渲染边界对抗）", () => {
 
   it("CommunityCards：空槽位补齐到 5 张，5 张时无空槽", async () => {
     const none = await render(CommunityCards, { cards: [] });
-    expect(none.match(/card-slot/g)?.length).toBe(5);
+    expect(none.match(/card-face-down/g)?.length).toBe(5);
 
     const full = await render(CommunityCards, {
       cards: [
@@ -470,7 +470,7 @@ describe("UI smoke（SSR 渲染边界对抗）", () => {
         { rank: "10", suit: "spades" },
       ],
     });
-    expect(full.match(/card-slot/g)).toBeNull();
+    expect(full.match(/card-face-down/g)).toBeNull();
   });
 
   it("PotDisplay：count-up 初始显示即金额本身", async () => {
@@ -519,9 +519,9 @@ describe("UI smoke（SSR 渲染边界对抗）", () => {
     });
     expect(html).toContain("弃牌");
     expect(html).toContain("跟注 (2)");
-    expect(html).toContain("加注");
-    // 面板默认关闭
-    expect(html).not.toContain("1/3");
+    // 加注选项常驻，底部加注按钮直接携带确认金额
+    expect(html).toContain("加注 (4)");
+    expect(html).toContain("最小加注");
   });
 
   it("ChipFlight：空列表与飞行中筹码渲染", async () => {
