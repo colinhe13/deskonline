@@ -197,6 +197,7 @@
     </div>
 
     <button
+      v-if="!chatOpen"
       class="chat-toggle"
       type="button"
       :aria-expanded="chatOpen"
@@ -215,6 +216,10 @@
       :my-user-id="game.myUserId"
       @action="handleAction"
     />
+
+    <div v-if="canRevealCards" class="reveal-bar">
+      <button class="reveal-btn" @click="revealMyCards">展示手牌</button>
+    </div>
 
     <ConfirmBuyIn
       v-if="needConfirmBuyIn"
@@ -322,9 +327,6 @@
           {{ c.name }}：{{ c.handName }}
         </span>
       </div>
-      <button v-if="canRevealCards" class="reveal-btn" @click="revealMyCards">
-        展示手牌
-      </button>
     </div>
 
     <Transition name="toast">
@@ -1214,6 +1216,25 @@ onUnmounted(() => {
 .comparison-item.is-winner {
   color: var(--text);
   font-weight: 600;
+}
+.reveal-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: var(--z-actionbar);
+  display: flex;
+  justify-content: center;
+  padding: 0.7rem 1rem;
+  padding-bottom: calc(0.7rem + env(safe-area-inset-bottom));
+  background: var(--surface-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -6px 24px rgba(30, 28, 24, 0.06);
+}
+.reveal-bar .reveal-btn {
+  width: min(320px, 100%);
 }
 .reveal-btn {
   padding: 0.35rem 0.95rem;

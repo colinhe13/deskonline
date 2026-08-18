@@ -186,7 +186,7 @@ onUnmounted(() => {
 // 座位中心沿"台面内缩后的圆角矩形"周长等弧长分布（顺时针，顶部中点起）。
 // 内缩量保证座位盒（含手牌）不越过视口边缘或顶栏。
 const SEAT_INSET_X = 42;
-const SEAT_INSET_Y = 46;
+const SEAT_INSET_Y = 52;
 function mobileSeatPoint(index: number, total: number) {
   const { w, h } = feltSize.value;
   if (w <= 0 || h <= 0) return { left: "50%", top: "50%" };
