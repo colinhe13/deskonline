@@ -5,10 +5,10 @@ export const SUIT_SYMBOLS: Record<string, string> = {
   spades: "♠",
 };
 
-// Muted classic tones: warm reds for hearts/diamonds, charcoal for black suits.
+// 花色颜色由主题 token 提供（tokens.css）：浅色为沉静经典调，深色下提亮保证对比。
 export const SUIT_COLORS: Record<string, string> = {
-  hearts: "#c9505f",
-  diamonds: "#cd7748",
-  clubs: "#3a414c",
-  spades: "#3a414c",
+  hearts: "var(--card-red)",
+  diamonds: "var(--card-red-alt)",
+  clubs: "var(--card-black)",
+  spades: "var(--card-black)",
 };

@@ -47,6 +47,17 @@
   --badge-muted-soft: rgba(38, 41, 46, 0.28);
   --glow-fade: rgba(248, 246, 241, 0);
 
+  /* 卡牌：暖白牌面、米色牌背，红黑花色取沉静的经典调 */
+  --card-face: #fffefa;
+  --card-border: rgba(38, 41, 46, 0.1);
+  --card-back-a: #f0ede5;
+  --card-back-b: #e6e2d6;
+  --card-back-stripe: rgba(38, 41, 46, 0.045);
+  --card-pattern: rgba(38, 41, 46, 0.22);
+  --card-red: #c9505f;
+  --card-red-alt: #cd7748;
+  --card-black: #3a414c;
+
   /* 阴影：几乎不可察觉的悬浮感 */
   --shadow-sm:
     0 1px 2px rgba(30, 28, 24, 0.04), 0 2px 8px rgba(30, 28, 24, 0.05);
@@ -129,6 +140,16 @@
   --badge-muted: rgba(255, 255, 255, 0.22);
   --badge-muted-soft: rgba(255, 255, 255, 0.14);
   --glow-fade: rgba(26, 29, 34, 0);
+
+  --card-face: #2b2f37;
+  --card-border: rgba(255, 255, 255, 0.12);
+  --card-back-a: #23272e;
+  --card-back-b: #1b1e24;
+  --card-back-stripe: rgba(255, 255, 255, 0.05);
+  --card-pattern: rgba(255, 255, 255, 0.2);
+  --card-red: #e2707d;
+  --card-red-alt: #df9a6d;
+  --card-black: #c6cdd8;
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2), 0 2px 8px rgba(0, 0, 0, 0.24);
   --shadow-md: 0 2px 6px rgba(0, 0, 0, 0.24), 0 10px 28px rgba(0, 0, 0, 0.32);

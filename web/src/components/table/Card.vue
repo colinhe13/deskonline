@@ -83,9 +83,9 @@ const cardStyle = computed(() => {
   overflow: hidden;
 }
 .card-front {
-  background: #fffefa;
+  background: var(--card-face);
   color: var(--card-color, var(--text));
-  border: 1px solid rgba(38, 41, 46, 0.1);
+  border: 1px solid var(--card-border);
   box-shadow: 0 1px 3px rgba(30, 28, 24, 0.1);
 }
 .card-back-face {
@@ -93,16 +93,16 @@ const cardStyle = computed(() => {
   background:
     repeating-linear-gradient(
       45deg,
-      rgba(38, 41, 46, 0.045) 0 3px,
+      var(--card-back-stripe) 0 3px,
       transparent 3px 6px
     ),
-    linear-gradient(160deg, #f0ede5, #e6e2d6);
-  border: 1px solid rgba(38, 41, 46, 0.12);
+    linear-gradient(160deg, var(--card-back-a), var(--card-back-b));
+  border: 1px solid var(--card-border);
   box-shadow: 0 1px 3px rgba(30, 28, 24, 0.1);
 }
 .card-pattern {
   font-size: 1.2rem;
-  color: rgba(38, 41, 46, 0.22);
+  color: var(--card-pattern);
 }
 .card-rank {
   font-size: 0.9rem;
