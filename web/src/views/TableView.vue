@@ -1,5 +1,5 @@
 <template>
-  <div class="table-page">
+  <div class="table-page" :class="{ 'has-actions': game.isMyTurn }">
     <header class="table-header">
       <button
         v-if="!isSpectator"
@@ -1020,7 +1020,12 @@ onUnmounted(() => {
 }
 @media (max-width: 768px) {
   .table-main {
-    padding-bottom: 120px;
+    padding: 0.5rem;
+    padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  }
+  /* ActionBar 为 fixed 覆盖层；出现时按其紧凑后的高度预留空间。 */
+  .table-page.has-actions .table-main {
+    padding-bottom: calc(224px + env(safe-area-inset-bottom, 0px));
   }
   .chat-container {
     position: fixed;
@@ -1073,7 +1078,7 @@ onUnmounted(() => {
     display: block;
     position: fixed;
     right: 0.9rem;
-    bottom: calc(96px + env(safe-area-inset-bottom));
+    bottom: calc(16px + env(safe-area-inset-bottom));
     z-index: var(--z-chat);
     padding: 0.55rem 1rem;
     min-height: 44px;
@@ -1085,6 +1090,9 @@ onUnmounted(() => {
     border-radius: var(--radius-pill);
     box-shadow: var(--shadow-md);
     cursor: pointer;
+  }
+  .table-page.has-actions .chat-toggle {
+    bottom: calc(232px + env(safe-area-inset-bottom));
   }
   .table-header {
     padding: 0.55rem 0.75rem;

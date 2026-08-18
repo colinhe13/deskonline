@@ -32,7 +32,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import type {
   RoomDetail,
   PokerState,
@@ -153,11 +153,28 @@ function isWinner(seat: MergedSeat): boolean {
   return props.handResult.winners.some((w) => w.userId === seat.userId);
 }
 
+// 与 CSS 的移动端断点保持一致；横竖屏切换时座位半径需要跟着变。
+const mobileMediaQuery =
+  typeof window !== "undefined" && typeof window.matchMedia === "function"
+    ? window.matchMedia("(max-width: 768px)")
+    : null;
+const isMobileLayout = ref(mobileMediaQuery?.matches ?? false);
+function handleMediaChange(event: MediaQueryListEvent) {
+  isMobileLayout.value = event.matches;
+}
+onMounted(() => {
+  mobileMediaQuery?.addEventListener("change", handleMediaChange);
+});
+onUnmounted(() => {
+  mobileMediaQuery?.removeEventListener("change", handleMediaChange);
+});
+
 function seatStyle(index: number) {
   const total = props.room?.maxPlayers || 9;
   const angle = (2 * Math.PI * index) / total - Math.PI / 2;
-  const rx = 42;
-  const ry = 38;
+  // 移动端台面接近铺满宽度，横向半径过大会把两侧座位推出视口。
+  const rx = isMobileLayout.value ? 35 : 42;
+  const ry = isMobileLayout.value ? 43 : 38;
   const x = 50 + rx * Math.cos(angle);
   const y = 50 + ry * Math.sin(angle);
   return {
@@ -178,7 +195,7 @@ function seatStyle(index: number) {
 .table-felt {
   position: relative;
   width: 90%;
-  max-width: 800px;
+  max-width: min(800px, calc((100dvh - 240px) * 1.6));
   aspect-ratio: 1.6;
   border-radius: 50%;
   background: var(--felt);
@@ -213,13 +230,12 @@ function seatStyle(index: number) {
     z-index: 1;
   }
   .table-felt {
-    width: 94%;
-    /* Outermost seats sit at ~92% of the felt and are centered, so half a
-       seat box hangs past the felt edge. Cap the felt width so that overhang
-       never crosses the viewport — horizontal overflow here makes the whole
-       page scrollable on mobile. */
-    max-width: calc((100vw - 140px) / 0.84);
-    aspect-ratio: 1 / 1.05;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    aspect-ratio: auto;
+    /* 大圆角矩形：铺满表头与操作区之间的可用区域，替代近圆形台面。 */
+    border-radius: clamp(24px, 6vw, 48px);
   }
   .table-center {
     z-index: 0;

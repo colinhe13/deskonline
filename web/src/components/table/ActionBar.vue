@@ -626,30 +626,46 @@ function handleAction(action: ActionOption) {
 
 @media (max-width: 480px) {
   .action-bar {
-    padding: 0.7rem 0.75rem;
-    padding-bottom: calc(0.7rem + env(safe-area-inset-bottom));
+    gap: 0.4rem;
+    padding: 0.55rem 0.6rem;
+    padding-bottom: calc(0.55rem + env(safe-area-inset-bottom));
   }
-  .actions {
-    gap: 0.65rem;
+  .turn-status {
+    font-size: var(--fs-xs);
   }
-  .actions .action-btn {
-    padding: 0.8rem 0.4rem;
-    min-height: 48px;
-    white-space: nowrap;
-  }
+  /* 短标签按钮按内容密度排 4 列，预设有 8 个时也最多占两行。 */
   .presets {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.3rem;
+  }
+  .presets .action-btn {
+    padding: 0.2rem 0.25rem;
+    min-height: 32px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .raise-control {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    gap: 0.5rem;
   }
   .raise-slider {
-    flex-basis: 100%;
+    flex-basis: auto;
   }
   .raise-control input[type="number"] {
-    min-height: 48px;
-    flex: 1;
+    width: 92px;
+    flex: 0 0 auto;
+    min-height: 40px;
+    padding: 0.3rem 0.4rem;
+  }
+  .actions {
+    gap: 0.5rem;
+  }
+  .actions .action-btn {
+    padding: 0.5rem 0.3rem;
+    min-height: 44px;
+    white-space: nowrap;
   }
 }
 </style>
