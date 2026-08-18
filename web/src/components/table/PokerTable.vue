@@ -6,7 +6,10 @@
         :key="seat.index"
         class="seat-position"
         :class="{
-          selectable: !seat.userId && !seat.pendingReservation && canMoveSeats,
+          selectable:
+            !seat.userId &&
+            !seat.pendingReservation &&
+            (canMoveSeats || isViewerHost),
         }"
         :style="seatStyle(seat.index)"
         @click="onSeatClick(seat)"
@@ -82,7 +85,11 @@ const canMoveSeats = computed(
 );
 
 function onSeatClick(seat: MergedSeat) {
-  if (!seat.userId && !seat.pendingReservation && canMoveSeats.value) {
+  if (
+    !seat.userId &&
+    !seat.pendingReservation &&
+    (canMoveSeats.value || props.isViewerHost)
+  ) {
     emit("sit", seat.index);
   }
 }
@@ -183,7 +190,7 @@ onUnmounted(() => {
   feltObserver?.disconnect();
 });
 
-// 座位中心沿"台面内缩后的圆角矩形"周长等弧长分布（顺时针，顶部中点起）。
+// 座位中心沿"台面内缩后的圆角矩形"周长等弧长分布（顺时针；0 号座在底部中点）。
 // 内缩量保证座位盒（含手牌）不越过视口边缘或顶栏。
 const SEAT_INSET_X = 42;
 const SEAT_INSET_Y = 52;
@@ -200,7 +207,9 @@ function mobileSeatPoint(index: number, total: number) {
   // 周长九段：上右半边、右上弧、右边、右下弧、下边、左下弧、左边、左上弧、上左半边的入段
   const segs = [halfTop, arc, side, arc, bottom, arc, side, arc, halfTop];
   const perimeter = segs.reduce((sum, len) => sum + len, 0);
-  let d = ((((index % total) + total) % total) / total) * perimeter;
+  // 半周长偏移：让 0 号座（进房默认座位）位于底部中点，顶部自然落两个座位。
+  const frac = ((((index % total) + total) % total) / total + 0.5) % 1;
+  let d = frac * perimeter;
   let seg = 0;
   while (seg < segs.length - 1 && d >= segs[seg]) {
     d -= segs[seg];
@@ -260,7 +269,8 @@ function seatStyle(index: number) {
   if (isMobileLayout.value) {
     return mobileSeatPoint(index, total);
   }
-  const angle = (2 * Math.PI * index) / total - Math.PI / 2;
+  // +π/2：0 号座（进房默认座位）位于椭圆底部中点，与移动端一致。
+  const angle = (2 * Math.PI * index) / total + Math.PI / 2;
   const x = 50 + 42 * Math.cos(angle);
   const y = 50 + 38 * Math.sin(angle);
   return {

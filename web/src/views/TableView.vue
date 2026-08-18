@@ -1,5 +1,5 @@
 <template>
-  <div class="table-page" :class="{ 'has-actions': game.isMyTurn }">
+  <div class="table-page">
     <header class="table-header">
       <button
         v-if="!isSpectator"
@@ -241,8 +241,21 @@
       <AiPickerModal
         v-if="showAiPicker"
         :options="game.aiOptions"
-        @close="showAiPicker = false"
+        :seat-index="aiPickerSeatIndex"
+        @close="closeAiPicker"
         @select="selectAi"
+      />
+    </Transition>
+
+    <Transition name="modal">
+      <EmptySeatModal
+        v-if="emptySeatMenuIndex !== null"
+        :seat-index="emptySeatMenuIndex"
+        :can-sit="!isSpectator"
+        :can-add-ai="!isRoomFull && !aiLimitReached"
+        @close="emptySeatMenuIndex = null"
+        @sit="sitAtMenuSeat"
+        @add-ai="addAiAtMenuSeat"
       />
     </Transition>
 
@@ -358,6 +371,7 @@ import TransferHostModal from "../components/table/TransferHostModal.vue";
 import PlayerProfileModal from "../components/table/PlayerProfileModal.vue";
 import AdviceModal from "../components/table/AdviceModal.vue";
 import AiPickerModal from "../components/table/AiPickerModal.vue";
+import EmptySeatModal from "../components/table/EmptySeatModal.vue";
 import SpectatorList from "../components/table/SpectatorList.vue";
 import ThemeToggle from "../components/common/ThemeToggle.vue";
 import ChatPanel from "../components/chat/ChatPanel.vue";
@@ -389,6 +403,8 @@ const {
 const showSettings = ref(false);
 const showTransfer = ref(false);
 const showAiPicker = ref(false);
+const emptySeatMenuIndex = ref<number | null>(null);
+const aiPickerSeatIndex = ref<number | null>(null);
 const profileUserId = ref<string | null>(null);
 const profileSeat = computed(() =>
   game.room?.seats.find((s) => s.userId === profileUserId.value),
@@ -684,15 +700,38 @@ function transferHost(targetUserId: string) {
 }
 
 function handleSitDown(seatIndex: number) {
-  if (isSpectator.value && game.room) {
+  if (!game.room) return;
+  if (isHost.value) {
+    // 房主点击空位：等待中提供入座/加 AI 选择，对局中直接加 AI 到该座位。
+    if (game.room.status === "playing") {
+      aiPickerSeatIndex.value = seatIndex;
+      showAiPicker.value = true;
+      return;
+    }
+    emptySeatMenuIndex.value = seatIndex;
+    return;
+  }
+  if (isSpectator.value) {
     if (game.room.status === "playing") {
       selectedSeatForQueue.value = seatIndex;
       return;
     }
     send("room:join", { roomId: game.room.id, seatIndex });
-  } else {
-    send("room:move-seat", { seatIndex });
+    return;
   }
+  send("room:move-seat", { seatIndex });
+}
+
+function sitAtMenuSeat() {
+  if (emptySeatMenuIndex.value === null) return;
+  send("room:move-seat", { seatIndex: emptySeatMenuIndex.value });
+  emptySeatMenuIndex.value = null;
+}
+
+function addAiAtMenuSeat() {
+  aiPickerSeatIndex.value = emptySeatMenuIndex.value;
+  emptySeatMenuIndex.value = null;
+  showAiPicker.value = true;
 }
 
 function leaveRoom() {
@@ -710,12 +749,23 @@ function startGame() {
 }
 
 function addAi() {
+  aiPickerSeatIndex.value = null;
   showAiPicker.value = true;
+}
+
+function closeAiPicker() {
+  showAiPicker.value = false;
+  aiPickerSeatIndex.value = null;
 }
 
 function selectAi(aiUsername: string) {
   showAiPicker.value = false;
-  send("ai:add", { aiUsername });
+  const payload: { aiUsername: string; seatIndex?: number } = { aiUsername };
+  if (aiPickerSeatIndex.value !== null) {
+    payload.seatIndex = aiPickerSeatIndex.value;
+  }
+  aiPickerSeatIndex.value = null;
+  send("ai:add", payload);
 }
 
 function removeAi(targetUserId: string) {
@@ -1078,7 +1128,7 @@ onUnmounted(() => {
     display: block;
     position: fixed;
     right: 0.9rem;
-    bottom: calc(16px + env(safe-area-inset-bottom));
+    bottom: calc(232px + env(safe-area-inset-bottom));
     z-index: var(--z-chat);
     padding: 0.55rem 1rem;
     min-height: 44px;
@@ -1090,9 +1140,6 @@ onUnmounted(() => {
     border-radius: var(--radius-pill);
     box-shadow: var(--shadow-md);
     cursor: pointer;
-  }
-  .table-page.has-actions .chat-toggle {
-    bottom: calc(232px + env(safe-area-inset-bottom));
   }
   .table-header {
     padding: 0.55rem 0.75rem;

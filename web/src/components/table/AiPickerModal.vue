@@ -7,7 +7,10 @@
       aria-labelledby="ai-picker-title"
     >
       <h2 id="ai-picker-title">选择 AI</h2>
-      <p class="hint">选择要加入本桌的 AI 玩家</p>
+      <p v-if="seatIndex !== null && seatIndex !== undefined" class="hint">
+        选择要加入 {{ seatIndex + 1 }} 号座位的 AI 玩家
+      </p>
+      <p v-else class="hint">选择要加入本桌的 AI 玩家</p>
 
       <div v-if="options.length" class="ai-options">
         <button
@@ -44,6 +47,7 @@ import type { AiAccountOption } from "../../stores/game";
 
 defineProps<{
   options: AiAccountOption[];
+  seatIndex?: number | null;
 }>();
 
 defineEmits<{
