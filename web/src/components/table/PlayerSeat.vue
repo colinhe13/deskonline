@@ -53,14 +53,6 @@
       <span v-if="canRemoveAi && seat.pendingLeave" class="pending-leave-badge">
         本手后离场
       </span>
-      <button
-        v-else-if="canRemoveAi"
-        class="remove-ai-btn"
-        title="移除 AI"
-        @click.stop="$emit('remove-ai')"
-      >
-        移除
-      </button>
       <div v-if="!seat.confirmed" class="unconfirmed-badge">待确认</div>
       <div v-if="seat.folded" class="fold-badge">弃牌</div>
       <div v-if="seat.allIn" class="allin-badge">ALL IN</div>
@@ -111,7 +103,7 @@ const props = defineProps<{
   canRemoveAi?: boolean;
 }>();
 
-defineEmits<{ "remove-ai": []; "show-profile": [] }>();
+defineEmits<{ "show-profile": [] }>();
 
 const showBacks = computed(
   () => !!props.seat.showBacks && props.seat.cards.length === 0,
@@ -161,7 +153,7 @@ const avatarStyle = computed(() => {
   gap: 8px;
   max-width: 150px;
   padding: 5px 10px 5px 5px;
-  background: rgba(255, 255, 255, 0.96);
+  background: var(--surface-glass);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-sm);
@@ -241,8 +233,8 @@ const avatarStyle = computed(() => {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: var(--text);
-  color: #fff;
+  background: var(--btn-solid);
+  color: var(--on-solid);
   font-size: 0.62rem;
   font-weight: 600;
   display: flex;
@@ -266,21 +258,21 @@ const avatarStyle = computed(() => {
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-pill);
   padding: 0.4rem 0.9rem;
-  background: rgba(255, 255, 255, 0.6);
+  background: var(--surface-glass-soft);
 }
 .reservation-badge {
   color: var(--text-2);
   font-size: 0.58rem;
   white-space: nowrap;
-  background: rgba(255, 255, 255, 0.92);
+  background: var(--surface-glass);
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
   padding: 0.08rem 0.35rem;
   box-shadow: var(--shadow-sm);
 }
 .host-badge {
-  background: var(--text);
-  color: #fff;
+  background: var(--btn-solid);
+  color: var(--on-solid);
   font-size: 0.55rem;
   padding: 0 3px;
   border-radius: 3px;
@@ -296,26 +288,11 @@ const avatarStyle = computed(() => {
 }
 .me-badge {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-solid);
   font-size: 0.55rem;
   padding: 0 3px;
   border-radius: 3px;
   flex-shrink: 0;
-}
-.remove-ai-btn {
-  position: absolute;
-  top: -10px;
-  right: -8px;
-  z-index: 3;
-  padding: 4px 10px;
-  min-height: 32px;
-  font-size: 0.7rem;
-  color: var(--danger);
-  background: rgba(255, 255, 255, 0.95);
-  border: 1px solid rgba(198, 90, 81, 0.35);
-  border-radius: var(--radius-pill);
-  cursor: pointer;
-  box-shadow: var(--shadow-sm);
 }
 .pending-leave-badge {
   position: absolute;
@@ -329,7 +306,7 @@ const avatarStyle = computed(() => {
   font-size: 0.6rem;
   white-space: nowrap;
   color: var(--text-2);
-  background: rgba(255, 255, 255, 0.95);
+  background: var(--surface-glass);
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
   box-shadow: var(--shadow-sm);
@@ -345,10 +322,10 @@ const avatarStyle = computed(() => {
   color: #fff;
 }
 .fold-badge {
-  background: rgba(38, 41, 46, 0.4);
+  background: var(--badge-muted);
 }
 .unconfirmed-badge {
-  background: rgba(38, 41, 46, 0.28);
+  background: var(--badge-muted-soft);
 }
 .allin-badge {
   background: var(--allin);
@@ -418,7 +395,6 @@ const avatarStyle = computed(() => {
     padding: 0 3px;
   }
   /* Keep the 32px tap target; only tighten text on narrow seats. */
-  .remove-ai-btn,
   .pending-leave-badge {
     padding: 2px 8px;
     font-size: 0.55rem;

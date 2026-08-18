@@ -1,5 +1,6 @@
 <template>
   <div class="login-page">
+    <ThemeToggle class="theme-slot" />
     <div class="login-card">
       <div class="brand">
         <span class="brand-mark" aria-hidden="true">♠</span>
@@ -50,6 +51,7 @@
 import { ref } from "vue";
 import { useRoute } from "vue-router";
 import { useAuthStore } from "../stores/auth";
+import ThemeToggle from "../components/common/ThemeToggle.vue";
 
 const auth = useAuthStore();
 const route = useRoute();
@@ -99,18 +101,20 @@ async function handleSubmit() {
 </script>
 
 <style scoped>
+.theme-slot {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+}
 .login-page {
   min-height: 100dvh;
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 1.5rem;
   background:
-    radial-gradient(
-      90% 60% at 50% -10%,
-      var(--bg-1) 0%,
-      rgba(248, 246, 241, 0) 60%
-    ),
+    radial-gradient(90% 60% at 50% -10%, var(--bg-1) 0%, var(--glow-fade) 60%),
     var(--bg-0);
 }
 
@@ -191,8 +195,8 @@ async function handleSubmit() {
   width: 100%;
   padding: 0.75rem;
   margin-top: 0.5rem;
-  background: var(--text);
-  color: #fff;
+  background: var(--btn-solid);
+  color: var(--on-solid);
   font-weight: 500;
   border: none;
   border-radius: var(--radius-md);
@@ -209,7 +213,7 @@ async function handleSubmit() {
     background var(--dur-fast) var(--ease-out);
 }
 .submit-btn:hover:not(:disabled) {
-  background: #3a3f46;
+  background: var(--btn-solid-hover);
   transform: translateY(-1px);
   box-shadow: var(--shadow-md);
 }
@@ -225,8 +229,8 @@ async function handleSubmit() {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.35);
-  border-top-color: #fff;
+  border: 2px solid var(--accent-ring);
+  border-top-color: var(--on-solid);
   animation: spin 0.7s linear infinite;
 }
 @keyframes spin {

@@ -18,7 +18,6 @@
           :is-current="isCurrentSeat(seat)"
           :is-winner="isWinner(seat)"
           :can-remove-ai="!!isViewerHost && !!seat.isAi"
-          @remove-ai="onRemoveAi(seat)"
           @show-profile="onShowProfile(seat)"
         />
       </div>
@@ -57,13 +56,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   sit: [seatIndex: number];
-  "remove-ai": [userId: string];
   "show-profile": [userId: string];
 }>();
-
-function onRemoveAi(seat: MergedSeat) {
-  if (seat.userId) emit("remove-ai", seat.userId);
-}
 
 function onShowProfile(seat: MergedSeat) {
   if (seat.userId) emit("show-profile", seat.userId);
@@ -187,8 +181,8 @@ function seatStyle(index: number) {
   max-width: 800px;
   aspect-ratio: 1.6;
   border-radius: 50%;
-  background: #f7f7f7;
-  border: 1px solid rgba(38, 41, 46, 0.04);
+  background: var(--felt);
+  border: 1px solid var(--felt-border);
 }
 .seat-position {
   position: absolute;
@@ -220,6 +214,11 @@ function seatStyle(index: number) {
   }
   .table-felt {
     width: 94%;
+    /* Outermost seats sit at ~92% of the felt and are centered, so half a
+       seat box hangs past the felt edge. Cap the felt width so that overhang
+       never crosses the viewport — horizontal overflow here makes the whole
+       page scrollable on mobile. */
+    max-width: calc((100vw - 140px) / 0.84);
     aspect-ratio: 1 / 1.05;
   }
   .table-center {

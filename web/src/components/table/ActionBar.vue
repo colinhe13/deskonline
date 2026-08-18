@@ -479,7 +479,7 @@ function handleAction(action: ActionOption) {
   left: 0;
   right: 0;
   z-index: var(--z-actionbar);
-  background: rgba(255, 255, 255, 0.94);
+  background: var(--surface-glass);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border-top: 1px solid var(--border);
@@ -529,9 +529,9 @@ function handleAction(action: ActionOption) {
   color: var(--text);
 }
 .presets .action-btn.selected {
-  background: var(--text);
-  border-color: var(--text);
-  color: #fff;
+  background: var(--btn-solid);
+  border-color: var(--btn-solid);
+  color: var(--on-solid);
 }
 .raise-control {
   display: flex;
@@ -616,12 +616,12 @@ function handleAction(action: ActionOption) {
 }
 .btn-raise,
 .btn-allin {
-  background: var(--text);
-  color: #fff;
+  background: var(--btn-solid);
+  color: var(--on-solid);
 }
 .btn-raise:hover:not(:disabled),
 .btn-allin:hover:not(:disabled) {
-  background: #3a3f46;
+  background: var(--btn-solid-hover);
 }
 
 @media (max-width: 480px) {

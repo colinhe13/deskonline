@@ -8,6 +8,7 @@
           <span class="points-label">积分</span>
           <span class="points">{{ displayPoints }}</span>
         </span>
+        <ThemeToggle />
         <button class="leaderboard-btn" @click="showLeaderboard = true">
           排行榜
         </button>
@@ -41,6 +42,7 @@ import { useWebSocket } from "../composables/useWebSocket";
 import { useCountUp } from "../composables/useCountUp";
 import RoomList from "../components/lobby/RoomList.vue";
 import LeaderboardModal from "../components/lobby/LeaderboardModal.vue";
+import ThemeToggle from "../components/common/ThemeToggle.vue";
 import type { RoomSummary } from "../stores/lobby";
 import type { RoomDetail } from "../stores/game";
 
@@ -106,11 +108,7 @@ onUnmounted(() => {
 .lobby-page {
   min-height: 100dvh;
   background:
-    radial-gradient(
-      90% 50% at 50% -10%,
-      var(--bg-1) 0%,
-      rgba(248, 246, 241, 0) 60%
-    ),
+    radial-gradient(90% 50% at 50% -10%, var(--bg-1) 0%, var(--glow-fade) 60%),
     var(--bg-0);
 }
 .lobby-header {
@@ -121,7 +119,7 @@ onUnmounted(() => {
   justify-content: space-between;
   align-items: center;
   padding: 1rem 2rem;
-  background: rgba(252, 251, 248, 0.82);
+  background: var(--surface-glass);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
@@ -218,8 +216,8 @@ onUnmounted(() => {
   box-shadow: var(--shadow-md);
 }
 .lobby-toast.error {
-  background: var(--text);
-  color: #fff;
+  background: var(--btn-solid);
+  color: var(--on-solid);
 }
 .lobby-toast.info {
   background: var(--surface-2);

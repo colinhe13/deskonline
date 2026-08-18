@@ -64,7 +64,7 @@ function save() {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(38, 41, 46, 0.28);
+  background: var(--overlay);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
   display: flex;
@@ -150,11 +150,11 @@ function save() {
   background: var(--bg-1);
 }
 .btn-primary {
-  background: var(--text);
-  color: #fff;
+  background: var(--btn-solid);
+  color: var(--on-solid);
   box-shadow: var(--shadow-sm);
 }
 .btn-primary:hover {
-  background: #3a3f46;
+  background: var(--btn-solid-hover);
 }
 </style>

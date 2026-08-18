@@ -61,7 +61,7 @@ defineEmits<{
   align-items: center;
   justify-content: center;
   padding: 1rem;
-  background: rgba(38, 41, 46, 0.28);
+  background: var(--overlay);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
 }

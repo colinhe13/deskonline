@@ -179,23 +179,20 @@ const generatedTime = computed(() => {
 .advice-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(38, 41, 46, 0.28);
+  background: var(--overlay);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
   display: flex;
-  align-items: stretch;
+  align-items: center;
   justify-content: center;
   padding: 0.75rem;
-  /* Below the action bar so the operation buttons stay reachable. */
-  z-index: calc(var(--z-actionbar) - 5);
+  z-index: var(--z-modal);
 }
 .advice-panel {
   display: flex;
   flex-direction: column;
   width: min(680px, 100%);
-  max-height: calc(100dvh - 9.5rem);
-  margin-bottom: 8.5rem;
-  margin-top: 0.5rem;
+  max-height: calc(100dvh - 3rem);
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
@@ -360,8 +357,7 @@ const generatedTime = computed(() => {
     padding: 0.4rem;
   }
   .advice-panel {
-    max-height: calc(100dvh - 8.2rem);
-    margin-bottom: 7.5rem;
+    max-height: calc(100dvh - 1.5rem);
   }
 }
 </style>

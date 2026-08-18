@@ -26,7 +26,18 @@
         <p class="disclaimer">AI 观察，仅供娱乐</p>
       </template>
 
+      <p v-if="isAi && canRemove && pendingLeave" class="pending-note">
+        该 AI 将在本手结束后离场
+      </p>
       <div class="modal-actions">
+        <button
+          v-if="isAi && canRemove && !pendingLeave"
+          type="button"
+          class="btn-remove"
+          @click="$emit('remove')"
+        >
+          移除 AI
+        </button>
         <button type="button" class="btn-ghost" @click="$emit('close')">
           关闭
         </button>
@@ -43,8 +54,10 @@ const props = defineProps<{
   username: string;
   isAi: boolean;
   profile: ProfileView | null;
+  canRemove?: boolean;
+  pendingLeave?: boolean;
 }>();
-defineEmits<{ close: [] }>();
+defineEmits<{ close: []; remove: [] }>();
 
 function pct(v: number | null | undefined): string {
   return v == null ? "—" : `${v}%`;
@@ -68,7 +81,7 @@ const statItems = computed(() => {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(38, 41, 46, 0.28);
+  background: var(--overlay);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
   display: flex;
@@ -153,6 +166,23 @@ const statItems = computed(() => {
 }
 .modal-actions {
   display: flex;
+  gap: 0.5rem;
+}
+.pending-note {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  text-align: center;
+  margin-bottom: 0.6rem;
+}
+.modal-actions .btn-remove {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-color: var(--danger-border);
+}
+.modal-actions .btn-remove:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+  filter: brightness(0.96);
 }
 .modal-actions button {
   flex: 1;

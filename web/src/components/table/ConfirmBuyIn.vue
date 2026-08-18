@@ -64,7 +64,7 @@ function confirm() {
   left: 0;
   right: 0;
   z-index: var(--z-actionbar);
-  background: rgba(252, 251, 248, 0.94);
+  background: var(--surface-glass);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border-top: 1px solid var(--border);
@@ -131,8 +131,8 @@ function confirm() {
 .confirm-btn {
   padding: 0.6rem 1.2rem;
   min-height: 44px;
-  background: var(--text);
-  color: #fff;
+  background: var(--btn-solid);
+  color: var(--on-solid);
   font-weight: 500;
   border: none;
   border-radius: var(--radius-md);
@@ -145,7 +145,7 @@ function confirm() {
     box-shadow var(--dur-fast) var(--ease-out);
 }
 .confirm-btn:hover:not(:disabled) {
-  background: #3a3f46;
+  background: var(--btn-solid-hover);
   transform: translateY(-1px);
   box-shadow: var(--shadow-md);
 }

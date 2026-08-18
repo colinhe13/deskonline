@@ -80,7 +80,7 @@ watch(
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: rgba(255, 255, 255, 0.96);
+  background: var(--surface-glass);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--border);
@@ -167,8 +167,8 @@ watch(
   flex-shrink: 0;
   padding: 0.4rem 0.9rem;
   min-height: 40px;
-  background: var(--text);
-  color: #fff;
+  background: var(--btn-solid);
+  color: var(--on-solid);
   font-weight: 500;
   font-size: var(--fs-sm);
   border: none;
@@ -177,7 +177,7 @@ watch(
   transition: background var(--dur-fast);
 }
 .chat-send:hover:not(:disabled) {
-  background: #3a3f46;
+  background: var(--btn-solid-hover);
 }
 .chat-send:disabled {
   opacity: 0.45;

@@ -20,6 +20,7 @@
   /* 语义色（低饱和） */
   --danger: #c65a51;
   --danger-soft: rgba(198, 90, 81, 0.1);
+  --danger-border: rgba(198, 90, 81, 0.35);
   --success: #3e9b78;
   --success-soft: rgba(62, 155, 120, 0.12);
   --info: #5b7fb2;
@@ -32,6 +33,19 @@
   /* 边框 */
   --border: rgba(38, 41, 46, 0.08);
   --border-strong: rgba(38, 41, 46, 0.16);
+
+  /* 跨主题语义表面：遮罩 / 玻璃栏 / 牌桌毡面 / 实心按钮 */
+  --overlay: rgba(38, 41, 46, 0.28);
+  --surface-glass: rgba(255, 255, 255, 0.92);
+  --surface-glass-soft: rgba(255, 255, 255, 0.6);
+  --felt: #f7f7f7;
+  --felt-border: rgba(38, 41, 46, 0.04);
+  --btn-solid: #26292e;
+  --btn-solid-hover: #3a3f46;
+  --on-solid: #ffffff;
+  --badge-muted: rgba(38, 41, 46, 0.4);
+  --badge-muted-soft: rgba(38, 41, 46, 0.28);
+  --glow-fade: rgba(248, 246, 241, 0);
 
   /* 阴影：几乎不可察觉的悬浮感 */
   --shadow-sm:
@@ -69,4 +83,54 @@
   --fs-md: 0.9375rem;
   --fs-lg: 1.1875rem;
   --fs-xl: 1.5rem;
+}
+
+/* 深色主题：同一设计语言的暗色表达，经 html[data-theme="dark"] 启用 */
+:root[data-theme="dark"] {
+  --bg-0: #131519;
+  --bg-1: #1a1d22;
+  --surface-1: #1e2127;
+  --surface-2: #25282f;
+  --surface-sunken: #101216;
+
+  --text: #e9eaed;
+  --text-2: #a6aab2;
+  --text-3: #6e737d;
+
+  --accent: #7b8ae6;
+  --accent-strong: #9aa6f0;
+  --accent-soft: rgba(123, 138, 230, 0.14);
+  --accent-ring: rgba(123, 138, 230, 0.3);
+
+  --danger: #e08077;
+  --danger-soft: rgba(224, 128, 119, 0.14);
+  --danger-border: rgba(224, 128, 119, 0.4);
+  --success: #5ec29d;
+  --success-soft: rgba(94, 194, 157, 0.14);
+  --info: #7ea3d4;
+  --info-soft: rgba(126, 163, 212, 0.14);
+  --warn: #d3a95f;
+  --warn-soft: rgba(211, 169, 95, 0.14);
+  --allin: #9d90e0;
+  --allin-soft: rgba(157, 144, 224, 0.16);
+
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+
+  --overlay: rgba(5, 6, 8, 0.55);
+  --surface-glass: rgba(30, 33, 39, 0.92);
+  --surface-glass-soft: rgba(30, 33, 39, 0.6);
+  --felt: #22262d;
+  --felt-border: rgba(255, 255, 255, 0.04);
+  /* 深色下实心按钮反转为浅色，保持“墨色主按钮”的对比逻辑 */
+  --btn-solid: #e9eaed;
+  --btn-solid-hover: #ffffff;
+  --on-solid: #1a1d22;
+  --badge-muted: rgba(255, 255, 255, 0.22);
+  --badge-muted-soft: rgba(255, 255, 255, 0.14);
+  --glow-fade: rgba(26, 29, 34, 0);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2), 0 2px 8px rgba(0, 0, 0, 0.24);
+  --shadow-md: 0 2px 6px rgba(0, 0, 0, 0.24), 0 10px 28px rgba(0, 0, 0, 0.32);
+  --shadow-lg: 0 6px 16px rgba(0, 0, 0, 0.28), 0 24px 60px rgba(0, 0, 0, 0.4);
 }

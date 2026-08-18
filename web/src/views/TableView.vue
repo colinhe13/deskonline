@@ -24,6 +24,7 @@
       </button>
       <span class="room-no">房间 #{{ game.room?.id }}</span>
       <div class="header-right">
+        <ThemeToggle />
         <VoicePanel v-if="VOICE_ENABLED" />
         <button
           v-if="canUseAdvice"
@@ -175,7 +176,6 @@
           :hand-result="game.handResult"
           :is-viewer-host="isHost"
           @sit="handleSitDown"
-          @remove-ai="removeAi"
           @show-profile="(uid) => (profileUserId = uid)"
         />
       </main>
@@ -266,7 +266,10 @@
         :username="profileSeat.username ?? profileUserId"
         :is-ai="!!profileSeat.isAi"
         :profile="profileView"
+        :can-remove="isHost && !!profileSeat.isAi"
+        :pending-leave="!!profileSeat.pendingLeave"
         @close="profileUserId = null"
+        @remove="removeAiFromProfile"
       />
     </Transition>
 
@@ -354,6 +357,7 @@ import PlayerProfileModal from "../components/table/PlayerProfileModal.vue";
 import AdviceModal from "../components/table/AdviceModal.vue";
 import AiPickerModal from "../components/table/AiPickerModal.vue";
 import SpectatorList from "../components/table/SpectatorList.vue";
+import ThemeToggle from "../components/common/ThemeToggle.vue";
 import ChatPanel from "../components/chat/ChatPanel.vue";
 import type { ChatMessage } from "../types/protocol";
 import type { ProfileView } from "../stores/profiles";
@@ -716,6 +720,11 @@ function removeAi(targetUserId: string) {
   send("ai:remove", { targetUserId });
 }
 
+function removeAiFromProfile() {
+  if (profileUserId.value) removeAi(profileUserId.value);
+  profileUserId.value = null;
+}
+
 function handleReconnectSuccess(payload: unknown) {
   const p = payload as { roomId?: string };
   if (p.roomId && route.params.id !== p.roomId) {
@@ -784,7 +793,8 @@ onUnmounted(() => {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  background: #ffffff;
+  background: var(--surface-2);
+  overflow-x: clip;
 }
 .table-header {
   position: relative;
@@ -796,7 +806,7 @@ onUnmounted(() => {
   padding: 0.7rem 1.2rem;
   color: var(--text);
   font-size: var(--fs-sm);
-  background: rgba(255, 255, 255, 0.85);
+  background: var(--surface-glass);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
@@ -843,13 +853,13 @@ onUnmounted(() => {
   letter-spacing: 0.04em;
 }
 .start-btn {
-  background: var(--text) !important;
-  color: #fff !important;
+  background: var(--btn-solid) !important;
+  color: var(--on-solid) !important;
   font-weight: 500;
   border-color: transparent !important;
 }
 .start-btn:hover {
-  background: #3a3f46 !important;
+  background: var(--btn-solid-hover) !important;
 }
 .start-btn:disabled {
   opacity: 0.4;
@@ -857,7 +867,7 @@ onUnmounted(() => {
 }
 .add-ai-btn {
   background: var(--accent) !important;
-  color: #fff !important;
+  color: var(--on-solid) !important;
   font-weight: 500;
   border-color: transparent !important;
 }
@@ -911,7 +921,7 @@ onUnmounted(() => {
   padding: 0.15rem 0.6rem;
   border-radius: var(--radius-pill);
   background: var(--info);
-  color: #fff;
+  color: var(--on-solid);
   font-weight: 500;
 }
 .spectate-hint {
@@ -992,7 +1002,7 @@ onUnmounted(() => {
   padding: 0 0.3rem;
   border-radius: var(--radius-pill);
   background: var(--danger);
-  color: #fff;
+  color: var(--on-solid);
   font-size: var(--fs-xs);
   font-weight: 600;
   line-height: 1.25rem;
@@ -1067,8 +1077,8 @@ onUnmounted(() => {
     z-index: var(--z-chat);
     padding: 0.55rem 1rem;
     min-height: 44px;
-    background: var(--text);
-    color: #fff;
+    background: var(--btn-solid);
+    color: var(--on-solid);
     font-weight: 500;
     font-size: var(--fs-sm);
     border: none;
@@ -1113,7 +1123,7 @@ onUnmounted(() => {
   left: 0;
   right: 0;
   z-index: var(--z-banner);
-  background: rgba(255, 255, 255, 0.92);
+  background: var(--surface-glass);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border);
@@ -1202,8 +1212,8 @@ onUnmounted(() => {
 .reveal-btn {
   padding: 0.35rem 0.95rem;
   min-height: 44px;
-  background: var(--text);
-  color: #fff;
+  background: var(--btn-solid);
+  color: var(--on-solid);
   font-weight: 500;
   border: none;
   border-radius: var(--radius-md);
@@ -1214,7 +1224,7 @@ onUnmounted(() => {
     transform var(--dur-fast) var(--ease-out);
 }
 .reveal-btn:hover {
-  background: #3a3f46;
+  background: var(--btn-solid-hover);
   transform: translateY(-1px);
 }
 .reveal-btn:active {
@@ -1225,8 +1235,8 @@ onUnmounted(() => {
   bottom: 100px;
   left: 50%;
   transform: translateX(-50%);
-  background: var(--text);
-  color: #fff;
+  background: var(--btn-solid);
+  color: var(--on-solid);
   padding: 0.6rem 1.2rem;
   border-radius: var(--radius-md);
   z-index: var(--z-toast);
@@ -1250,8 +1260,8 @@ onUnmounted(() => {
   left: 0;
   right: 0;
   z-index: var(--z-reconnect);
-  background: var(--text);
-  color: #fff;
+  background: var(--btn-solid);
+  color: var(--on-solid);
   text-align: center;
   padding: 0.5rem;
   font-size: var(--fs-sm);

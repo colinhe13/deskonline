@@ -83,4 +83,29 @@ describe("PlayerProfileModal", () => {
 
     expect(wrapper.emitted("close")).toHaveLength(2);
   });
+
+  it("shows the remove button only for host viewers of AI players", async () => {
+    const hostView = mountModal({ isAi: true, canRemove: true });
+    const removeBtn = hostView.find(".btn-remove");
+    expect(removeBtn.exists()).toBe(true);
+    await removeBtn.trigger("click");
+    expect(hostView.emitted("remove")).toHaveLength(1);
+
+    const regularView = mountModal({ isAi: true, canRemove: false });
+    expect(regularView.find(".btn-remove").exists()).toBe(false);
+
+    const humanView = mountModal({ isAi: false, canRemove: true });
+    expect(humanView.find(".btn-remove").exists()).toBe(false);
+  });
+
+  it("replaces the remove button with a pending-leave note", () => {
+    const wrapper = mountModal({
+      isAi: true,
+      canRemove: true,
+      pendingLeave: true,
+    });
+    expect(wrapper.find(".btn-remove").exists()).toBe(false);
+    expect(wrapper.find(".pending-note").exists()).toBe(true);
+    expect(wrapper.text()).toContain("本手结束后离场");
+  });
 });

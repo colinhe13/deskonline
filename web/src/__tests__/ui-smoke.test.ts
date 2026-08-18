@@ -108,7 +108,7 @@ describe("UI smoke（SSR 渲染边界对抗）", () => {
     expect(managed).toContain("托管");
   });
 
-  it("PlayerSeat：AI 徽标与房主专属移除按钮", async () => {
+  it("PlayerSeat：AI 徽标展示，移除入口不在座位上", async () => {
     const longName = "AI_ThisIsAVeryLongBotNameThatMustNotHideTheBadge";
     const aiSeat = {
       index: 1,
@@ -136,7 +136,8 @@ describe("UI smoke（SSR 渲染边界对抗）", () => {
     });
     expect(asHostViewer).toContain("ai-badge");
     expect(asHostViewer).toContain("AI");
-    expect(asHostViewer).toContain("移除");
+    // 移除入口改到点击 AI 后的画像弹窗，座位上不再有移除按钮
+    expect(asHostViewer).not.toContain("移除");
     expect(asHostViewer).toContain("房主");
     expect(asHostViewer).toContain("我");
 
