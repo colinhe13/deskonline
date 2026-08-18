@@ -259,6 +259,57 @@ describe("lobby AI lifecycle", () => {
       );
     });
 
+    it("seats the AI at a requested empty seat", async () => {
+      await joinAndConfirm("h1", "alice");
+      await handler.handleMessage("h1", "host", "ai:add", {
+        aiUsername: "AI_XiaoMei",
+        seatIndex: 5,
+      });
+
+      const seat = room.seats[5];
+      expect(seat.username).toBe("AI_XiaoMei");
+      expect(seat.isAi).toBe(true);
+      expect(seat.confirmed).toBe(true);
+      expect(room.aiSeats()).toHaveLength(1);
+    });
+
+    it("rejects a requested seat that is already occupied", async () => {
+      await joinAndConfirm("h1", "alice");
+      await joinAndConfirm("h2", "bob");
+      const bobSeat = room.findSeatByUserId("h2")!.index;
+      await handler.handleMessage("h1", "host", "ai:add", {
+        aiUsername: "AI_XiaoMei",
+        seatIndex: bobSeat,
+      });
+
+      expect(room.aiSeats()).toHaveLength(0);
+      expect(
+        gateway.sent.some(
+          (m) =>
+            m.userId === "h1" &&
+            m.type === "room:error" &&
+            (m.payload as { code: string }).code === "SEAT_TAKEN",
+        ),
+      ).toBe(true);
+    });
+
+    it("rejects an out-of-range requested seat index", async () => {
+      await joinAndConfirm("h1", "alice");
+      await handler.handleMessage("h1", "host", "ai:add", {
+        aiUsername: "AI_XiaoMei",
+        seatIndex: room.seats.length + 3,
+      });
+
+      expect(room.aiSeats()).toHaveLength(0);
+      expect(
+        gateway.sent.some(
+          (m) =>
+            m.type === "room:error" &&
+            (m.payload as { code: string }).code === "SEAT_TAKEN",
+        ),
+      ).toBe(true);
+    });
+
     it("rejects non-host", async () => {
       await joinAndConfirm("h1", "alice");
       await joinAndConfirm("h2", "bob");

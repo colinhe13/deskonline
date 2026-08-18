@@ -58,6 +58,7 @@ export const SETTLEMENT_WINDOW_MS = 8000;
 
 const addAiPayloadSchema = z.object({
   aiUsername: z.string().trim().min(1).max(32),
+  seatIndex: z.number().int().min(0).optional(),
 });
 
 export class LobbyHandler {
@@ -2175,6 +2176,23 @@ export class LobbyHandler {
       return;
     }
 
+    const requestedSeat =
+      parsed.data.seatIndex !== undefined
+        ? room.seats[parsed.data.seatIndex]
+        : undefined;
+    if (
+      parsed.data.seatIndex !== undefined &&
+      (!requestedSeat ||
+        requestedSeat.userId !== null ||
+        room.isSeatReserved(parsed.data.seatIndex))
+    ) {
+      this.gateway.sendToUser(userId, "room:error", {
+        code: "SEAT_TAKEN",
+        message: "该座位已被占用",
+      });
+      return;
+    }
+
     const account = pickFreeAi(room, configuredAccount.username);
     if (!account) {
       this.gateway.sendToUser(userId, "room:error", {
@@ -2184,7 +2202,7 @@ export class LobbyHandler {
       return;
     }
 
-    room.addPlayer(account.id, account.username, true);
+    room.addPlayer(account.id, account.username, true, parsed.data.seatIndex);
     try {
       await deductPoints(account.id, room.settings.minBuyIn);
     } catch {
