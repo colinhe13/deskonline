@@ -1021,10 +1021,8 @@ onUnmounted(() => {
 @media (max-width: 768px) {
   .table-main {
     padding: 0.5rem;
-    padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
-  }
-  /* ActionBar 为 fixed 覆盖层；出现时按其紧凑后的高度预留空间。 */
-  .table-page.has-actions .table-main {
+    /* 恒定预留 ActionBar 的高度：操作框显隐时牌桌尺寸保持不变，
+       避免座位与公共牌位置跳动影响看牌。 */
     padding-bottom: calc(224px + env(safe-area-inset-bottom, 0px));
   }
   .chat-container {

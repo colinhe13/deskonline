@@ -172,11 +172,19 @@ onUnmounted(() => {
 function seatStyle(index: number) {
   const total = props.room?.maxPlayers || 9;
   const angle = (2 * Math.PI * index) / total - Math.PI / 2;
-  // 移动端台面接近铺满宽度，横向半径过大会把两侧座位推出视口。
-  const rx = isMobileLayout.value ? 35 : 42;
-  const ry = isMobileLayout.value ? 43 : 38;
-  const x = 50 + rx * Math.cos(angle);
-  const y = 50 + ry * Math.sin(angle);
+  if (isMobileLayout.value) {
+    // 台面是大圆角矩形：用超椭圆（n=4）让座位贴住直边与圆角，
+    // 避免椭圆排布造成的横向过挤、纵向过散。
+    const exp = 0.5; // 2/n
+    const cx = Math.sign(Math.cos(angle)) * Math.abs(Math.cos(angle)) ** exp;
+    const cy = Math.sign(Math.sin(angle)) * Math.abs(Math.sin(angle)) ** exp;
+    return {
+      left: `${50 + 38 * cx}%`,
+      top: `${50 + 45 * cy}%`,
+    };
+  }
+  const x = 50 + 42 * Math.cos(angle);
+  const y = 50 + 38 * Math.sin(angle);
   return {
     left: `${x}%`,
     top: `${y}%`,
