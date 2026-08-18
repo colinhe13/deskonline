@@ -1,6 +1,6 @@
 <template>
   <div class="poker-table">
-    <div class="table-felt">
+    <div ref="feltEl" class="table-felt">
       <div
         v-for="seat in mergedSeats"
         :key="seat.index"
@@ -153,7 +153,7 @@ function isWinner(seat: MergedSeat): boolean {
   return props.handResult.winners.some((w) => w.userId === seat.userId);
 }
 
-// 与 CSS 的移动端断点保持一致；横竖屏切换时座位半径需要跟着变。
+// 与 CSS 的移动端断点保持一致；横竖屏切换时座位排布需要跟着变。
 const mobileMediaQuery =
   typeof window !== "undefined" && typeof window.matchMedia === "function"
     ? window.matchMedia("(max-width: 768px)")
@@ -162,27 +162,105 @@ const isMobileLayout = ref(mobileMediaQuery?.matches ?? false);
 function handleMediaChange(event: MediaQueryListEvent) {
   isMobileLayout.value = event.matches;
 }
+
+// 移动端座位按台面实测尺寸沿周长均布。
+const feltEl = ref<HTMLElement | null>(null);
+const feltSize = ref({ w: 0, h: 0 });
+let feltObserver: ResizeObserver | null = null;
+
 onMounted(() => {
   mobileMediaQuery?.addEventListener("change", handleMediaChange);
+  if (feltEl.value && typeof ResizeObserver !== "undefined") {
+    feltObserver = new ResizeObserver((entries) => {
+      const rect = entries[0].contentRect;
+      feltSize.value = { w: rect.width, h: rect.height };
+    });
+    feltObserver.observe(feltEl.value);
+  }
 });
 onUnmounted(() => {
   mobileMediaQuery?.removeEventListener("change", handleMediaChange);
+  feltObserver?.disconnect();
 });
+
+// 座位中心沿"台面内缩后的圆角矩形"周长等弧长分布（顺时针，顶部中点起）。
+// 内缩量保证座位盒（含手牌）不越过视口边缘或顶栏。
+const SEAT_INSET_X = 42;
+const SEAT_INSET_Y = 46;
+function mobileSeatPoint(index: number, total: number) {
+  const { w, h } = feltSize.value;
+  if (w <= 0 || h <= 0) return { left: "50%", top: "50%" };
+  const pathW = Math.max(1, w - SEAT_INSET_X * 2);
+  const pathH = Math.max(1, h - SEAT_INSET_Y * 2);
+  const r = Math.min(pathW * 0.28, pathH * 0.28, pathW / 2 - 1, pathH / 2 - 1);
+  const arc = (Math.PI / 2) * r;
+  const halfTop = pathW / 2 - r;
+  const side = pathH - 2 * r;
+  const bottom = pathW - 2 * r;
+  // 周长九段：上右半边、右上弧、右边、右下弧、下边、左下弧、左边、左上弧、上左半边的入段
+  const segs = [halfTop, arc, side, arc, bottom, arc, side, arc, halfTop];
+  const perimeter = segs.reduce((sum, len) => sum + len, 0);
+  let d = ((((index % total) + total) % total) / total) * perimeter;
+  let seg = 0;
+  while (seg < segs.length - 1 && d >= segs[seg]) {
+    d -= segs[seg];
+    seg++;
+  }
+  const px = SEAT_INSET_X;
+  const py = SEAT_INSET_Y;
+  const a = segs[seg] > 0 ? (d / segs[seg]) * (Math.PI / 2) : 0;
+  let x: number;
+  let y: number;
+  switch (seg) {
+    case 0: // 顶部中点向右
+      x = w / 2 + d;
+      y = py;
+      break;
+    case 1: // 右上角弧
+      x = px + pathW - r + r * Math.sin(a);
+      y = py + r * (1 - Math.cos(a));
+      break;
+    case 2: // 右边向下
+      x = px + pathW;
+      y = py + r + d;
+      break;
+    case 3: // 右下角弧
+      x = px + pathW - r + r * Math.cos(a);
+      y = py + pathH - r + r * Math.sin(a);
+      break;
+    case 4: // 底部向左
+      x = px + pathW - r - d;
+      y = py + pathH;
+      break;
+    case 5: // 左下角弧
+      x = px + r - r * Math.sin(a);
+      y = py + pathH - r + r * Math.cos(a);
+      break;
+    case 6: // 左边向上
+      x = px;
+      y = py + pathH - r - d;
+      break;
+    case 7: // 左上角弧
+      x = px + r - r * Math.cos(a);
+      y = py + r - r * Math.sin(a);
+      break;
+    default: // 顶部向左回到中点
+      x = px + r + d;
+      y = py;
+      break;
+  }
+  return {
+    left: `${(x / w) * 100}%`,
+    top: `${(y / h) * 100}%`,
+  };
+}
 
 function seatStyle(index: number) {
   const total = props.room?.maxPlayers || 9;
-  const angle = (2 * Math.PI * index) / total - Math.PI / 2;
   if (isMobileLayout.value) {
-    // 台面是大圆角矩形：用超椭圆（n=4）让座位贴住直边与圆角，
-    // 避免椭圆排布造成的横向过挤、纵向过散。
-    const exp = 0.5; // 2/n
-    const cx = Math.sign(Math.cos(angle)) * Math.abs(Math.cos(angle)) ** exp;
-    const cy = Math.sign(Math.sin(angle)) * Math.abs(Math.sin(angle)) ** exp;
-    return {
-      left: `${50 + 38 * cx}%`,
-      top: `${50 + 45 * cy}%`,
-    };
+    return mobileSeatPoint(index, total);
   }
+  const angle = (2 * Math.PI * index) / total - Math.PI / 2;
   const x = 50 + 42 * Math.cos(angle);
   const y = 50 + 38 * Math.sin(angle);
   return {
