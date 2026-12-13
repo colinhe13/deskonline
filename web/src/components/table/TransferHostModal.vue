@@ -42,9 +42,9 @@ const candidates = computed(() =>
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(4, 10, 7, 0.6);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: var(--overlay);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -52,26 +52,23 @@ const candidates = computed(() =>
   z-index: var(--z-modal);
 }
 .modal {
-  background: linear-gradient(
-    170deg,
-    rgba(26, 48, 36, 0.95),
-    rgba(12, 28, 19, 0.96)
-  );
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-lg);
-  padding: 1.6rem 1.5rem;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  padding: 1.75rem 1.5rem;
   width: 90%;
   max-width: 360px;
   box-shadow: var(--shadow-lg);
 }
 .modal h2 {
   margin-bottom: 0.5rem;
-  color: var(--gold);
-  letter-spacing: 0.05em;
+  color: var(--text);
+  font-weight: 600;
+  letter-spacing: 0.02em;
 }
 .hint {
   font-size: var(--fs-sm);
-  color: var(--text-dim);
+  color: var(--text-3);
   margin-bottom: 0.75rem;
 }
 .player-list {
@@ -86,38 +83,36 @@ const candidates = computed(() =>
   gap: 0.6rem;
   padding: 0.6rem 0.75rem;
   min-height: 44px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--glass-border);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
   cursor: pointer;
   font-size: var(--fs-sm);
   text-align: left;
   color: var(--text);
   transition:
-    transform var(--dur-fast) var(--ease-out),
     border-color var(--dur-fast),
     background var(--dur-fast);
 }
 .player-btn:hover {
-  transform: translateX(3px);
-  background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(240, 199, 94, 0.4);
+  background: var(--bg-1);
+  border-color: var(--border-strong);
 }
 .player-avatar {
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--felt-0), var(--felt-1));
-  color: var(--text);
+  background: linear-gradient(135deg, #9fb0c6, #7d92ad);
+  color: #fff;
   font-size: var(--fs-xs);
-  font-weight: bold;
+  font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
 }
 .empty {
-  color: var(--text-dim);
+  color: var(--text-3);
   font-size: var(--fs-sm);
   text-align: center;
 }
@@ -128,22 +123,22 @@ const candidates = computed(() =>
   flex: 1;
   min-height: 44px;
   padding: 0.6rem;
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   cursor: pointer;
   font-size: var(--fs-sm);
-  font-weight: 600;
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--text-dim);
+  font-weight: 500;
+  background: transparent;
+  color: var(--text-2);
   transition:
-    transform var(--dur-fast) var(--ease-out),
+    background var(--dur-fast),
     color var(--dur-fast);
 }
 .modal-actions button:hover {
-  transform: translateY(-1px);
   color: var(--text);
+  background: var(--bg-1);
 }
 .modal-actions button:active {
-  transform: scale(0.97);
+  transform: scale(0.98);
 }
 </style>

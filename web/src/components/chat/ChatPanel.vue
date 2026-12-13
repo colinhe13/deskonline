@@ -80,12 +80,13 @@ watch(
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: rgba(10, 28, 18, 0.72);
+  background: var(--surface-glass);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   overflow: hidden;
+  box-shadow: var(--shadow-md);
   transition:
     border-color 0.25s ease,
     box-shadow 0.25s ease;
@@ -101,7 +102,7 @@ watch(
 }
 .chat-empty {
   margin: auto;
-  color: var(--text-faint);
+  color: var(--text-3);
   font-size: var(--fs-xs);
   text-align: center;
 }
@@ -113,7 +114,7 @@ watch(
   word-break: break-word;
 }
 .chat-author {
-  color: var(--gold-soft);
+  color: var(--accent);
   font-weight: 600;
   margin-right: 0.4rem;
 }
@@ -131,26 +132,30 @@ watch(
   align-items: center;
   gap: 0.4rem;
   padding: 0.5rem;
-  border-top: 1px solid var(--glass-border);
+  border-top: 1px solid var(--border);
 }
 .chat-input {
   flex: 1;
   min-width: 0;
   padding: 0.45rem 0.6rem;
   min-height: 40px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid var(--glass-border);
+  background: var(--bg-1);
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
   color: var(--text);
   font-size: var(--fs-sm);
   outline: none;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
 }
 .chat-input:focus {
-  border-color: rgba(240, 199, 94, 0.45);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
 }
 .chat-count {
   flex-shrink: 0;
-  color: var(--text-faint);
+  color: var(--text-3);
   font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
 }
@@ -162,13 +167,17 @@ watch(
   flex-shrink: 0;
   padding: 0.4rem 0.9rem;
   min-height: 40px;
-  background: linear-gradient(160deg, var(--gold), var(--gold-strong));
-  color: #1c1304;
-  font-weight: 600;
+  background: var(--btn-solid);
+  color: var(--on-solid);
+  font-weight: 500;
   font-size: var(--fs-sm);
   border: none;
   border-radius: var(--radius-md);
   cursor: pointer;
+  transition: background var(--dur-fast);
+}
+.chat-send:hover:not(:disabled) {
+  background: var(--btn-solid-hover);
 }
 .chat-send:disabled {
   opacity: 0.45;

@@ -64,15 +64,15 @@ function confirm() {
   left: 0;
   right: 0;
   z-index: var(--z-actionbar);
-  background: rgba(8, 20, 14, 0.88);
+  background: var(--surface-glass);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  border-top: 1px solid var(--glass-border);
+  border-top: 1px solid var(--border);
   padding: 1rem;
   padding-bottom: calc(1rem + env(safe-area-inset-bottom));
   display: flex;
   justify-content: center;
-  animation: sheet-in 0.35s var(--ease-spring) both;
+  animation: sheet-in 0.35s var(--ease-out) both;
 }
 @keyframes sheet-in {
   from {
@@ -92,11 +92,12 @@ function confirm() {
 }
 .confirm-card h3 {
   margin-bottom: 0.25rem;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.02em;
+  font-weight: 600;
 }
 .range-hint {
   font-size: var(--fs-sm);
-  color: var(--text-dim);
+  color: var(--text-3);
   margin-bottom: 0.75rem;
 }
 .slider {
@@ -113,33 +114,40 @@ function confirm() {
   width: 120px;
   padding: 0.55rem;
   border-radius: var(--radius-md);
-  border: 1px solid var(--glass-border);
-  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
   color: var(--text);
   font-size: var(--fs-md);
   text-align: center;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
 }
 .amount-input:focus {
   outline: none;
-  border-color: var(--gold);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
 }
 .confirm-btn {
   padding: 0.6rem 1.2rem;
   min-height: 44px;
-  background: linear-gradient(160deg, var(--gold), var(--gold-strong));
-  color: #1c1304;
-  font-weight: 600;
+  background: var(--btn-solid);
+  color: var(--on-solid);
+  font-weight: 500;
   border: none;
   border-radius: var(--radius-md);
   font-size: var(--fs-md);
   cursor: pointer;
+  box-shadow: var(--shadow-sm);
   transition:
+    background var(--dur-fast) var(--ease-out),
     transform var(--dur-fast) var(--ease-out),
     box-shadow var(--dur-fast) var(--ease-out);
 }
 .confirm-btn:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-glow-gold);
+  background: var(--btn-solid-hover);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-md);
 }
 .confirm-btn:active:not(:disabled) {
   transform: scale(0.97);

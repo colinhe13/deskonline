@@ -5,9 +5,10 @@
       <div class="user-info">
         <span class="user-name">{{ auth.user?.username }}</span>
         <span class="points-pill">
-          <span class="chip-icon" aria-hidden="true"></span>
+          <span class="points-label">积分</span>
           <span class="points">{{ displayPoints }}</span>
         </span>
+        <ThemeToggle />
         <button class="leaderboard-btn" @click="showLeaderboard = true">
           排行榜
         </button>
@@ -41,6 +42,7 @@ import { useWebSocket } from "../composables/useWebSocket";
 import { useCountUp } from "../composables/useCountUp";
 import RoomList from "../components/lobby/RoomList.vue";
 import LeaderboardModal from "../components/lobby/LeaderboardModal.vue";
+import ThemeToggle from "../components/common/ThemeToggle.vue";
 import type { RoomSummary } from "../stores/lobby";
 import type { RoomDetail } from "../stores/game";
 
@@ -106,12 +108,8 @@ onUnmounted(() => {
 .lobby-page {
   min-height: 100dvh;
   background:
-    radial-gradient(
-      90% 60% at 50% -10%,
-      var(--felt-0) 0%,
-      rgba(34, 112, 74, 0) 55%
-    ),
-    radial-gradient(130% 100% at 50% 0%, var(--bg-1) 0%, var(--bg-0) 62%);
+    radial-gradient(90% 50% at 50% -10%, var(--bg-1) 0%, var(--glow-fade) 60%),
+    var(--bg-0);
 }
 .lobby-header {
   position: sticky;
@@ -120,16 +118,17 @@ onUnmounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 0.9rem 2rem;
-  background: rgba(10, 28, 18, 0.72);
+  padding: 1rem 2rem;
+  background: var(--surface-glass);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--glass-border);
+  border-bottom: 1px solid var(--border);
 }
 .lobby-header h1 {
   margin: 0;
   font-size: var(--fs-lg);
-  letter-spacing: 0.08em;
+  font-weight: 600;
+  letter-spacing: 0.02em;
   color: var(--text);
 }
 .user-info {
@@ -139,70 +138,58 @@ onUnmounted(() => {
   font-size: var(--fs-sm);
 }
 .user-name {
-  color: var(--text-dim);
+  color: var(--text-2);
 }
 .points-pill {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0.3rem 0.75rem;
-  background: rgba(0, 0, 0, 0.35);
-  border: 1px solid rgba(240, 199, 94, 0.35);
+  gap: 0.45rem;
+  padding: 0.35rem 0.8rem;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
   border-radius: var(--radius-pill);
-  color: var(--gold);
-  font-weight: 600;
+  box-shadow: var(--shadow-sm);
 }
-.chip-icon {
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle at center,
-    var(--gold-strong) 0 38%,
-    var(--gold) 40% 100%
-  );
-  border: 2px dashed rgba(0, 0, 0, 0.4);
-  box-shadow: 0 0 6px rgba(240, 199, 94, 0.5);
+.points-label {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
 }
 .points {
   min-width: 2ch;
   text-align: right;
-}
-.logout-btn {
-  padding: 0.4rem 0.9rem;
-  min-height: 44px;
-  background: transparent;
-  color: var(--text-dim);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-pill);
-  cursor: pointer;
-  transition:
-    color var(--dur-fast),
-    border-color var(--dur-fast),
-    background var(--dur-fast);
-}
-.logout-btn:hover {
   color: var(--text);
-  border-color: var(--gold);
-  background: rgba(240, 199, 94, 0.1);
+  font-weight: 600;
 }
+.logout-btn,
 .leaderboard-btn {
   padding: 0.4rem 0.9rem;
   min-height: 44px;
-  background: rgba(240, 199, 94, 0.12);
-  color: var(--gold-soft);
-  border: 1px solid rgba(240, 199, 94, 0.35);
   border-radius: var(--radius-pill);
   cursor: pointer;
+  font-size: var(--fs-sm);
   transition:
     color var(--dur-fast),
     border-color var(--dur-fast),
     background var(--dur-fast);
 }
+.logout-btn {
+  background: transparent;
+  color: var(--text-2);
+  border: 1px solid var(--border-strong);
+}
+.logout-btn:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.leaderboard-btn {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
 .leaderboard-btn:hover {
-  color: var(--gold);
-  border-color: var(--gold);
-  background: rgba(240, 199, 94, 0.2);
+  border-color: var(--border-strong);
+  background: var(--bg-1);
 }
 .modal-enter-active,
 .modal-leave-active {
@@ -213,8 +200,8 @@ onUnmounted(() => {
   opacity: 0;
 }
 .lobby-content {
-  padding: 1.5rem 2rem;
-  max-width: 800px;
+  padding: 2rem;
+  max-width: 820px;
   margin: 0 auto;
 }
 .lobby-toast {
@@ -225,15 +212,17 @@ onUnmounted(() => {
   padding: 0.6rem 1.2rem;
   border-radius: var(--radius-md);
   font-size: var(--fs-sm);
-  color: var(--text);
   z-index: var(--z-toast);
   box-shadow: var(--shadow-md);
 }
 .lobby-toast.error {
-  background: linear-gradient(160deg, var(--danger), #a93226);
+  background: var(--btn-solid);
+  color: var(--on-solid);
 }
 .lobby-toast.info {
-  background: linear-gradient(160deg, #2a5a8c, #4a90d9);
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
 }
 .toast-enter-active,
 .toast-leave-active {
@@ -255,7 +244,7 @@ onUnmounted(() => {
     display: none;
   }
   .lobby-content {
-    padding: 1rem;
+    padding: 1.25rem 1rem;
   }
 }
 
@@ -284,7 +273,7 @@ onUnmounted(() => {
     font-size: var(--fs-xs);
   }
   .lobby-content {
-    padding: 0.75rem;
+    padding: 0.9rem 0.75rem;
   }
   .room-info {
     gap: 0.6rem;

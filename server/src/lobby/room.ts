@@ -252,11 +252,25 @@ export class Room {
     return { reservation, seat };
   }
 
-  addPlayer(userId: string, username: string, isAi = false): Seat {
+  addPlayer(
+    userId: string,
+    username: string,
+    isAi = false,
+    seatIndex?: number,
+  ): Seat {
     if (this.isFull) throw new Error("ROOM_FULL");
-    const seat = this.seats.find(
-      (s) => s.userId === null && !this.isSeatReserved(s.index),
-    );
+    let seat: Seat | undefined;
+    if (seatIndex !== undefined) {
+      if (!this.isValidSeatIndex(seatIndex)) throw new Error("INVALID_SEAT");
+      seat = this.seats[seatIndex];
+      if (seat.userId !== null || this.isSeatReserved(seatIndex)) {
+        throw new Error("SEAT_TAKEN");
+      }
+    } else {
+      seat = this.seats.find(
+        (s) => s.userId === null && !this.isSeatReserved(s.index),
+      );
+    }
     if (!seat) throw new Error("ROOM_FULL");
     this.assignPlayerToSeat(seat, userId, username, isAi);
     return seat;
@@ -301,7 +315,11 @@ export class Room {
       (id) => id !== userId,
     );
     if (this.hostId === userId) {
-      this.hostId = this.entryOrder[0] ?? null;
+      this.hostId =
+        this.entryOrder.find((id) => {
+          const s = this.findSeatByUserId(id);
+          return !!s && !s.isAi;
+        }) ?? null;
     }
     return chips;
   }
@@ -445,6 +463,8 @@ export class Room {
         autoManaged: s.autoManaged,
         confirmed: s.confirmed,
         isAi: s.isAi,
+        pendingLeave:
+          s.userId !== null && this.pendingLeaveUserIds.includes(s.userId),
       })),
       spectators: this.spectators.map((sp) => ({
         userId: sp.userId,

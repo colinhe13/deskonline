@@ -11,6 +11,7 @@ export interface SeatInfo {
   autoManaged: boolean;
   confirmed: boolean;
   isAi?: boolean;
+  pendingLeave?: boolean;
 }
 
 export interface SpectatorInfo {

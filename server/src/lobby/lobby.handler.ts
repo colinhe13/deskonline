@@ -58,6 +58,7 @@ export const SETTLEMENT_WINDOW_MS = 8000;
 
 const addAiPayloadSchema = z.object({
   aiUsername: z.string().trim().min(1).max(32),
+  seatIndex: z.number().int().min(0).optional(),
 });
 
 export class LobbyHandler {
@@ -145,7 +146,10 @@ export class LobbyHandler {
         await this.handleJoinRoom(userId, username, payload);
         break;
       case "room:confirm":
-        await this.handleConfirmBuyIn(userId, payload);
+        await this.withRoomCommandLock(
+          this.findRoomForUser(userId)?.id ?? "main",
+          () => this.handleConfirmBuyIn(userId, payload),
+        );
         break;
       case "room:queue-join":
         await this.withRoomCommandLock(this.getRoomIdFromPayload(payload), () =>
@@ -165,7 +169,10 @@ export class LobbyHandler {
         );
         break;
       case "room:update-settings":
-        await this.handleUpdateSettings(userId, payload);
+        await this.withRoomCommandLock(
+          this.findRoomForUser(userId)?.id ?? "main",
+          () => this.handleUpdateSettings(userId, payload),
+        );
         break;
       case "room:transfer-host":
         this.handleTransferHost(userId, payload);
@@ -174,7 +181,10 @@ export class LobbyHandler {
         this.handleMoveSeat(userId, payload);
         break;
       case "room:start":
-        this.handleStartGame(userId);
+        await this.withRoomCommandLock(
+          this.findRoomForUser(userId)?.id ?? "main",
+          () => this.handleStartGame(userId),
+        );
         break;
       case "poker:action":
         await this.withRoomCommandLock(
@@ -1217,7 +1227,6 @@ export class LobbyHandler {
         continue;
       }
 
-      const username = seat.username!;
       const chips = seat.chips;
       const holdOperationId = seat.buyInHoldOperationId;
       if (holdOperationId) {
@@ -1230,7 +1239,6 @@ export class LobbyHandler {
       this.clearSeatDisconnectTimer(userId);
       this.gateway.sendToUser(userId, "voice:disconnect", {});
       room.removePlayer(userId);
-      room.addSpectator(userId, username);
     }
   }
 
@@ -1894,7 +1902,7 @@ export class LobbyHandler {
     this.sendRoomState(room);
   }
 
-  private handleStartGame(userId: string) {
+  private async handleStartGame(userId: string) {
     const room = roomManager.findRoomByPlayer(userId);
     if (!room) return;
 
@@ -1906,6 +1914,16 @@ export class LobbyHandler {
       return;
     }
     if (room.status === "playing") return;
+
+    // Buy-in gate: the host must confirm their own buy-in before starting,
+    // even when AI seats already satisfy the confirmed-count threshold.
+    if (!room.findSeatByUserId(userId)?.confirmed) {
+      this.gateway.sendToUser(userId, "room:error", {
+        code: "BUY_IN_NOT_CONFIRMED",
+        message: "请先确认你的带入再开始游戏",
+      });
+      return;
+    }
 
     if (room.confirmedCount < 2) {
       this.gateway.sendToUser(userId, "room:error", {
@@ -1958,6 +1976,19 @@ export class LobbyHandler {
 
     const engine = this.engines.get(room.id);
     if (room.status === "playing" && engine) {
+      // Last active human leaving mid-hand: void the hand (refund all
+      // in-hand bets), settle the leaver and tear the table down instead
+      // of letting AI-vs-AI play out.
+      const isLastHuman = room
+        .humanSeats()
+        .every(
+          (s) =>
+            s.userId === userId || room.pendingLeaveUserIds.includes(s.userId!),
+        );
+      if (isLastHuman) {
+        await this.ejectPlayer(room, userId);
+        return;
+      }
       if (room.markManualLeave(userId)) {
         engine.foldPlayer(userId);
         this.sendRoomState(room);
@@ -1970,6 +2001,30 @@ export class LobbyHandler {
 
   // Removes a player, settling chips and keeping the system room alive.
   private async ejectPlayer(room: Room, userId: string) {
+    try {
+      await this.ejectPlayerUnsafe(room, userId);
+    } catch (err) {
+      console.error("[lobby] ejectPlayer failed", err);
+      this.recoverEjectFailure(room);
+      throw err;
+    }
+  }
+
+  // A settlement failure (e.g. transient DB error) must not leave the room
+  // stuck in "playing" with no engine — mirrors the handEnd timer fallback.
+  private recoverEjectFailure(room: Room) {
+    if (this.engines.has(room.id) || room.status !== "playing") return;
+    if (room.confirmedCount >= 2) {
+      this.sendRoomState(room);
+      this.startEngine(room);
+    } else {
+      room.status = "waiting";
+      room.autoResume = true;
+      this.sendRoomState(room);
+    }
+  }
+
+  private async ejectPlayerUnsafe(room: Room, userId: string) {
     this.clearSeatDisconnectTimer(userId);
     const engine = this.engines.get(room.id);
     const state = engine?.getState();
@@ -2088,6 +2143,13 @@ export class LobbyHandler {
       });
       return;
     }
+    if (room.aiSeats().length >= config.aiMaxPerRoom) {
+      this.gateway.sendToUser(userId, "room:error", {
+        code: "AI_LIMIT_REACHED",
+        message: `每桌最多只能添加 ${config.aiMaxPerRoom} 名 AI 玩家`,
+      });
+      return;
+    }
     if (room.isFull) {
       this.gateway.sendToUser(userId, "room:error", {
         code: "ROOM_FULL",
@@ -2114,6 +2176,23 @@ export class LobbyHandler {
       return;
     }
 
+    const requestedSeat =
+      parsed.data.seatIndex !== undefined
+        ? room.seats[parsed.data.seatIndex]
+        : undefined;
+    if (
+      parsed.data.seatIndex !== undefined &&
+      (!requestedSeat ||
+        requestedSeat.userId !== null ||
+        room.isSeatReserved(parsed.data.seatIndex))
+    ) {
+      this.gateway.sendToUser(userId, "room:error", {
+        code: "SEAT_TAKEN",
+        message: "该座位已被占用",
+      });
+      return;
+    }
+
     const account = pickFreeAi(room, configuredAccount.username);
     if (!account) {
       this.gateway.sendToUser(userId, "room:error", {
@@ -2123,7 +2202,7 @@ export class LobbyHandler {
       return;
     }
 
-    room.addPlayer(account.id, account.username, true);
+    room.addPlayer(account.id, account.username, true, parsed.data.seatIndex);
     try {
       await deductPoints(account.id, room.settings.minBuyIn);
     } catch {

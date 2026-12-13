@@ -26,7 +26,18 @@
         <p class="disclaimer">AI 观察，仅供娱乐</p>
       </template>
 
+      <p v-if="isAi && canRemove && pendingLeave" class="pending-note">
+        该 AI 将在本手结束后离场
+      </p>
       <div class="modal-actions">
+        <button
+          v-if="isAi && canRemove && !pendingLeave"
+          type="button"
+          class="btn-remove"
+          @click="$emit('remove')"
+        >
+          移除 AI
+        </button>
         <button type="button" class="btn-ghost" @click="$emit('close')">
           关闭
         </button>
@@ -43,8 +54,10 @@ const props = defineProps<{
   username: string;
   isAi: boolean;
   profile: ProfileView | null;
+  canRemove?: boolean;
+  pendingLeave?: boolean;
 }>();
-defineEmits<{ close: [] }>();
+defineEmits<{ close: []; remove: [] }>();
 
 function pct(v: number | null | undefined): string {
   return v == null ? "—" : `${v}%`;
@@ -68,9 +81,9 @@ const statItems = computed(() => {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(4, 10, 7, 0.6);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: var(--overlay);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -78,13 +91,9 @@ const statItems = computed(() => {
   z-index: var(--z-modal);
 }
 .modal {
-  background: linear-gradient(
-    170deg,
-    rgba(26, 48, 36, 0.95),
-    rgba(12, 28, 19, 0.96)
-  );
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
   padding: 1.6rem 1.5rem;
   width: 90%;
   max-width: 360px;
@@ -92,21 +101,23 @@ const statItems = computed(() => {
 }
 .modal h2 {
   margin-bottom: 0.75rem;
-  color: var(--gold);
-  letter-spacing: 0.05em;
+  color: var(--text);
+  font-weight: 600;
+  letter-spacing: 0.01em;
   display: flex;
   align-items: center;
   gap: 0.4rem;
 }
 .ai-badge {
-  background: linear-gradient(135deg, #4a90d9, #8b5cf6);
-  color: #fff;
+  background: var(--allin-soft);
+  color: var(--allin);
   font-size: 0.6rem;
-  padding: 0.05rem 0.35rem;
+  font-weight: 600;
+  padding: 0.1rem 0.4rem;
   border-radius: var(--radius-pill);
 }
 .placeholder {
-  color: var(--text-dim);
+  color: var(--text-2);
   font-size: var(--fs-sm);
   margin-bottom: 1rem;
 }
@@ -122,18 +133,18 @@ const statItems = computed(() => {
   align-items: center;
   gap: 0.15rem;
   padding: 0.5rem 0.25rem;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--glass-border);
+  background: var(--bg-1);
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
 }
 .stat-value {
-  color: var(--gold);
-  font-weight: 700;
+  color: var(--text);
+  font-weight: 600;
   font-size: var(--fs-md);
   font-variant-numeric: tabular-nums;
 }
 .stat-label {
-  color: var(--text-dim);
+  color: var(--text-3);
   font-size: 0.58rem;
   text-align: center;
 }
@@ -142,40 +153,57 @@ const statItems = computed(() => {
   font-size: var(--fs-sm);
   line-height: 1.5;
   padding: 0.6rem 0.75rem;
-  background: rgba(240, 199, 94, 0.1);
-  border: 1px solid rgba(240, 199, 94, 0.28);
+  background: var(--accent-soft);
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
   margin-bottom: 0.6rem;
 }
 .disclaimer {
-  color: var(--text-faint);
+  color: var(--text-3);
   font-size: 0.58rem;
   text-align: right;
   margin-bottom: 0.9rem;
 }
 .modal-actions {
   display: flex;
+  gap: 0.5rem;
+}
+.pending-note {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  text-align: center;
+  margin-bottom: 0.6rem;
+}
+.modal-actions .btn-remove {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-color: var(--danger-border);
+}
+.modal-actions .btn-remove:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+  filter: brightness(0.96);
 }
 .modal-actions button {
   flex: 1;
   min-height: 44px;
   padding: 0.6rem;
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   cursor: pointer;
   font-size: var(--fs-sm);
   font-weight: 600;
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--text-dim);
+  background: var(--surface-2);
+  color: var(--text-2);
   transition:
-    transform var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out),
     color var(--dur-fast);
 }
 .modal-actions button:hover {
-  transform: translateY(-1px);
+  background: var(--bg-1);
   color: var(--text);
 }
 .modal-actions button:active {
-  transform: scale(0.97);
+  transform: scale(0.98);
 }
 </style>

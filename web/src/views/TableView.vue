@@ -1,24 +1,114 @@
 <template>
   <div class="table-page">
     <header class="table-header">
-      <button v-if="!isSpectator" @click="leaveRoom">离开</button>
+      <button
+        v-if="!isSpectator"
+        class="icon-btn"
+        title="离开房间"
+        aria-label="离开房间"
+        @click="leaveRoom"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+          <polyline points="16 17 21 12 16 7" />
+          <line x1="21" y1="12" x2="9" y2="12" />
+        </svg>
+      </button>
       <span class="room-no">房间 #{{ game.room?.id }}</span>
       <div class="header-right">
+        <ThemeToggle />
         <VoicePanel v-if="VOICE_ENABLED" />
-        <button v-if="canUseAdvice" class="advice-btn" @click="openAdvice">
-          AI 建议
+        <button
+          v-if="canUseAdvice"
+          class="icon-btn advice-btn"
+          title="AI 建议"
+          aria-label="AI 建议"
+          @click="openAdvice"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"
+            />
+            <path
+              d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"
+            />
+          </svg>
         </button>
         <button
           v-if="isHost"
-          class="add-ai-btn"
-          :disabled="isRoomFull"
+          class="icon-btn add-ai-btn"
+          title="添加 AI"
+          aria-label="添加 AI"
+          :disabled="isRoomFull || aiLimitReached"
           @click="addAi"
         >
-          添加 AI
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <line x1="12" y1="5" x2="12" y2="19" />
+            <line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
         </button>
         <template v-if="isHost && game.room?.status === 'waiting'">
-          <button @click="showSettings = true">设置</button>
-          <button @click="showTransfer = true">移交房主</button>
+          <button
+            class="icon-btn"
+            title="房间设置"
+            aria-label="房间设置"
+            @click="showSettings = true"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="3" />
+              <path
+                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"
+              />
+            </svg>
+          </button>
+          <button
+            class="icon-btn"
+            title="移交房主"
+            aria-label="移交房主"
+            @click="showTransfer = true"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 17l1.5-8L9 13l3-7 3 7 4.5-4L21 17z" />
+              <path d="M5 20h14" />
+            </svg>
+          </button>
           <button class="start-btn" :disabled="!canStart" @click="startGame">
             开始游戏
           </button>
@@ -30,8 +120,11 @@
       v-if="game.room?.status === 'waiting' && !canStart && isHost"
       class="start-hint"
     >
-      至少需要 2 名玩家确认带入后才能开始（已确认
-      {{ game.room?.confirmedCount ?? 0 }}）
+      <template v-if="!mySeat?.confirmed"> 请先确认你的带入再开始 </template>
+      <template v-else>
+        至少需要 2 名玩家确认带入后才能开始（已确认
+        {{ game.room?.confirmedCount ?? 0 }}）
+      </template>
     </p>
     <p
       v-if="game.room?.status === 'waiting' && game.room.autoResume"
@@ -83,7 +176,6 @@
           :hand-result="game.handResult"
           :is-viewer-host="isHost"
           @sit="handleSitDown"
-          @remove-ai="removeAi"
           @show-profile="(uid) => (profileUserId = uid)"
         />
       </main>
@@ -105,6 +197,7 @@
     </div>
 
     <button
+      v-if="!chatOpen"
       class="chat-toggle"
       type="button"
       :aria-expanded="chatOpen"
@@ -123,6 +216,10 @@
       :my-user-id="game.myUserId"
       @action="handleAction"
     />
+
+    <div v-if="canRevealCards" class="reveal-bar">
+      <button class="reveal-btn" @click="revealMyCards">展示手牌</button>
+    </div>
 
     <ConfirmBuyIn
       v-if="needConfirmBuyIn"
@@ -144,8 +241,21 @@
       <AiPickerModal
         v-if="showAiPicker"
         :options="game.aiOptions"
-        @close="showAiPicker = false"
+        :seat-index="aiPickerSeatIndex"
+        @close="closeAiPicker"
         @select="selectAi"
+      />
+    </Transition>
+
+    <Transition name="modal">
+      <EmptySeatModal
+        v-if="emptySeatMenuIndex !== null"
+        :seat-index="emptySeatMenuIndex"
+        :can-sit="!isSpectator"
+        :can-add-ai="!isRoomFull && !aiLimitReached"
+        @close="emptySeatMenuIndex = null"
+        @sit="sitAtMenuSeat"
+        @add-ai="addAiAtMenuSeat"
       />
     </Transition>
 
@@ -174,7 +284,10 @@
         :username="profileSeat.username ?? profileUserId"
         :is-ai="!!profileSeat.isAi"
         :profile="profileView"
+        :can-remove="isHost && !!profileSeat.isAi"
+        :pending-leave="!!profileSeat.pendingLeave"
         @close="profileUserId = null"
+        @remove="removeAiFromProfile"
       />
     </Transition>
 
@@ -227,9 +340,6 @@
           {{ c.name }}：{{ c.handName }}
         </span>
       </div>
-      <button v-if="canRevealCards" class="reveal-btn" @click="revealMyCards">
-        展示手牌
-      </button>
     </div>
 
     <Transition name="toast">
@@ -261,7 +371,9 @@ import TransferHostModal from "../components/table/TransferHostModal.vue";
 import PlayerProfileModal from "../components/table/PlayerProfileModal.vue";
 import AdviceModal from "../components/table/AdviceModal.vue";
 import AiPickerModal from "../components/table/AiPickerModal.vue";
+import EmptySeatModal from "../components/table/EmptySeatModal.vue";
 import SpectatorList from "../components/table/SpectatorList.vue";
+import ThemeToggle from "../components/common/ThemeToggle.vue";
 import ChatPanel from "../components/chat/ChatPanel.vue";
 import type { ChatMessage } from "../types/protocol";
 import type { ProfileView } from "../stores/profiles";
@@ -291,6 +403,8 @@ const {
 const showSettings = ref(false);
 const showTransfer = ref(false);
 const showAiPicker = ref(false);
+const emptySeatMenuIndex = ref<number | null>(null);
+const aiPickerSeatIndex = ref<number | null>(null);
 const profileUserId = ref<string | null>(null);
 const profileSeat = computed(() =>
   game.room?.seats.find((s) => s.userId === profileUserId.value),
@@ -328,12 +442,20 @@ const canUseAdvice = computed(
   () => !isSpectator.value && !!mySeat.value && game.room?.status === "playing",
 );
 
-const canStart = computed(() => (game.room?.confirmedCount ?? 0) >= 2);
+const canStart = computed(
+  () => (game.room?.confirmedCount ?? 0) >= 2 && !!mySeat.value?.confirmed,
+);
 const isRoomFull = computed(
   () =>
     !!game.room &&
     game.room.playerCount + (game.room.pendingSeatReservationCount ?? 0) >=
       game.room.maxPlayers,
+);
+const AI_LIMIT_PER_TABLE = 2;
+const aiLimitReached = computed(
+  () =>
+    (game.room?.seats ?? []).filter((s) => s.isAi && s.userId).length >=
+    AI_LIMIT_PER_TABLE,
 );
 const canSitFromSpectate = computed(
   () =>
@@ -578,15 +700,38 @@ function transferHost(targetUserId: string) {
 }
 
 function handleSitDown(seatIndex: number) {
-  if (isSpectator.value && game.room) {
+  if (!game.room) return;
+  if (isHost.value) {
+    // 房主点击空位：等待中提供入座/加 AI 选择，对局中直接加 AI 到该座位。
+    if (game.room.status === "playing") {
+      aiPickerSeatIndex.value = seatIndex;
+      showAiPicker.value = true;
+      return;
+    }
+    emptySeatMenuIndex.value = seatIndex;
+    return;
+  }
+  if (isSpectator.value) {
     if (game.room.status === "playing") {
       selectedSeatForQueue.value = seatIndex;
       return;
     }
     send("room:join", { roomId: game.room.id, seatIndex });
-  } else {
-    send("room:move-seat", { seatIndex });
+    return;
   }
+  send("room:move-seat", { seatIndex });
+}
+
+function sitAtMenuSeat() {
+  if (emptySeatMenuIndex.value === null) return;
+  send("room:move-seat", { seatIndex: emptySeatMenuIndex.value });
+  emptySeatMenuIndex.value = null;
+}
+
+function addAiAtMenuSeat() {
+  aiPickerSeatIndex.value = emptySeatMenuIndex.value;
+  emptySeatMenuIndex.value = null;
+  showAiPicker.value = true;
 }
 
 function leaveRoom() {
@@ -604,16 +749,32 @@ function startGame() {
 }
 
 function addAi() {
+  aiPickerSeatIndex.value = null;
   showAiPicker.value = true;
+}
+
+function closeAiPicker() {
+  showAiPicker.value = false;
+  aiPickerSeatIndex.value = null;
 }
 
 function selectAi(aiUsername: string) {
   showAiPicker.value = false;
-  send("ai:add", { aiUsername });
+  const payload: { aiUsername: string; seatIndex?: number } = { aiUsername };
+  if (aiPickerSeatIndex.value !== null) {
+    payload.seatIndex = aiPickerSeatIndex.value;
+  }
+  aiPickerSeatIndex.value = null;
+  send("ai:add", payload);
 }
 
 function removeAi(targetUserId: string) {
   send("ai:remove", { targetUserId });
+}
+
+function removeAiFromProfile() {
+  if (profileUserId.value) removeAi(profileUserId.value);
+  profileUserId.value = null;
 }
 
 function handleReconnectSuccess(payload: unknown) {
@@ -684,13 +845,8 @@ onUnmounted(() => {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  background:
-    radial-gradient(
-      85% 55% at 50% 30%,
-      var(--felt-0) 0%,
-      rgba(34, 112, 74, 0) 60%
-    ),
-    radial-gradient(130% 100% at 50% 0%, var(--bg-1) 0%, var(--bg-0) 62%);
+  background: var(--surface-2);
+  overflow-x: clip;
 }
 .table-header {
   position: relative;
@@ -702,67 +858,84 @@ onUnmounted(() => {
   padding: 0.7rem 1.2rem;
   color: var(--text);
   font-size: var(--fs-sm);
-  background: rgba(10, 28, 18, 0.7);
+  background: var(--surface-glass);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--glass-border);
+  border-bottom: 1px solid var(--border);
 }
 .table-header button {
   padding: 0.4rem 0.85rem;
   min-height: 44px;
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--text);
-  border: 1px solid var(--glass-border);
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
   cursor: pointer;
+  box-shadow: var(--shadow-sm);
   transition:
-    transform var(--dur-fast) var(--ease-out),
     background var(--dur-fast),
-    border-color var(--dur-fast);
+    border-color var(--dur-fast),
+    color var(--dur-fast);
 }
 .table-header button:hover {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(240, 199, 94, 0.4);
-  transform: translateY(-1px);
+  background: var(--bg-1);
+  border-color: var(--border-strong);
+  color: var(--text);
 }
 .table-header button:active {
-  transform: scale(0.96);
+  transform: scale(0.97);
+}
+.icon-btn {
+  width: 44px;
+  height: 44px;
+  padding: 0 !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  border-radius: 50% !important;
+}
+.icon-btn svg {
+  width: 19px;
+  height: 19px;
+  display: block;
 }
 .room-no {
-  color: var(--text-dim);
-  letter-spacing: 0.06em;
+  color: var(--text-3);
+  letter-spacing: 0.04em;
 }
 .start-btn {
-  background: linear-gradient(
-    160deg,
-    var(--gold),
-    var(--gold-strong)
-  ) !important;
-  color: #1c1304 !important;
-  font-weight: 600;
+  background: var(--btn-solid) !important;
+  color: var(--on-solid) !important;
+  font-weight: 500;
   border-color: transparent !important;
+}
+.start-btn:hover {
+  background: var(--btn-solid-hover) !important;
 }
 .start-btn:disabled {
-  opacity: 0.45;
+  opacity: 0.4;
   cursor: not-allowed;
-  transform: none !important;
 }
 .add-ai-btn {
-  background: linear-gradient(160deg, #4a90d9, #8b5cf6) !important;
-  color: #fff !important;
-  font-weight: 600;
+  background: var(--accent) !important;
+  color: var(--on-solid) !important;
+  font-weight: 500;
   border-color: transparent !important;
 }
+.add-ai-btn:hover:not(:disabled) {
+  background: var(--accent-strong) !important;
+}
 .add-ai-btn:disabled {
-  opacity: 0.45;
+  opacity: 0.4;
   cursor: not-allowed;
-  transform: none !important;
 }
 .advice-btn {
-  background: rgba(240, 199, 94, 0.12) !important;
-  color: var(--gold) !important;
-  font-weight: 600;
-  border-color: rgba(240, 199, 94, 0.45) !important;
+  background: var(--accent-soft) !important;
+  color: var(--accent) !important;
+  font-weight: 500;
+  border-color: rgba(81, 96, 194, 0.28) !important;
+  box-shadow: none !important;
 }
 .header-right {
   display: flex;
@@ -771,66 +944,69 @@ onUnmounted(() => {
 }
 .start-hint {
   text-align: center;
-  color: var(--gold-soft);
+  color: var(--text-2);
   font-size: var(--fs-xs);
-  padding: 0.35rem 1rem;
-  background: rgba(0, 0, 0, 0.25);
+  padding: 0.4rem 1rem;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border);
 }
 .pause-hint {
   text-align: center;
-  color: var(--text);
+  color: var(--warn);
   font-size: var(--fs-xs);
-  padding: 0.35rem 1rem;
-  background: rgba(240, 199, 94, 0.18);
-  border-bottom: 1px solid rgba(240, 199, 94, 0.3);
+  padding: 0.4rem 1rem;
+  background: var(--warn-soft);
+  border-bottom: 1px solid rgba(189, 143, 62, 0.25);
 }
 .spectate-banner {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 0.75rem;
-  padding: 0.4rem 1rem;
+  padding: 0.45rem 1rem;
   font-size: var(--fs-xs);
-  background: rgba(74, 144, 217, 0.18);
-  border-bottom: 1px solid rgba(74, 144, 217, 0.35);
+  background: var(--info-soft);
+  border-bottom: 1px solid rgba(91, 127, 178, 0.25);
   color: var(--text);
 }
 .spectate-badge {
   padding: 0.15rem 0.6rem;
   border-radius: var(--radius-pill);
-  background: rgba(74, 144, 217, 0.35);
-  color: #cfe6ff;
-  font-weight: 600;
+  background: var(--info);
+  color: var(--on-solid);
+  font-weight: 500;
 }
 .spectate-hint {
-  color: var(--text-dim);
+  color: var(--text-2);
 }
 .spectate-leave {
   padding: 0.25rem 0.7rem;
   min-height: 32px;
   background: transparent;
-  color: var(--text-dim);
-  border: 1px solid var(--glass-border);
+  color: var(--text-2);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-pill);
   font-size: var(--fs-xs);
   cursor: pointer;
   transition:
     color var(--dur-fast),
-    border-color var(--dur-fast);
+    border-color var(--dur-fast),
+    background var(--dur-fast);
 }
 .spectate-leave:hover {
   color: var(--text);
-  border-color: var(--gold);
+  background: var(--surface-2);
 }
 .spectate-cancel {
   padding: 0.25rem 0.7rem;
   min-height: 32px;
-  background: rgba(240, 199, 94, 0.12);
-  color: var(--gold-soft);
-  border: 1px solid rgba(240, 199, 94, 0.35);
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
   border-radius: var(--radius-pill);
   font-size: var(--fs-xs);
   cursor: pointer;
+  box-shadow: var(--shadow-sm);
 }
 .spectate-cancel:disabled {
   opacity: 0.55;
@@ -854,10 +1030,10 @@ onUnmounted(() => {
   flex-direction: column;
 }
 .chat-container.has-new :deep(.chat-panel) {
-  border-color: var(--gold);
+  border-color: rgba(81, 96, 194, 0.4);
   box-shadow:
-    0 0 0 2px rgba(240, 199, 94, 0.35),
-    0 0 18px rgba(240, 199, 94, 0.3);
+    0 0 0 3px var(--accent-ring),
+    var(--shadow-md);
 }
 .chat-panel-slot {
   flex: 1;
@@ -878,9 +1054,9 @@ onUnmounted(() => {
   padding: 0 0.3rem;
   border-radius: var(--radius-pill);
   background: var(--danger);
-  color: #fff;
+  color: var(--on-solid);
   font-size: var(--fs-xs);
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.25rem;
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -896,7 +1072,10 @@ onUnmounted(() => {
 }
 @media (max-width: 768px) {
   .table-main {
-    padding-bottom: 120px;
+    padding: 0.5rem;
+    /* 恒定预留 ActionBar 的高度：操作框显隐时牌桌尺寸保持不变，
+       避免座位与公共牌位置跳动影响看牌。 */
+    padding-bottom: calc(224px + env(safe-area-inset-bottom, 0px));
   }
   .chat-container {
     position: fixed;
@@ -911,9 +1090,9 @@ onUnmounted(() => {
     z-index: var(--z-chat);
     display: none;
     border-radius: 0;
-    background: rgba(10, 28, 18, 0.96);
+    background: var(--surface-1);
     border: none;
-    border-top: 1px solid var(--glass-border);
+    border-top: 1px solid var(--border);
     padding-bottom: env(safe-area-inset-bottom);
   }
   .chat-container.open {
@@ -933,14 +1112,14 @@ onUnmounted(() => {
     padding: 0.45rem 0.75rem;
     color: var(--text);
     font-size: var(--fs-sm);
-    border-bottom: 1px solid var(--glass-border);
+    border-bottom: 1px solid var(--border);
   }
   .chat-close {
     padding: 0.3rem 0.8rem;
     min-height: 36px;
-    background: rgba(255, 255, 255, 0.1);
-    color: var(--text);
-    border: 1px solid var(--glass-border);
+    background: var(--surface-2);
+    color: var(--text-2);
+    border: 1px solid var(--border);
     border-radius: var(--radius-pill);
     font-size: var(--fs-xs);
     cursor: pointer;
@@ -949,13 +1128,13 @@ onUnmounted(() => {
     display: block;
     position: fixed;
     right: 0.9rem;
-    bottom: calc(96px + env(safe-area-inset-bottom));
+    bottom: calc(232px + env(safe-area-inset-bottom));
     z-index: var(--z-chat);
     padding: 0.55rem 1rem;
     min-height: 44px;
-    background: linear-gradient(160deg, var(--gold), var(--gold-strong));
-    color: #1c1304;
-    font-weight: 600;
+    background: var(--btn-solid);
+    color: var(--on-solid);
+    font-weight: 500;
     font-size: var(--fs-sm);
     border: none;
     border-radius: var(--radius-pill);
@@ -999,39 +1178,20 @@ onUnmounted(() => {
   left: 0;
   right: 0;
   z-index: var(--z-banner);
-  background: linear-gradient(
-    180deg,
-    rgba(10, 26, 17, 0.94),
-    rgba(10, 26, 17, 0.88)
-  );
+  background: var(--surface-glass);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  border-bottom: 1px solid rgba(240, 199, 94, 0.3);
-  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.4);
+  border-bottom: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
   color: var(--text);
-  padding: 0.55rem 1rem;
+  padding: 0.6rem 1rem;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 0.35rem;
   overflow: hidden;
-  animation: banner-drop 0.5s var(--ease-spring) both;
-}
-.hand-result-banner::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 55%;
-  background: linear-gradient(
-    105deg,
-    transparent,
-    rgba(255, 255, 255, 0.1),
-    transparent
-  );
-  animation: banner-shine 2.6s ease-in-out infinite;
-  pointer-events: none;
+  animation: banner-drop 0.45s var(--ease-out) both;
 }
 @keyframes banner-drop {
   from {
@@ -1043,15 +1203,6 @@ onUnmounted(() => {
     transform: translateY(0);
   }
 }
-@keyframes banner-shine {
-  0% {
-    left: -60%;
-  }
-  60%,
-  100% {
-    left: 115%;
-  }
-}
 .winner-block {
   display: flex;
   align-items: baseline;
@@ -1059,18 +1210,18 @@ onUnmounted(() => {
   position: relative;
 }
 .winner-name {
-  font-size: 1.1rem;
-  font-weight: bold;
-  color: var(--gold);
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--text);
 }
 .winner-hand {
   font-size: var(--fs-sm);
-  color: var(--gold-soft);
+  color: var(--text-2);
 }
 .winner-amount {
-  font-size: 1.1rem;
+  font-size: 1.05rem;
   color: var(--success);
-  font-weight: bold;
+  font-weight: 600;
 }
 .banner-main {
   display: flex;
@@ -1087,16 +1238,16 @@ onUnmounted(() => {
 }
 .refund-name {
   font-size: var(--fs-sm);
-  color: var(--text-dim);
-  font-weight: 600;
+  color: var(--text-2);
+  font-weight: 500;
 }
 .refund-text {
   font-size: var(--fs-sm);
-  color: var(--text-dim);
+  color: var(--text-3);
 }
 .refund-amount {
   font-size: var(--fs-sm);
-  color: var(--text-dim);
+  color: var(--text-2);
 }
 .banner-comparison {
   display: flex;
@@ -1107,40 +1258,59 @@ onUnmounted(() => {
   font-size: var(--fs-sm);
 }
 .comparison-item {
-  color: var(--text-dim);
+  color: var(--text-3);
 }
 .comparison-item.is-winner {
-  color: var(--gold);
-  font-weight: bold;
+  color: var(--text);
+  font-weight: 600;
+}
+.reveal-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: var(--z-actionbar);
+  display: flex;
+  justify-content: center;
+  padding: 0.7rem 1rem;
+  padding-bottom: calc(0.7rem + env(safe-area-inset-bottom));
+  background: var(--surface-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -6px 24px rgba(30, 28, 24, 0.06);
+}
+.reveal-bar .reveal-btn {
+  width: min(320px, 100%);
 }
 .reveal-btn {
   padding: 0.35rem 0.95rem;
   min-height: 44px;
-  background: linear-gradient(160deg, var(--gold), var(--gold-strong));
-  color: #1c1304;
-  font-weight: 600;
+  background: var(--btn-solid);
+  color: var(--on-solid);
+  font-weight: 500;
   border: none;
   border-radius: var(--radius-md);
   font-size: var(--fs-sm);
   cursor: pointer;
   transition:
-    transform var(--dur-fast) var(--ease-out),
-    box-shadow var(--dur-fast) var(--ease-out);
+    background var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
 }
 .reveal-btn:hover {
+  background: var(--btn-solid-hover);
   transform: translateY(-1px);
-  box-shadow: var(--shadow-glow-gold);
 }
 .reveal-btn:active {
-  transform: scale(0.96);
+  transform: scale(0.97);
 }
 .error-toast {
   position: fixed;
   bottom: 100px;
   left: 50%;
   transform: translateX(-50%);
-  background: linear-gradient(160deg, var(--danger), #a93226);
-  color: var(--text);
+  background: var(--btn-solid);
+  color: var(--on-solid);
   padding: 0.6rem 1.2rem;
   border-radius: var(--radius-md);
   z-index: var(--z-toast);
@@ -1164,12 +1334,12 @@ onUnmounted(() => {
   left: 0;
   right: 0;
   z-index: var(--z-reconnect);
-  background: linear-gradient(160deg, var(--gold), var(--gold-strong));
-  color: #1c1304;
+  background: var(--btn-solid);
+  color: var(--on-solid);
   text-align: center;
   padding: 0.5rem;
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: 500;
   box-shadow: var(--shadow-md);
 }
 .reconnect-enter-active,

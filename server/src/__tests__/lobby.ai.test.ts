@@ -259,6 +259,57 @@ describe("lobby AI lifecycle", () => {
       );
     });
 
+    it("seats the AI at a requested empty seat", async () => {
+      await joinAndConfirm("h1", "alice");
+      await handler.handleMessage("h1", "host", "ai:add", {
+        aiUsername: "AI_XiaoMei",
+        seatIndex: 5,
+      });
+
+      const seat = room.seats[5];
+      expect(seat.username).toBe("AI_XiaoMei");
+      expect(seat.isAi).toBe(true);
+      expect(seat.confirmed).toBe(true);
+      expect(room.aiSeats()).toHaveLength(1);
+    });
+
+    it("rejects a requested seat that is already occupied", async () => {
+      await joinAndConfirm("h1", "alice");
+      await joinAndConfirm("h2", "bob");
+      const bobSeat = room.findSeatByUserId("h2")!.index;
+      await handler.handleMessage("h1", "host", "ai:add", {
+        aiUsername: "AI_XiaoMei",
+        seatIndex: bobSeat,
+      });
+
+      expect(room.aiSeats()).toHaveLength(0);
+      expect(
+        gateway.sent.some(
+          (m) =>
+            m.userId === "h1" &&
+            m.type === "room:error" &&
+            (m.payload as { code: string }).code === "SEAT_TAKEN",
+        ),
+      ).toBe(true);
+    });
+
+    it("rejects an out-of-range requested seat index", async () => {
+      await joinAndConfirm("h1", "alice");
+      await handler.handleMessage("h1", "host", "ai:add", {
+        aiUsername: "AI_XiaoMei",
+        seatIndex: room.seats.length + 3,
+      });
+
+      expect(room.aiSeats()).toHaveLength(0);
+      expect(
+        gateway.sent.some(
+          (m) =>
+            m.type === "room:error" &&
+            (m.payload as { code: string }).code === "SEAT_TAKEN",
+        ),
+      ).toBe(true);
+    });
+
     it("rejects non-host", async () => {
       await joinAndConfirm("h1", "alice");
       await joinAndConfirm("h2", "bob");
@@ -392,23 +443,41 @@ describe("lobby AI lifecycle", () => {
       room.settings.maxPlayers = 9;
     });
 
-    it("rejects when every active account is already seated", async () => {
+    it("rejects a third AI once the per-room limit is reached", async () => {
       await joinAndConfirm("h1", "alice");
       await addAiAs("h1");
       await addAiAs("h1");
-      await addAiAs("h1");
-      await addAiAs("h1");
-      expect(room.aiSeats()).toHaveLength(4);
+      expect(room.aiSeats()).toHaveLength(2);
+      vi.mocked(deductPoints).mockClear();
       gateway.sent.length = 0;
-      await addAiAs("h1", "AI_XiaoZhi");
-      expect(room.aiSeats()).toHaveLength(4);
+
+      await addAiAs("h1");
+
+      expect(room.aiSeats()).toHaveLength(2);
+      expect(deductPoints).not.toHaveBeenCalled();
       expect(
         gateway.sent.some(
           (m) =>
             m.type === "room:error" &&
-            (m.payload as { code: string }).code === "AI_ALREADY_SEATED",
+            (m.payload as { code: string }).code === "AI_LIMIT_REACHED",
         ),
       ).toBe(true);
+    });
+
+    it("frees a slot when an AI is removed, allowing a new one", async () => {
+      await joinAndConfirm("h1", "alice");
+      await addAiAs("h1");
+      await addAiAs("h1");
+      expect(room.aiSeats()).toHaveLength(2);
+
+      const removedId = room.aiSeats()[0]!.userId!;
+      await handler.handleMessage("h1", "host", "ai:remove", {
+        targetUserId: removedId,
+      });
+      expect(room.aiSeats()).toHaveLength(1);
+
+      await addAiAs("h1");
+      expect(room.aiSeats()).toHaveLength(2);
     });
 
     it("rolls the seat back when the AI account cannot pay", async () => {
@@ -512,6 +581,8 @@ describe("lobby AI lifecycle", () => {
       });
       expect(room.findSeatByUserId(aiId)).toBeDefined();
       expect(room.pendingLeaveUserIds).toContain(aiId);
+      const detailSeat = room.toDetail().seats.find((s) => s.userId === aiId)!;
+      expect(detailSeat.pendingLeave).toBe(true);
 
       await handler["handleHandEnd"](
         room,
@@ -770,7 +841,7 @@ describe("lobby AI lifecycle", () => {
       expect(aiPlayer.totalBet).toBeGreaterThanOrEqual(0);
     });
 
-    it("dissolves a pure-AI table when the last human leaves mid-hand", async () => {
+    it("dissolves a pure-AI table immediately when the last human leaves mid-hand", async () => {
       await joinAndConfirm("h1", "alice");
       await addAiAs("h1");
       room.status = "playing";
@@ -779,15 +850,262 @@ describe("lobby AI lifecycle", () => {
       vi.mocked(addPoints).mockClear();
 
       await handler.handleMessage("h1", "alice", "room:leave", {});
+
+      // Teardown is immediate — no AI-vs-AI continuation, no waiting for
+      // the hand to finish.
+      expect(room.playerCount).toBe(0);
+      expect(room.aiSeats()).toHaveLength(0);
+      expect(addPoints).toHaveBeenCalledWith(aiId, expect.any(Number));
+      expect(room.status).toBe("waiting");
+      expect(handler["engines"].has(room.id)).toBe(false);
+    });
+
+    it("voids the in-progress hand and refunds every in-hand bet on last-human leave", async () => {
+      await joinAndConfirm("h1", "alice");
+      await addAiAs("h1");
+      room.status = "playing";
+      handler["startEngine"](room);
+      const engine = handler["engines"].get(room.id)!;
+      const aiId = room.aiSeats()[0]!.userId!;
+      const buyIn = room.settings.minBuyIn;
+
+      // Keep the hand alive: AI calls the preflop raise, then checks the
+      // flop, handing the action back to h1.
+      vi.mocked(callLlm)
+        .mockResolvedValueOnce({ action: "call" })
+        .mockResolvedValueOnce({ action: "check" });
+      engine.handleAction("h1", "raise", 4);
+      await vi.waitFor(() => {
+        const state = engine.getState();
+        expect(state.phase).toBe("flop");
+        expect(state.currentPlayerIndex).toBe(0);
+      });
+      const h1Bet = engine
+        .getState()
+        .players.find((p) => p.userId === "h1")!.totalBet;
+      expect(h1Bet).toBeGreaterThan(0);
+      vi.mocked(addPoints).mockClear();
+      vi.mocked(deductPoints).mockClear();
+
+      await handler.handleMessage("h1", "alice", "room:leave", {});
+
+      expect(handler["engines"].has(room.id)).toBe(false);
+      expect(room.status).toBe("waiting");
+      expect(room.playerCount).toBe(0);
+      // Full refund: the voided hand returns h1's buy-in incl. the live bet,
+      // and the AI's full stack is refunded — nothing minted, nothing lost.
+      expect(addPoints).toHaveBeenCalledWith("h1", buyIn);
+      expect(addPoints).toHaveBeenCalledWith(aiId, buyIn);
+      expect(deductPoints).not.toHaveBeenCalled();
+    });
+
+    it("still plays the hand out when another human remains seated", async () => {
+      await joinAndConfirm("h1", "alice");
+      await joinAndConfirm("h2", "bob");
+      room.status = "playing";
+      handler["startEngine"](room);
+      const engine = handler["engines"].get(room.id)!;
+
+      await handler.handleMessage("h2", "bob", "room:leave", {});
+
+      // h2 folded (heads-up, so the hand settles naturally — it is NOT voided)
+      // and h2 is queued for removal at the hand boundary.
+      expect(room.pendingLeaveUserIds).toContain("h2");
+      expect(handler["engines"].has(room.id)).toBe(true);
+      await vi.waitFor(() => {
+        expect(engine.getState().phase).toBe("settled");
+      });
+      // The winner keeps the pot: no refund for either seat.
+      expect(room.findSeatByUserId("h1")!.chips).toBe(
+        room.settings.minBuyIn + room.settings.bigBlind,
+      );
+      expect(room.findSeatByUserId("h2")!.chips).toBe(
+        room.settings.minBuyIn - room.settings.bigBlind,
+      );
+      vi.mocked(addPoints).mockClear();
+
       await handler["handleHandEnd"](
         room,
         handler["engineGeneration"].get(room.id)!,
       );
 
-      expect(room.playerCount).toBe(0);
-      expect(addPoints).toHaveBeenCalledWith(aiId, expect.any(Number));
+      expect(room.findSeatByUserId("h2")).toBeUndefined();
+      expect(room.findSeatByUserId("h1")).toBeDefined();
+      // h2 is refunded exactly the settled stack — points stay balanced.
+      expect(addPoints).toHaveBeenCalledWith(
+        "h2",
+        room.settings.minBuyIn - room.settings.bigBlind,
+      );
+    });
+  });
+
+  // ----------------------------------------------------------------
+  // Adversarial regressions (lock coverage + eject failure recovery)
+  // ----------------------------------------------------------------
+
+  describe("adversarial regressions", () => {
+    it("recovers to a fresh hand when eject settlement fails after teardown", async () => {
+      await joinAndConfirm("h1", "alice");
+      await addAiAs("h1");
+      room.status = "playing";
+      handler["startEngine"](room);
+      const aiId = room.aiSeats()[0]!.userId!;
+      // AI is queued for hand-boundary removal and carries a poisoned hold.
+      room.queuePendingLeave(aiId);
+      room.findSeatByUserId(aiId)!.buyInHoldOperationId = "hold-poison";
+      vi.mocked(settleBuyInHold).mockImplementation(
+        async (operationId: string) => operationId !== "hold-poison",
+      );
+
+      // Last human leaves → void → destroyEngine → settleSeatChanges throws.
+      await expect(
+        handler.handleMessage("h1", "alice", "room:leave", {}),
+      ).rejects.toThrow("HOLD_SETTLEMENT_FAILED");
+
+      // Recovery: engine destroyed mid-flow must not strand the room in
+      // "playing" with no engine. Only an AI seat remains (confirmedCount
+      // 1), so the room degrades to waiting + autoResume instead.
+      expect(handler["engines"].has(room.id)).toBe(false);
+      expect(room.status).toBe("waiting");
+      expect(room.autoResume).toBe(true);
+      expect(room.findSeatByUserId("h1")).toBeUndefined();
+    });
+
+    it("keeps the live engine untouched when eject fails before teardown", async () => {
+      await joinAndConfirm("h1", "alice");
+      await addAiAs("h1");
+      room.status = "playing";
+      handler["startEngine"](room);
+      // Poison the leaver's own hold so eject aborts before destroyEngine.
+      room.findSeatByUserId("h1")!.buyInHoldOperationId = "hold-poison";
+      vi.mocked(settleBuyInHold).mockImplementation(
+        async (operationId: string) => operationId !== "hold-poison",
+      );
+
+      await expect(
+        handler.handleMessage("h1", "alice", "room:leave", {}),
+      ).rejects.toThrow("HOLD_SETTLEMENT_FAILED");
+
+      // Engine still alive → recovery is a no-op; the hand plays on and the
+      // seat state re-syncs from the engine at settlement.
+      expect(handler["engines"].has(room.id)).toBe(true);
+      expect(room.status).toBe("playing");
+      expect(room.findSeatByUserId("h1")).toBeDefined();
+    });
+
+    it("serializes duplicate room:confirm so the buy-in is deducted once", async () => {
+      await handler.handleMessage("h1", "alice", "room:join", {
+        roomId: "main",
+      });
+      // Hang the first confirm inside the lock; a pre-lock implementation
+      // would let the second call read confirmed===false and double-deduct.
+      vi.mocked(deductPoints).mockReturnValueOnce(
+        new Promise(() => {}) as never,
+      );
+      const first = handler.handleMessage("h1", "alice", "room:confirm", {
+        buyIn: room.settings.minBuyIn,
+      });
+      // Not awaited: it must stay queued behind the hung first confirm.
+      const second = handler.handleMessage("h1", "alice", "room:confirm", {
+        buyIn: room.settings.minBuyIn,
+      });
+      const firstState = await Promise.race([
+        first.then(() => "done"),
+        new Promise((resolve) => setTimeout(() => resolve("blocked"), 50)),
+      ]);
+      const secondState = await Promise.race([
+        second.then(() => "done"),
+        new Promise((resolve) => setTimeout(() => resolve("blocked"), 50)),
+      ]);
+
+      expect(firstState).toBe("blocked");
+      expect(secondState).toBe("blocked");
+      expect(deductPoints).toHaveBeenCalledTimes(1); // no double deduction
+      expect(room.findSeatByUserId("h1")!.confirmed).toBe(false);
+      handler["roomCommandQueues"].clear(); // drop the hung chain
+    });
+
+    it("serializes room:update-settings against room:start", async () => {
+      await joinAndConfirm("h1", "alice");
+      await addAiAs("h1");
+      // Hang update-settings inside the lock at its first refund await.
+      vi.mocked(addPoints).mockReturnValueOnce(new Promise(() => {}) as never);
+      const update = handler.handleMessage(
+        "h1",
+        "host",
+        "room:update-settings",
+        { minBuyIn: 200, maxBuyIn: 2000 },
+      );
+      // Not awaited: it must stay queued behind the hung settings change.
+      const start = handler.handleMessage("h1", "alice", "room:start", {});
+      const startState = await Promise.race([
+        start.then(() => "done"),
+        new Promise((resolve) => setTimeout(() => resolve("blocked"), 50)),
+      ]);
+      const updateState = await Promise.race([
+        update.then(() => "done"),
+        new Promise((resolve) => setTimeout(() => resolve("blocked"), 50)),
+      ]);
+
+      // start must not slip past the in-flight settings change.
+      expect(startState).toBe("blocked");
+      expect(updateState).toBe("blocked");
       expect(room.status).toBe("waiting");
       expect(handler["engines"].has(room.id)).toBe(false);
+      handler["roomCommandQueues"].clear(); // drop the hung chain
+    });
+  });
+
+  // ----------------------------------------------------------------
+  // room:start buy-in gate
+  // ----------------------------------------------------------------
+
+  describe("room:start buy-in gate", () => {
+    it("rejects start while the host has not confirmed their buy-in", async () => {
+      await handler.handleMessage("h1", "alice", "room:join", {
+        roomId: "main",
+      });
+      // Host stays unconfirmed; two AI seats auto-confirm and satisfy the
+      // confirmed-count threshold on their own.
+      await addAiAs("h1");
+      await addAiAs("h1", "AI_LaoWang");
+      expect(room.confirmedCount).toBeGreaterThanOrEqual(2);
+
+      await handler.handleMessage("h1", "alice", "room:start", {});
+
+      expect(room.status).toBe("waiting");
+      expect(handler["engines"].has(room.id)).toBe(false);
+      expect(
+        gateway.sent.some(
+          (m) =>
+            m.userId === "h1" &&
+            m.type === "room:error" &&
+            (m.payload as { code: string }).code === "BUY_IN_NOT_CONFIRMED",
+        ),
+      ).toBe(true);
+    });
+
+    it("starts once the host confirms; unconfirmed humans sit out", async () => {
+      await handler.handleMessage("h1", "alice", "room:join", {
+        roomId: "main",
+      });
+      await handler.handleMessage("h2", "bob", "room:join", {
+        roomId: "main",
+      });
+      await addAiAs("h1");
+      // Only the host confirms; h2 stays seated but unconfirmed.
+      await handler.handleMessage("h1", "alice", "room:confirm", {
+        buyIn: room.settings.minBuyIn,
+      });
+
+      await handler.handleMessage("h1", "alice", "room:start", {});
+
+      expect(room.status).toBe("playing");
+      const engine = handler["engines"].get(room.id)!;
+      const playerIds = engine.getState().players.map((p) => p.userId);
+      expect(playerIds).toContain("h1");
+      expect(playerIds).not.toContain("h2"); // sits out until they confirm
+      expect(room.findSeatByUserId("h2")).toBeDefined();
     });
   });
 
@@ -1252,7 +1570,7 @@ describe("lobby AI lifecycle", () => {
       }
     });
 
-    it("moves an unreconnected managed player to spectators after settlement", async () => {
+    it("removes an unreconnected managed player from the room after settlement", async () => {
       await startPlayingWithHumans();
       const engine = handler["engines"].get(room.id)!;
       const seat = room.findSeatByUserId("h2")!;
@@ -1270,9 +1588,37 @@ describe("lobby AI lifecycle", () => {
       );
 
       expect(room.findSeatByUserId("h2")).toBeUndefined();
-      expect(room.isSpectator("h2")).toBe(true);
+      expect(room.isSpectator("h2")).toBe(false);
+      expect(room.spectators.map((sp) => sp.userId)).not.toContain("h2");
       expect(addPoints).toHaveBeenCalledWith("h2", 123);
       expect(room.status).toBe("waiting");
+    });
+
+    it("disconnect → auto-manage → hand end leaves no spectator residue", async () => {
+      vi.useFakeTimers();
+      try {
+        await startPlayingWithHumans();
+        const engine = handler["engines"].get(room.id)!;
+
+        handler.handleDisconnect("h2");
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(room.findSeatByUserId("h2")).toMatchObject({
+          connected: false,
+          autoManaged: true,
+        });
+
+        // Fold h1 out so the hand settles immediately.
+        engine.handleAction("h1", "fold");
+        await vi.advanceTimersByTimeAsync(0);
+        expect(engine.getState().phase).toBe("settled");
+
+        await vi.advanceTimersByTimeAsync(SETTLEMENT_WINDOW_MS + 1);
+
+        expect(room.findSeatByUserId("h2")).toBeUndefined();
+        expect(room.spectators.map((sp) => sp.userId)).not.toContain("h2");
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("settles an active hold exactly once when moving a managed player", async () => {
@@ -1296,7 +1642,7 @@ describe("lobby AI lifecycle", () => {
 
       expect(settleBuyInHold).toHaveBeenCalledWith("hold-h2", 234);
       expect(addPoints).not.toHaveBeenCalledWith("h2", expect.anything());
-      expect(room.isSpectator("h2")).toBe(true);
+      expect(room.isSpectator("h2")).toBe(false);
     });
   });
 

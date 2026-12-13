@@ -18,8 +18,14 @@
           :card="card"
           :visible="true"
         />
+        <template v-if="showBacks">
+          <Card :visible="false" />
+          <Card :visible="false" />
+        </template>
       </div>
-      <div class="avatar-wrap">
+
+      <div class="seat-box">
+        <span v-if="seat.isDealer" class="dealer-btn">D</span>
         <div
           class="avatar"
           :style="avatarStyle"
@@ -28,26 +34,25 @@
         >
           {{ seat.username?.charAt(0).toUpperCase() }}
         </div>
-        <span v-if="seat.isDealer" class="dealer-btn">D</span>
+        <div class="box-meta">
+          <span class="seat-name">
+            <span class="seat-username" @click.stop="$emit('show-profile')">
+              {{ seat.username }}
+            </span>
+            <span v-if="isHost" class="host-badge">房主</span>
+            <span v-if="seat.isAi" class="ai-badge">AI</span>
+            <span v-if="isMe" class="me-badge">我</span>
+          </span>
+          <span class="seat-chips">{{ seat.chips }}</span>
+        </div>
       </div>
-      <div class="seat-info">
-        <span class="seat-name">
-          <span class="seat-username">{{ seat.username }}</span>
-          <span v-if="isHost" class="host-badge">房主</span>
-          <span v-if="seat.isAi" class="ai-badge">AI</span>
-          <span v-if="isMe" class="me-badge">我</span>
-        </span>
-        <span class="seat-chips">{{ seat.chips }}</span>
-      </div>
-      <button
-        v-if="canRemoveAi"
-        class="remove-ai-btn"
-        title="移除 AI"
-        @click.stop="$emit('remove-ai')"
-      >
-        移除
-      </button>
-      <div v-if="seat.bet > 0" class="seat-bet">{{ seat.bet }}</div>
+
+      <div v-if="seat.bet > 0" class="seat-bet">下注 {{ seat.bet }}</div>
+      <div v-if="isCurrent" class="thinking-note">思考中</div>
+
+      <span v-if="canRemoveAi && seat.pendingLeave" class="pending-leave-badge">
+        本手后离场
+      </span>
       <div v-if="!seat.confirmed" class="unconfirmed-badge">待确认</div>
       <div v-if="seat.folded" class="fold-badge">弃牌</div>
       <div v-if="seat.allIn" class="allin-badge">ALL IN</div>
@@ -55,8 +60,8 @@
       <div v-if="seat.autoManaged" class="managed-badge">托管</div>
     </template>
     <template v-else>
-      <div class="avatar empty">
-        {{ seat.pendingReservation ? "留" : "空" }}
+      <div class="empty-seat">
+        {{ seat.pendingReservation ? "留" : "空位" }}
       </div>
       <span v-if="seat.pendingReservation" class="reservation-badge">
         {{ seat.pendingReservation.username }} 待入座
@@ -83,7 +88,9 @@ interface SeatView {
   allIn: boolean;
   isDealer: boolean;
   isAi?: boolean;
+  pendingLeave?: boolean;
   cards: { rank: string; suit: string }[];
+  showBacks?: boolean;
   pendingReservation?: { username: string; seatIndex: number };
 }
 
@@ -96,15 +103,19 @@ const props = defineProps<{
   canRemoveAi?: boolean;
 }>();
 
-defineEmits<{ "remove-ai": []; "show-profile": [] }>();
+defineEmits<{ "show-profile": [] }>();
+
+const showBacks = computed(
+  () => !!props.seat.showBacks && props.seat.cards.length === 0,
+);
 
 const AVATAR_GRADIENTS = [
-  "linear-gradient(135deg, #e05252, #7f2b2b)",
-  "linear-gradient(135deg, #4a90d9, #2a5a8c)",
-  "linear-gradient(135deg, #8b5cf6, #4c2a8a)",
-  "linear-gradient(135deg, #2a9d8f, #15625a)",
-  "linear-gradient(135deg, #f0c75e, #a87a1e)",
-  "linear-gradient(135deg, #e76f51, #8c3a26)",
+  "linear-gradient(135deg, #9fb0c6, #7d92ad)",
+  "linear-gradient(135deg, #a9bfa4, #87a181)",
+  "linear-gradient(135deg, #c6b3a3, #a8917c)",
+  "linear-gradient(135deg, #b6acc7, #97889f)",
+  "linear-gradient(135deg, #c2bb9f, #a39a7a)",
+  "linear-gradient(135deg, #9fb6ba, #7d989d)",
 ];
 
 const avatarStyle = computed(() => {
@@ -124,199 +135,181 @@ const avatarStyle = computed(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
-  min-width: 74px;
+  gap: 4px;
+  min-width: 96px;
   position: relative;
 }
 .cards-row {
   display: flex;
   gap: 3px;
-  min-height: 56px;
+  min-height: 50px;
+  align-items: center;
 }
-.avatar-wrap {
+/* 玩家信息框：圆角，左头像，右上名称、右下筹码 */
+.seat-box {
   position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 150px;
+  padding: 5px 10px 5px 5px;
+  background: var(--surface-glass);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  transition: box-shadow var(--dur-base) var(--ease-out);
+}
+.current .seat-box {
+  border-color: transparent;
+  box-shadow:
+    0 0 0 2px var(--accent),
+    0 0 14px 3px var(--accent-ring);
+}
+.winner .seat-box {
+  border-color: transparent;
+  box-shadow:
+    0 0 0 2px var(--accent),
+    0 4px 14px rgba(30, 28, 24, 0.2);
 }
 .avatar {
-  width: 42px;
-  height: 42px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--felt-0), var(--felt-1));
-  color: var(--text);
+  color: #fff;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: bold;
-  font-size: 1.05rem;
-  border: 2px solid rgba(255, 255, 255, 0.25);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
-  transition: border-color var(--dur-fast);
+  font-weight: 600;
+  font-size: 0.95rem;
+  flex-shrink: 0;
   cursor: pointer;
 }
-.current .avatar {
-  border-color: var(--gold);
-  animation: current-avatar-pulse 1.6s var(--ease-out) infinite;
-}
-@keyframes current-avatar-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 3px rgba(240, 199, 94, 0.2);
-  }
-  50% {
-    box-shadow: 0 0 0 6px rgba(240, 199, 94, 0.5);
-  }
-}
-.winner .avatar {
-  border-color: var(--gold);
-  background: linear-gradient(
-    135deg,
-    var(--gold),
-    var(--gold-strong)
-  ) !important;
-  animation: winner-avatar-pulse 1.1s ease-in-out infinite;
-}
-@keyframes winner-avatar-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 6px rgba(240, 199, 94, 0.55);
-  }
-  50% {
-    box-shadow: 0 0 18px rgba(240, 199, 94, 1);
-  }
-}
-.winner :deep(.card-front) {
-  animation: winner-card-pulse 1.1s ease-in-out infinite;
-}
-@keyframes winner-card-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 6px rgba(240, 199, 94, 0.45);
-    outline: 2px solid rgba(240, 199, 94, 0.55);
-    outline-offset: 1px;
-  }
-  50% {
-    box-shadow: 0 0 14px rgba(240, 199, 94, 0.95);
-    outline: 2px solid var(--gold);
-    outline-offset: 1px;
-  }
-}
-.is-me .avatar {
-  border-color: var(--info);
-}
-.avatar.empty {
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--text-faint);
-  font-size: var(--fs-sm);
-  border: 2px dashed var(--glass-border);
-  box-shadow: none;
-  cursor: default;
-}
-.reservation-badge {
-  color: var(--gold-soft);
-  font-size: 0.58rem;
-  white-space: nowrap;
-  background: rgba(240, 199, 94, 0.14);
-  border: 1px solid rgba(240, 199, 94, 0.35);
-  border-radius: var(--radius-pill);
-  padding: 0.08rem 0.35rem;
-}
-.dealer-btn {
-  position: absolute;
-  top: -5px;
-  right: -7px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 50% 40%, #fff, #e8e8e8);
-  color: #333;
-  font-size: 0.65rem;
-  font-weight: bold;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid #bbb;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
-}
-.seat-info {
+.box-meta {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  font-size: var(--fs-xs);
-  color: var(--text);
-  background: rgba(0, 0, 0, 0.42);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-pill);
-  padding: 0.18rem 0.55rem;
-  max-width: 96px;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
 }
 .seat-name {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   max-width: 100%;
   min-width: 0;
 }
 .seat-username {
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+.seat-username:hover {
+  color: var(--accent);
+}
+.winner .seat-username {
+  color: var(--accent-strong);
+}
+.winner :deep(.card-front) {
+  box-shadow:
+    0 0 0 2px var(--accent-ring),
+    0 2px 6px rgba(30, 28, 24, 0.2);
+}
+.seat-chips {
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+.dealer-btn {
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  z-index: 2;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--btn-solid);
+  color: var(--on-solid);
+  font-size: 0.62rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 3px rgba(30, 28, 24, 0.25);
+}
+.seat-bet {
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.thinking-note {
+  color: var(--accent);
+  font-size: var(--fs-xs);
+}
+.empty-seat {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-pill);
+  padding: 0.4rem 0.9rem;
+  background: var(--surface-glass-soft);
+}
+.reservation-badge {
+  color: var(--text-2);
+  font-size: 0.58rem;
+  white-space: nowrap;
+  background: var(--surface-glass);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  padding: 0.08rem 0.35rem;
+  box-shadow: var(--shadow-sm);
 }
 .host-badge {
-  background: var(--gold);
-  color: #333;
+  background: var(--btn-solid);
+  color: var(--on-solid);
   font-size: 0.55rem;
   padding: 0 3px;
   border-radius: 3px;
   flex-shrink: 0;
 }
 .ai-badge {
-  background: linear-gradient(135deg, #4a90d9, #8b5cf6);
-  color: #fff;
+  background: var(--allin-soft);
+  color: var(--allin);
   font-size: 0.55rem;
   padding: 0 3px;
   border-radius: 3px;
   flex-shrink: 0;
-}
-.remove-ai-btn {
-  position: absolute;
-  top: -8px;
-  right: -6px;
-  z-index: 2;
-  display: none;
-  padding: 1px 6px;
-  min-height: 0;
-  font-size: 0.55rem;
-  color: var(--text);
-  background: rgba(169, 50, 38, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  border-radius: var(--radius-pill);
-  cursor: pointer;
-}
-.player-seat:hover .remove-ai-btn {
-  display: block;
 }
 .me-badge {
-  background: var(--info);
-  color: var(--text);
+  background: var(--accent);
+  color: var(--on-solid);
   font-size: 0.55rem;
   padding: 0 3px;
   border-radius: 3px;
   flex-shrink: 0;
 }
-.seat-chips {
-  color: var(--gold);
-  font-weight: bold;
-}
-.seat-bet {
-  background: rgba(0, 0, 0, 0.65);
-  border: 1px solid rgba(240, 199, 94, 0.45);
-  color: var(--gold);
-  font-size: 0.65rem;
-  font-weight: bold;
-  padding: 1px 8px;
+.pending-leave-badge {
+  position: absolute;
+  top: -10px;
+  right: -8px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  min-height: 32px;
+  font-size: 0.6rem;
+  white-space: nowrap;
+  color: var(--text-2);
+  background: var(--surface-glass);
+  border: 1px solid var(--border);
   border-radius: var(--radius-pill);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-sm);
 }
 .fold-badge,
 .allin-badge,
@@ -326,13 +319,13 @@ const avatarStyle = computed(() => {
   font-size: 0.6rem;
   padding: 0 5px;
   border-radius: var(--radius-pill);
-  color: var(--text);
+  color: #fff;
 }
 .fold-badge {
-  background: rgba(160, 174, 192, 0.35);
+  background: var(--badge-muted);
 }
 .unconfirmed-badge {
-  background: rgba(160, 174, 192, 0.25);
+  background: var(--badge-muted-soft);
 }
 .allin-badge {
   background: var(--allin);
@@ -341,38 +334,36 @@ const avatarStyle = computed(() => {
   background: var(--danger);
 }
 .managed-badge {
-  background: rgba(240, 199, 94, 0.8);
-  color: #2a1b05;
+  background: var(--warn);
 }
 .folded {
-  opacity: 0.45;
+  opacity: 0.55;
 }
 
 @media (max-width: 768px) {
   .player-seat {
-    min-width: 54px;
-    gap: 2px;
+    min-width: 72px;
+    gap: 3px;
   }
   .cards-row {
-    min-height: 44px;
+    min-height: 40px;
     gap: 1px;
   }
+  .seat-box {
+    max-width: 118px;
+    gap: 5px;
+    padding: 3px 7px 3px 3px;
+  }
   .avatar {
-    width: 30px;
-    height: 30px;
-    font-size: 0.8rem;
-    border-width: 1.5px;
+    width: 24px;
+    height: 24px;
+    font-size: 0.7rem;
   }
-  .dealer-btn {
-    width: 14px;
-    height: 14px;
-    font-size: 0.55rem;
-    top: -4px;
-    right: -5px;
+  .seat-username {
+    font-size: 0.6rem;
   }
-  .seat-info {
+  .seat-chips {
     font-size: 0.55rem;
-    padding: 0.1rem 0.4rem;
   }
   .host-badge,
   .me-badge,
@@ -380,12 +371,20 @@ const avatarStyle = computed(() => {
     font-size: 0.45rem;
     padding: 0 2px;
   }
-  .seat-chips {
-    font-size: 0.6rem;
+  .dealer-btn {
+    width: 14px;
+    height: 14px;
+    font-size: 0.5rem;
+    top: -4px;
+    left: -4px;
   }
-  .seat-bet {
+  .seat-bet,
+  .thinking-note {
     font-size: 0.55rem;
-    padding: 0 5px;
+  }
+  .empty-seat {
+    padding: 0.3rem 0.6rem;
+    font-size: 0.6rem;
   }
   .fold-badge,
   .allin-badge,
@@ -394,6 +393,11 @@ const avatarStyle = computed(() => {
   .unconfirmed-badge {
     font-size: 0.5rem;
     padding: 0 3px;
+  }
+  /* Keep the 32px tap target; only tighten text on narrow seats. */
+  .pending-leave-badge {
+    padding: 2px 8px;
+    font-size: 0.55rem;
   }
 }
 </style>

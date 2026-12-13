@@ -64,9 +64,9 @@ function save() {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(4, 10, 7, 0.6);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: var(--overlay);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -74,28 +74,25 @@ function save() {
   z-index: var(--z-modal);
 }
 .modal {
-  background: linear-gradient(
-    170deg,
-    rgba(26, 48, 36, 0.95),
-    rgba(12, 28, 19, 0.96)
-  );
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-lg);
-  padding: 1.6rem 1.5rem;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  padding: 1.75rem 1.5rem;
   width: 90%;
   max-width: 360px;
   box-shadow: var(--shadow-lg);
 }
 .modal h2 {
   margin-bottom: 1rem;
-  color: var(--gold);
-  letter-spacing: 0.05em;
+  color: var(--text);
+  font-weight: 600;
+  letter-spacing: 0.02em;
 }
 .modal label {
   display: block;
   margin-bottom: 0.75rem;
   font-size: var(--fs-sm);
-  color: var(--text);
+  color: var(--text-2);
 }
 .modal input,
 .modal select {
@@ -103,21 +100,26 @@ function save() {
   width: 100%;
   margin-top: 0.3rem;
   padding: 0.55rem;
-  background: rgba(0, 0, 0, 0.35);
-  border: 1px solid var(--glass-border);
+  background: var(--bg-1);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   font-size: var(--fs-md);
   color: var(--text);
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out);
 }
 .modal input:focus,
 .modal select:focus {
   outline: none;
-  border-color: var(--gold);
-  box-shadow: 0 0 0 3px rgba(240, 199, 94, 0.16);
+  background: var(--surface-2);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
 }
 .hint {
   font-size: var(--fs-xs);
-  color: var(--text-dim);
+  color: var(--text-3);
   margin: 0.5rem 0;
 }
 .modal-actions {
@@ -133,32 +135,26 @@ function save() {
   border-radius: var(--radius-md);
   cursor: pointer;
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: 500;
   transition:
-    transform var(--dur-fast) var(--ease-out),
-    box-shadow var(--dur-fast) var(--ease-out),
-    background var(--dur-fast);
-}
-.modal-actions button:hover {
-  transform: translateY(-1px);
-}
-.modal-actions button:active {
-  transform: scale(0.97);
+    background var(--dur-fast),
+    color var(--dur-fast);
 }
 .btn-ghost {
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--text-dim);
-  border: 1px solid var(--glass-border) !important;
+  background: transparent;
+  color: var(--text-2);
+  border: 1px solid var(--border-strong) !important;
 }
 .btn-ghost:hover {
   color: var(--text);
+  background: var(--bg-1);
 }
 .btn-primary {
-  background: linear-gradient(160deg, var(--gold), var(--gold-strong));
-  color: #1c1304;
+  background: var(--btn-solid);
+  color: var(--on-solid);
   box-shadow: var(--shadow-sm);
 }
 .btn-primary:hover {
-  box-shadow: var(--shadow-glow-gold);
+  background: var(--btn-solid-hover);
 }
 </style>

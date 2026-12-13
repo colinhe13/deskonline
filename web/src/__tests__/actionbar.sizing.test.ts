@@ -42,9 +42,8 @@ async function openPanel(props: {
   pokerState: PokerState;
   myUserId: string;
 }): Promise<ReturnType<typeof mount>> {
-  const wrapper = mount(ActionBar, { props });
-  await wrapper.find(".actions .btn-raise").trigger("click");
-  return wrapper;
+  // 加注选项常驻显示，无需展开操作。
+  return mount(ActionBar, { props });
 }
 
 describe("ActionBar preflop sizing tiers", () => {
@@ -94,10 +93,8 @@ describe("ActionBar preflop sizing tiers", () => {
       .find((b) => b.text().startsWith("2.5倍"));
     expect(mult).toBeTruthy();
     await mult!.trigger("click");
-    const confirm = wrapper
-      .findAll(".raise-control .action-btn")
-      .find((b) => b.text().includes("确认加注"));
-    await confirm!.trigger("click");
+    const confirm = wrapper.find(".actions .btn-raise");
+    await confirm.trigger("click");
     const emitted = wrapper.emitted("action");
     expect(emitted?.at(-1)).toEqual(["raise", 15]);
   });

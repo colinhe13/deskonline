@@ -179,30 +179,23 @@ const generatedTime = computed(() => {
 .advice-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(4, 10, 7, 0.62);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: var(--overlay);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   display: flex;
-  align-items: stretch;
+  align-items: center;
   justify-content: center;
   padding: 0.75rem;
-  /* Below the action bar so the operation buttons stay reachable. */
-  z-index: calc(var(--z-actionbar) - 5);
+  z-index: var(--z-modal);
 }
 .advice-panel {
   display: flex;
   flex-direction: column;
   width: min(680px, 100%);
-  max-height: calc(100dvh - 9.5rem);
-  margin-bottom: 8.5rem;
-  margin-top: 0.5rem;
-  background: linear-gradient(
-    170deg,
-    rgba(26, 48, 36, 0.97),
-    rgba(12, 28, 19, 0.98)
-  );
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-lg);
+  max-height: calc(100dvh - 3rem);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
   box-shadow: var(--shadow-lg);
   overflow: hidden;
 }
@@ -211,11 +204,12 @@ const generatedTime = computed(() => {
   align-items: center;
   justify-content: space-between;
   padding: 0.9rem 1.1rem;
-  border-bottom: 1px solid var(--glass-border);
+  border-bottom: 1px solid var(--border);
 }
 .advice-header h2 {
-  color: var(--gold);
-  letter-spacing: 0.05em;
+  color: var(--text);
+  font-weight: 600;
+  letter-spacing: 0.01em;
   font-size: var(--fs-lg);
 }
 .advice-header-actions {
@@ -226,17 +220,20 @@ const generatedTime = computed(() => {
 .btn-close {
   min-height: 40px;
   padding: 0.4rem 0.9rem;
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   cursor: pointer;
   font-size: var(--fs-sm);
   font-weight: 600;
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--text-dim);
-  transition: color var(--dur-fast);
+  background: var(--surface-2);
+  color: var(--text-2);
+  transition:
+    background var(--dur-fast),
+    color var(--dur-fast);
 }
 .btn-refresh:hover:not(:disabled),
 .btn-close:hover {
+  background: var(--bg-1);
   color: var(--text);
 }
 .btn-refresh:disabled {
@@ -252,16 +249,16 @@ const generatedTime = computed(() => {
   gap: 0.85rem;
 }
 .state-block {
-  color: var(--text-dim);
+  color: var(--text-2);
   font-size: var(--fs-sm);
   padding: 2.2rem 0.5rem;
   text-align: center;
 }
 .stale-note {
-  color: var(--text-faint);
+  color: var(--text-3);
   font-size: 0.62rem;
   padding: 0.45rem 0.6rem;
-  border: 1px dashed var(--glass-border);
+  border: 1px dashed var(--border-strong);
   border-radius: var(--radius-md);
 }
 .metrics-grid {
@@ -275,37 +272,38 @@ const generatedTime = computed(() => {
   align-items: center;
   gap: 0.2rem;
   padding: 0.6rem 0.35rem;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--glass-border);
+  background: var(--bg-1);
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
 }
 .metric-value {
-  color: var(--gold);
-  font-weight: 700;
+  color: var(--text);
+  font-weight: 600;
   font-size: var(--fs-md);
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
 .metric-label {
-  color: var(--text-dim);
+  color: var(--text-3);
   font-size: 0.6rem;
   text-align: center;
 }
 .degraded-note {
-  color: var(--text-dim);
+  color: var(--danger);
   font-size: var(--fs-sm);
   padding: 0.55rem 0.7rem;
-  background: rgba(224, 82, 82, 0.12);
-  border: 1px solid rgba(224, 82, 82, 0.3);
+  background: var(--danger-soft);
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
 }
 .advice-section h3 {
-  color: var(--gold);
+  color: var(--text);
+  font-weight: 600;
   font-size: var(--fs-sm);
   margin-bottom: 0.35rem;
 }
 .advice-section p {
-  color: var(--text);
+  color: var(--text-2);
   font-size: var(--fs-sm);
   line-height: 1.6;
 }
@@ -316,7 +314,7 @@ const generatedTime = computed(() => {
   gap: 0.3rem;
 }
 .advice-section li {
-  color: var(--text);
+  color: var(--text-2);
   font-size: var(--fs-sm);
   line-height: 1.55;
   padding-left: 0.7rem;
@@ -326,30 +324,31 @@ const generatedTime = computed(() => {
   content: "·";
   position: absolute;
   left: 0;
-  color: var(--gold);
+  color: var(--accent);
 }
 .gto-action {
-  font-weight: 700;
+  font-weight: 600;
+  color: var(--text);
 }
 .gto-frequency {
-  color: var(--text-dim);
+  color: var(--text-3);
   font-weight: 400;
   font-size: 0.7rem;
   margin-left: 0.4rem;
 }
 .exploit-target,
 .range-name {
-  color: var(--gold);
+  color: var(--accent);
   font-weight: 600;
 }
 .range-holdings {
-  color: var(--text-dim);
+  color: var(--text-3);
   font-size: 0.68rem;
 }
 .advice-disclaimer {
   padding: 0.55rem 1.1rem;
-  border-top: 1px solid var(--glass-border);
-  color: var(--text-faint);
+  border-top: 1px solid var(--border);
+  color: var(--text-3);
   font-size: 0.58rem;
   text-align: right;
 }
@@ -358,8 +357,7 @@ const generatedTime = computed(() => {
     padding: 0.4rem;
   }
   .advice-panel {
-    max-height: calc(100dvh - 8.2rem);
-    margin-bottom: 7.5rem;
+    max-height: calc(100dvh - 1.5rem);
   }
 }
 </style>

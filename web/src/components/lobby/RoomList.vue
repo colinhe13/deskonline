@@ -11,7 +11,6 @@
       :style="{ '--i': i }"
       @click="$emit('join', room)"
     >
-      <span class="room-accent" aria-hidden="true"></span>
       <div class="room-id">#{{ room.id }}</div>
       <div class="room-info">
         <span>{{ room.playerCount }}/{{ room.maxPlayers }} 人</span>
@@ -44,20 +43,21 @@ defineEmits<{ join: [room: RoomSummary] }>();
 .room-list {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.9rem;
 }
 .empty {
   text-align: center;
-  color: var(--text-dim);
-  padding: 3rem 1rem;
+  color: var(--text-3);
+  padding: 4rem 1rem;
   font-size: var(--fs-sm);
 }
 .empty-suits {
   display: block;
-  font-size: 2rem;
-  letter-spacing: 0.4em;
-  color: var(--text-faint);
-  margin-bottom: 0.75rem;
+  font-size: 1.6rem;
+  letter-spacing: 0.5em;
+  color: var(--text-3);
+  opacity: 0.4;
+  margin-bottom: 0.9rem;
 }
 .room-card {
   position: relative;
@@ -66,17 +66,15 @@ defineEmits<{ join: [room: RoomSummary] }>();
   justify-content: space-between;
   gap: 1rem;
   flex-wrap: wrap;
-  padding: 1rem 1.2rem;
-  background: var(--glass-bg);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-md);
+  padding: 1.15rem 1.4rem;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
   cursor: pointer;
   overflow: hidden;
   box-shadow: var(--shadow-sm);
   animation: card-in 0.45s var(--ease-out) both;
-  animation-delay: calc(var(--i, 0) * 60ms);
+  animation-delay: calc(var(--i, 0) * 50ms);
   transition:
     transform var(--dur-fast) var(--ease-out),
     box-shadow var(--dur-fast) var(--ease-out),
@@ -85,7 +83,7 @@ defineEmits<{ join: [room: RoomSummary] }>();
 @keyframes card-in {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
@@ -95,31 +93,23 @@ defineEmits<{ join: [room: RoomSummary] }>();
 .room-card:hover {
   transform: translateY(-2px);
   box-shadow: var(--shadow-md);
-  border-color: rgba(240, 199, 94, 0.4);
+  border-color: var(--border-strong);
 }
 .room-card:active {
-  transform: translateY(0) scale(0.99);
-}
-.room-accent {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  background: linear-gradient(180deg, var(--gold), var(--gold-strong));
-  opacity: 0.75;
+  transform: translateY(0) scale(0.995);
 }
 .room-id {
-  font-weight: bold;
-  color: var(--gold);
+  font-weight: 600;
+  color: var(--text);
   min-width: 3ch;
+  font-variant-numeric: tabular-nums;
 }
 .room-info {
   display: flex;
   gap: 1rem;
   flex-wrap: wrap;
   font-size: var(--fs-sm);
-  color: var(--text-dim);
+  color: var(--text-2);
 }
 .room-status {
   display: inline-flex;
@@ -128,7 +118,7 @@ defineEmits<{ join: [room: RoomSummary] }>();
   font-size: var(--fs-xs);
   padding: 0.25rem 0.7rem;
   border-radius: var(--radius-pill);
-  font-weight: 600;
+  font-weight: 500;
 }
 .status-dot {
   width: 6px;
@@ -136,19 +126,17 @@ defineEmits<{ join: [room: RoomSummary] }>();
   border-radius: 50%;
 }
 .room-status.waiting {
-  background: rgba(104, 211, 145, 0.14);
+  background: var(--success-soft);
   color: var(--success);
 }
 .room-status.waiting .status-dot {
   background: var(--success);
-  box-shadow: 0 0 6px rgba(104, 211, 145, 0.8);
 }
 .room-status.playing {
-  background: rgba(240, 199, 94, 0.14);
-  color: var(--gold);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 .room-status.playing .status-dot {
-  background: var(--gold);
-  box-shadow: 0 0 6px rgba(240, 199, 94, 0.8);
+  background: var(--accent);
 }
 </style>

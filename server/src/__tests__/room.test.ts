@@ -39,6 +39,27 @@ describe("Room system model", () => {
     expect(room.hostId).toBeNull(); // empty room
   });
 
+  it("host succession skips AI seats when host leaves", () => {
+    const room = makeRoom();
+    room.addPlayer("u1", "P1"); // host
+    room.addPlayer("ai1", "AI_XiaoZhi", true); // earlier entry than u2
+    room.addPlayer("u2", "P2");
+    expect(room.hostId).toBe("u1");
+
+    room.removePlayer("u1");
+    expect(room.hostId).toBe("u2"); // first human by entry order, not ai1
+  });
+
+  it("hostId becomes null when only AI seats remain", () => {
+    const room = makeRoom();
+    room.addPlayer("u1", "P1"); // host
+    room.addPlayer("ai1", "AI_XiaoZhi", true);
+    room.addPlayer("ai2", "AI_XiaoMei", true);
+
+    room.removePlayer("u1");
+    expect(room.hostId).toBeNull(); // never falls onto an AI seat
+  });
+
   it("transferHost moves host to a seated player only", () => {
     const room = makeRoom();
     room.addPlayer("u1", "P1");
@@ -172,6 +193,11 @@ describe("Room system model", () => {
     const s1 = detail.seats.find((s) => s.userId === "u1")!;
     expect(s1.confirmed).toBe(true);
     expect(s1.buyIn).toBe(400);
+    expect(s1.pendingLeave).toBe(false);
+
+    room.queuePendingLeave("u1");
+    const after = room.toDetail();
+    expect(after.seats.find((s) => s.userId === "u1")!.pendingLeave).toBe(true);
   });
 
   it("tracks auto-management and clears it on reconnect", () => {

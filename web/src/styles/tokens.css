@@ -1,44 +1,84 @@
 :root {
-  /* 颜色 */
-  --bg-0: #0a1c12;
-  --bg-1: #12291c;
-  --felt-0: #22704a;
-  --felt-1: #155231;
-  --rail-0: #7a4b26;
-  --rail-1: #4a2c15;
-  --gold: #f0c75e;
-  --gold-strong: #d4a017;
-  --gold-soft: #fbd38d;
-  --text: #f4f1e8;
-  --text-dim: rgba(244, 241, 232, 0.62);
-  --text-faint: rgba(244, 241, 232, 0.38);
-  --danger: #e05252;
-  --info: #4a90d9;
-  --allin: #8b5cf6;
-  --success: #68d391;
-  --glass-bg: rgba(255, 255, 255, 0.07);
-  --glass-border: rgba(255, 255, 255, 0.14);
-  --card-back-0: #2b5797;
-  --card-back-1: #1a3a6b;
+  /* 背景与表面层级：暖白 → 悬浮表面 */
+  --bg-0: #f1eee8;
+  --bg-1: #f8f6f1;
+  --surface-1: #fcfbf8;
+  --surface-2: #ffffff;
+  --surface-sunken: #ebe7df;
 
-  /* 阴影 */
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
-  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.35);
-  --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.45);
-  --shadow-glow-gold: 0 0 12px rgba(240, 199, 94, 0.45);
+  /* 文字层级：深炭 → 灰阶 */
+  --text: #26292e;
+  --text-2: #5d6167;
+  --text-3: #9a9da3;
 
-  /* 圆角 */
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  /* 唯一强调色：克制的靛蓝 */
+  --accent: #5160c2;
+  --accent-strong: #43509f;
+  --accent-soft: rgba(81, 96, 194, 0.1);
+  --accent-ring: rgba(81, 96, 194, 0.22);
+
+  /* 语义色（低饱和） */
+  --danger: #c65a51;
+  --danger-soft: rgba(198, 90, 81, 0.1);
+  --danger-border: rgba(198, 90, 81, 0.35);
+  --success: #3e9b78;
+  --success-soft: rgba(62, 155, 120, 0.12);
+  --info: #5b7fb2;
+  --info-soft: rgba(91, 127, 178, 0.12);
+  --warn: #bd8f3e;
+  --warn-soft: rgba(189, 143, 62, 0.12);
+  --allin: #7a6bc0;
+  --allin-soft: rgba(122, 107, 192, 0.12);
+
+  /* 边框 */
+  --border: rgba(38, 41, 46, 0.08);
+  --border-strong: rgba(38, 41, 46, 0.16);
+
+  /* 跨主题语义表面：遮罩 / 玻璃栏 / 牌桌毡面 / 实心按钮 */
+  --overlay: rgba(38, 41, 46, 0.28);
+  --surface-glass: rgba(255, 255, 255, 0.92);
+  --surface-glass-soft: rgba(255, 255, 255, 0.6);
+  --felt: #f7f7f7;
+  --felt-border: rgba(38, 41, 46, 0.04);
+  --btn-solid: #26292e;
+  --btn-solid-hover: #3a3f46;
+  --on-solid: #ffffff;
+  --badge-muted: rgba(38, 41, 46, 0.4);
+  --badge-muted-soft: rgba(38, 41, 46, 0.28);
+  --glow-fade: rgba(248, 246, 241, 0);
+
+  /* 卡牌：暖白牌面、米色牌背，红黑花色取沉静的经典调 */
+  --card-face: #fffefa;
+  --card-border: rgba(38, 41, 46, 0.1);
+  --card-back-a: #f0ede5;
+  --card-back-b: #e6e2d6;
+  --card-back-stripe: rgba(38, 41, 46, 0.045);
+  --card-pattern: rgba(38, 41, 46, 0.22);
+  --card-red: #c9505f;
+  --card-red-alt: #cd7748;
+  --card-black: #3a414c;
+
+  /* 阴影：几乎不可察觉的悬浮感 */
+  --shadow-sm:
+    0 1px 2px rgba(30, 28, 24, 0.04), 0 2px 8px rgba(30, 28, 24, 0.05);
+  --shadow-md:
+    0 2px 6px rgba(30, 28, 24, 0.05), 0 10px 28px rgba(30, 28, 24, 0.08);
+  --shadow-lg:
+    0 6px 16px rgba(30, 28, 24, 0.06), 0 24px 60px rgba(30, 28, 24, 0.12);
+
+  /* 圆角：统一的软几何家族 */
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
   --radius-pill: 999px;
 
-  /* 动效 */
-  --dur-fast: 150ms;
-  --dur-base: 250ms;
-  --dur-slow: 400ms;
+  /* 动效：平静的物理感 */
+  --dur-fast: 160ms;
+  --dur-base: 240ms;
+  --dur-slow: 420ms;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-spring: cubic-bezier(0.32, 1.2, 0.5, 1);
 
   /* z-index 分层 */
   --z-actionbar: 40;
@@ -49,9 +89,69 @@
   --z-modal: 100;
 
   /* 字号 */
-  --fs-xs: 0.65rem;
-  --fs-sm: 0.8rem;
-  --fs-md: 1rem;
-  --fs-lg: 1.25rem;
-  --fs-xl: 1.6rem;
+  --fs-xs: 0.6875rem;
+  --fs-sm: 0.8125rem;
+  --fs-md: 0.9375rem;
+  --fs-lg: 1.1875rem;
+  --fs-xl: 1.5rem;
+}
+
+/* 深色主题：同一设计语言的暗色表达，经 html[data-theme="dark"] 启用 */
+:root[data-theme="dark"] {
+  --bg-0: #131519;
+  --bg-1: #1a1d22;
+  --surface-1: #1e2127;
+  --surface-2: #25282f;
+  --surface-sunken: #101216;
+
+  --text: #e9eaed;
+  --text-2: #a6aab2;
+  --text-3: #6e737d;
+
+  --accent: #7b8ae6;
+  --accent-strong: #9aa6f0;
+  --accent-soft: rgba(123, 138, 230, 0.14);
+  --accent-ring: rgba(123, 138, 230, 0.3);
+
+  --danger: #e08077;
+  --danger-soft: rgba(224, 128, 119, 0.14);
+  --danger-border: rgba(224, 128, 119, 0.4);
+  --success: #5ec29d;
+  --success-soft: rgba(94, 194, 157, 0.14);
+  --info: #7ea3d4;
+  --info-soft: rgba(126, 163, 212, 0.14);
+  --warn: #d3a95f;
+  --warn-soft: rgba(211, 169, 95, 0.14);
+  --allin: #9d90e0;
+  --allin-soft: rgba(157, 144, 224, 0.16);
+
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+
+  --overlay: rgba(5, 6, 8, 0.55);
+  --surface-glass: rgba(30, 33, 39, 0.92);
+  --surface-glass-soft: rgba(30, 33, 39, 0.6);
+  --felt: #22262d;
+  --felt-border: rgba(255, 255, 255, 0.04);
+  /* 深色下实心按钮反转为浅色，保持“墨色主按钮”的对比逻辑 */
+  --btn-solid: #e9eaed;
+  --btn-solid-hover: #ffffff;
+  --on-solid: #1a1d22;
+  --badge-muted: rgba(255, 255, 255, 0.22);
+  --badge-muted-soft: rgba(255, 255, 255, 0.14);
+  --glow-fade: rgba(26, 29, 34, 0);
+
+  --card-face: #2b2f37;
+  --card-border: rgba(255, 255, 255, 0.12);
+  --card-back-a: #23272e;
+  --card-back-b: #1b1e24;
+  --card-back-stripe: rgba(255, 255, 255, 0.05);
+  --card-pattern: rgba(255, 255, 255, 0.2);
+  --card-red: #e2707d;
+  --card-red-alt: #df9a6d;
+  --card-black: #c6cdd8;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2), 0 2px 8px rgba(0, 0, 0, 0.24);
+  --shadow-md: 0 2px 6px rgba(0, 0, 0, 0.24), 0 10px 28px rgba(0, 0, 0, 0.32);
+  --shadow-lg: 0 6px 16px rgba(0, 0, 0, 0.28), 0 24px 60px rgba(0, 0, 0, 0.4);
 }

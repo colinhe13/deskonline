@@ -52,8 +52,8 @@ const cardStyle = computed(() => {
 
 <style scoped>
 .card {
-  width: 40px;
-  height: 56px;
+  width: 34px;
+  height: 48px;
   border-radius: 6px;
   perspective: 200px;
   flex-shrink: 0;
@@ -79,54 +79,38 @@ const cardStyle = computed(() => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  font-weight: bold;
-  color: #fff;
+  font-weight: 600;
   overflow: hidden;
 }
 .card-front {
-  background:
-    linear-gradient(
-      160deg,
-      rgba(255, 255, 255, 0.35) 0%,
-      rgba(255, 255, 255, 0) 42%
-    ),
-    var(--card-color, #2563eb);
-  border: 1px solid rgba(0, 0, 0, 0.3);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
-}
-.card-front::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  pointer-events: none;
+  background: var(--card-face);
+  color: var(--card-color, var(--text));
+  border: 1px solid var(--card-border);
+  box-shadow: 0 1px 3px rgba(30, 28, 24, 0.1);
 }
 .card-back-face {
   transform: rotateY(180deg);
   background:
     repeating-linear-gradient(
       45deg,
-      rgba(255, 255, 255, 0.05) 0 3px,
+      var(--card-back-stripe) 0 3px,
       transparent 3px 6px
     ),
-    linear-gradient(160deg, var(--card-back-0), var(--card-back-1));
-  border: 1px solid var(--card-back-1);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+    linear-gradient(160deg, var(--card-back-a), var(--card-back-b));
+  border: 1px solid var(--card-border);
+  box-shadow: 0 1px 3px rgba(30, 28, 24, 0.1);
 }
 .card-pattern {
-  font-size: 1.5rem;
-  color: rgba(255, 255, 255, 0.65);
+  font-size: 1.2rem;
+  color: var(--card-pattern);
 }
 .card-rank {
   font-size: 0.9rem;
   line-height: 1;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
 }
 .card-suit {
   font-size: 1.1rem;
   line-height: 1;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
 }
 
 .card-deal .card-inner {
@@ -138,7 +122,7 @@ const cardStyle = computed(() => {
 @keyframes card-deal-in {
   from {
     opacity: 0;
-    transform: translateY(-16px) scale(0.7);
+    transform: translateY(-14px) scale(0.75);
   }
   to {
     opacity: 1;
@@ -158,14 +142,14 @@ const cardStyle = computed(() => {
 
 @media (max-width: 768px) {
   .card {
-    width: 32px;
-    height: 44px;
+    width: 27px;
+    height: 38px;
   }
   .card-rank {
-    font-size: 0.75rem;
+    font-size: 0.68rem;
   }
   .card-suit {
-    font-size: 0.9rem;
+    font-size: 0.8rem;
   }
 }
 </style>
