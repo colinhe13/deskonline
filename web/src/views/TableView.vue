@@ -175,6 +175,7 @@
           :my-user-id="game.myUserId"
           :hand-result="game.handResult"
           :is-viewer-host="isHost"
+          :overlay-open="tableOverlayOpen"
           @sit="handleSitDown"
           @show-profile="(uid) => (profileUserId = uid)"
         />
@@ -484,6 +485,20 @@ const settingsForm = computed(() => ({
   minBuyIn: game.room?.minBuyIn ?? 150,
   maxBuyIn: game.room?.maxBuyIn ?? 750,
 }));
+
+// 抽屉/建议/弹窗打开时，3D 侧释放指针捕获，不抢焦点、不拦截表单。
+const tableOverlayOpen = computed(
+  () =>
+    chatOpen.value ||
+    advice.open ||
+    showSettings.value ||
+    showTransfer.value ||
+    showAiPicker.value ||
+    emptySeatMenuIndex.value !== null ||
+    !!profileUserId.value ||
+    needConfirmBuyIn.value ||
+    showQueueBuyIn.value,
+);
 
 const canRevealCards = computed(
   () =>

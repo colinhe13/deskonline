@@ -1,0 +1,489 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mount } from "@vue/test-utils";
+import { nextTick } from "vue";
+import Table3DScene from "../components/table/three/Table3DScene.vue";
+import type {
+  SeatAnchor,
+  Table3DModel,
+  Table3DSceneHandle,
+  Table3DSceneOptions,
+} from "../table3d/types";
+
+const h = vi.hoisted(() => {
+  const scene = {
+    created: 0,
+    disposed: 0,
+    updates: 0,
+    renders: 0,
+    resizes: 0,
+    cameras: [] as { yaw: number; pitch: number }[],
+    contextLost: null as null | (() => void),
+    anchors: [] as SeatAnchor[],
+  };
+  const loader: {
+    impl: () => Promise<{
+      createTable3DScene: (o: Table3DSceneOptions) => Table3DSceneHandle;
+    }>;
+  } = {
+    impl: async () => ({
+      createTable3DScene: () => {
+        throw new Error("loader impl not set");
+      },
+    }),
+  };
+  return { scene, loader };
+});
+
+vi.mock("../table3d/loader", () => ({
+  loadTable3DScene: () => h.loader.impl(),
+}));
+
+function makeModel(overrides: Partial<Table3DModel> = {}): Table3DModel {
+  return {
+    maxPlayers: 4,
+    mySeatIndex: 0,
+    pot: 400,
+    phase: "flop",
+    handNumber: 7,
+    communityCards: [{ rank: "K", suit: "spades" }],
+    totalChipsPlusPot: 8460,
+    seats: [
+      {
+        seatIndex: 0,
+        relativeIndex: 0,
+        pose: { x: 0, z: 1.53, rotationY: Math.PI },
+        userId: "me",
+        username: "me",
+        chips: 2000,
+        bet: 0,
+        folded: false,
+        allIn: false,
+        isDealer: true,
+        isCurrent: false,
+        isWinner: false,
+        isMe: true,
+        autoManaged: false,
+        pendingLeave: false,
+        reserved: false,
+        cardBacks: 0,
+        cards: [
+          { rank: "A", suit: "spades" },
+          { rank: "K", suit: "hearts" },
+        ],
+        selectable: false,
+      },
+      {
+        seatIndex: 1,
+        relativeIndex: 1,
+        pose: { x: -2, z: 0, rotationY: 1 },
+        userId: "other",
+        username: "小夏",
+        chips: 1960,
+        bet: 100,
+        folded: false,
+        allIn: false,
+        isDealer: false,
+        isCurrent: true,
+        isWinner: false,
+        isMe: false,
+        autoManaged: false,
+        pendingLeave: false,
+        reserved: false,
+        cardBacks: 2,
+        cards: [],
+        selectable: false,
+      },
+      {
+        seatIndex: 2,
+        relativeIndex: 2,
+        pose: { x: 0, z: -1.53, rotationY: 0 },
+        userId: null,
+        username: null,
+        chips: 0,
+        bet: 0,
+        folded: false,
+        allIn: false,
+        isDealer: false,
+        isCurrent: false,
+        isWinner: false,
+        isMe: false,
+        autoManaged: false,
+        pendingLeave: false,
+        reserved: false,
+        cardBacks: 0,
+        cards: [],
+        selectable: true,
+      },
+      {
+        seatIndex: 3,
+        relativeIndex: 3,
+        pose: { x: 2, z: 0, rotationY: -1 },
+        userId: null,
+        username: null,
+        chips: 0,
+        bet: 0,
+        folded: false,
+        allIn: false,
+        isDealer: false,
+        isCurrent: false,
+        isWinner: false,
+        isMe: false,
+        autoManaged: false,
+        pendingLeave: false,
+        reserved: true,
+        cardBacks: 0,
+        cards: [],
+        selectable: false,
+      },
+    ],
+    ...overrides,
+  };
+}
+
+function resetSceneState() {
+  h.scene.created = 0;
+  h.scene.disposed = 0;
+  h.scene.updates = 0;
+  h.scene.renders = 0;
+  h.scene.resizes = 0;
+  h.scene.cameras = [];
+  h.scene.contextLost = null;
+  h.scene.anchors = [{ seatIndex: 2, x: 100, y: 100, radius: 40 }];
+}
+
+function useFakeScene() {
+  h.loader.impl = async () => ({
+    createTable3DScene: (options: Table3DSceneOptions) => {
+      h.scene.created += 1;
+      h.scene.contextLost = options.onContextLost;
+      return {
+        update: () => {
+          h.scene.updates += 1;
+        },
+        setCamera: (camera) => {
+          h.scene.cameras.push(camera);
+        },
+        hitAnchors: () => h.scene.anchors,
+        resize: () => {
+          h.scene.resizes += 1;
+        },
+        render: () => {
+          h.scene.renders += 1;
+        },
+        dispose: () => {
+          h.scene.disposed += 1;
+        },
+      };
+    },
+  });
+}
+
+async function mountScene(props: { overlayOpen?: boolean } = {}) {
+  const wrapper = mount(Table3DScene, {
+    props: { model: makeModel(), overlayOpen: props.overlayOpen ?? false },
+    attachTo: document.body,
+  });
+  await nextTick();
+  await Promise.resolve();
+  await nextTick();
+  return wrapper;
+}
+
+beforeEach(() => {
+  resetSceneState();
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+    {} as never,
+  );
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  document.body.innerHTML = "";
+});
+
+describe("B 四路故障注入：都回退并给出可继续游戏的信号", () => {
+  it("导入失败 → import-failed，且不创建渲染器", async () => {
+    h.loader.impl = async () => {
+      throw new Error("chunk load failed");
+    };
+    const wrapper = await mountScene();
+    expect(wrapper.emitted("fallback")?.[0]).toEqual(["import-failed"]);
+    expect(h.scene.created).toBe(0);
+    expect(wrapper.emitted("ready")).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it("无 WebGL（getContext 返回 null）→ no-webgl，且不创建渲染器", async () => {
+    useFakeScene();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    const wrapper = await mountScene();
+    expect(wrapper.emitted("fallback")?.[0]).toEqual(["no-webgl"]);
+    expect(h.scene.created).toBe(0);
+    wrapper.unmount();
+  });
+
+  it("上下文丢失 → context-lost，并释放已建场景", async () => {
+    useFakeScene();
+    const wrapper = await mountScene();
+    expect(wrapper.emitted("ready")).toHaveLength(1);
+    expect(h.scene.created).toBe(1);
+
+    h.scene.contextLost?.();
+    await nextTick();
+    expect(wrapper.emitted("fallback")?.[0]).toEqual(["context-lost"]);
+    expect(h.scene.disposed).toBe(1);
+    wrapper.unmount();
+  });
+
+  it("超过 5 秒仍未就绪 → timeout，迟到成功不夺回画面", async () => {
+    vi.useFakeTimers();
+    // 场景模块 6 秒后才解析：先触发 5 秒超时，再验证迟到的成功被丢弃。
+    h.loader.impl = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 6000));
+      return {
+        createTable3DScene: () => {
+          h.scene.created += 1;
+          return {
+            update: () => {},
+            setCamera: () => {},
+            hitAnchors: () => [],
+            resize: () => {},
+            render: () => {},
+            dispose: () => {
+              h.scene.disposed += 1;
+            },
+          };
+        },
+      };
+    };
+    const wrapper = mount(Table3DScene, {
+      props: { model: makeModel() },
+      attachTo: document.body,
+    });
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(5001);
+    await nextTick();
+    expect(wrapper.emitted("fallback")?.[0]).toEqual(["timeout"]);
+
+    // 迟到的模块解析不得再创建渲染器或发 ready。
+    await vi.advanceTimersByTimeAsync(2000);
+    await nextTick();
+    expect(wrapper.emitted("ready")).toBeUndefined();
+    expect(h.scene.created).toBe(0);
+    wrapper.unmount();
+  });
+
+  it("回退后不再重试：同一挂载内不会再次加载场景", async () => {
+    h.loader.impl = async () => {
+      throw new Error("boom");
+    };
+    const wrapper = await mountScene();
+    expect(wrapper.emitted("fallback")).toHaveLength(1);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    await nextTick();
+    expect(wrapper.emitted("fallback")).toHaveLength(1);
+    expect(h.scene.created).toBe(0);
+    wrapper.unmount();
+  });
+});
+
+describe("B 卸载无残留", () => {
+  it("卸载后停帧循环、解绑监听、释放场景与画布，重挂不叠加", async () => {
+    useFakeScene();
+    const addSpy = vi.spyOn(window, "addEventListener");
+    const removeSpy = vi.spyOn(window, "removeEventListener");
+    const docAdd = vi.spyOn(document, "addEventListener");
+    const docRemove = vi.spyOn(document, "removeEventListener");
+    const cancelSpy = vi.spyOn(window, "cancelAnimationFrame");
+
+    const first = await mountScene();
+    expect(first.find("canvas").exists()).toBe(true);
+    expect(h.scene.renders).toBeGreaterThan(0);
+    const windowAdds = addSpy.mock.calls.length;
+    const docAdds = docAdd.mock.calls.length;
+
+    first.unmount();
+    expect(h.scene.disposed).toBe(1);
+    expect(cancelSpy).toHaveBeenCalled();
+    expect(addSpy.mock.calls.length - removeSpy.mock.calls.length).toBe(0);
+    expect(docAdd.mock.calls.length - docRemove.mock.calls.length).toBe(0);
+    expect(document.querySelectorAll("canvas")).toHaveLength(0);
+
+    const second = await mountScene();
+    second.unmount();
+    expect(h.scene.created).toBe(2);
+    expect(h.scene.disposed).toBe(2);
+    // 第二轮没有叠加更多监听。
+    expect(addSpy.mock.calls.length).toBe(windowAdds * 2);
+    expect(docAdd.mock.calls.length).toBe(docAdds * 2);
+    expect(addSpy.mock.calls.length - removeSpy.mock.calls.length).toBe(0);
+  });
+});
+
+describe("B 点击与拖动：只认同点短按", () => {
+  async function ready() {
+    useFakeScene();
+    const wrapper = await mountScene();
+    await nextTick();
+    return wrapper;
+  }
+
+  it("短按空位且可点 → 选座；短按已占位 → 查看画像", async () => {
+    const wrapper = await ready();
+    h.scene.anchors = [
+      { seatIndex: 2, x: 100, y: 100, radius: 40 },
+      { seatIndex: 1, x: 200, y: 100, radius: 40 },
+    ];
+    const canvas = wrapper.find("canvas");
+    await canvas.trigger("pointerdown", {
+      clientX: 100,
+      clientY: 100,
+      pointerId: 1,
+    });
+    await canvas.trigger("pointerup", {
+      clientX: 102,
+      clientY: 101,
+      pointerId: 1,
+    });
+    expect(wrapper.emitted("sit")?.[0]).toEqual([2]);
+
+    await canvas.trigger("pointerdown", {
+      clientX: 200,
+      clientY: 100,
+      pointerId: 2,
+    });
+    await canvas.trigger("pointerup", {
+      clientX: 200,
+      clientY: 100,
+      pointerId: 2,
+    });
+    expect(wrapper.emitted("show-profile")?.[0]).toEqual(["other"]);
+    wrapper.unmount();
+  });
+
+  it("拖动超过 8px 不触发选座/画像，只转视角", async () => {
+    const wrapper = await ready();
+    const canvas = wrapper.find("canvas");
+    await canvas.trigger("pointerdown", {
+      clientX: 100,
+      clientY: 100,
+      pointerId: 3,
+    });
+    await canvas.trigger("pointermove", {
+      clientX: 140,
+      clientY: 100,
+      pointerId: 3,
+    });
+    await canvas.trigger("pointerup", {
+      clientX: 140,
+      clientY: 100,
+      pointerId: 3,
+    });
+    expect(wrapper.emitted("sit")).toBeUndefined();
+    expect(wrapper.emitted("show-profile")).toBeUndefined();
+    const yaw = h.scene.cameras.at(-1)?.yaw ?? 0;
+    expect(yaw).toBeGreaterThan(0);
+    wrapper.unmount();
+  });
+
+  it("按下与抬起落在不同座位 → 不触发任何操作", async () => {
+    const wrapper = await ready();
+    h.scene.anchors = [
+      { seatIndex: 2, x: 100, y: 100, radius: 40 },
+      { seatIndex: 1, x: 125, y: 100, radius: 40 },
+    ];
+    const canvas = wrapper.find("canvas");
+    await canvas.trigger("pointerdown", {
+      clientX: 100,
+      clientY: 100,
+      pointerId: 4,
+    });
+    await canvas.trigger("pointerup", {
+      clientX: 122,
+      clientY: 100,
+      pointerId: 4,
+    });
+    expect(wrapper.emitted("sit")).toBeUndefined();
+    expect(wrapper.emitted("show-profile")).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it("弹层打开时不再响应点选，也不开始看牌", async () => {
+    const wrapper = await ready();
+    await wrapper.setProps({ overlayOpen: true });
+    const canvas = wrapper.find("canvas");
+    await canvas.trigger("pointerdown", {
+      clientX: 100,
+      clientY: 100,
+      pointerId: 5,
+    });
+    await canvas.trigger("pointerup", {
+      clientX: 100,
+      clientY: 100,
+      pointerId: 5,
+    });
+    expect(wrapper.emitted("sit")).toBeUndefined();
+    // 看牌按钮在弹层打开时被拒绝
+    await wrapper.find(".hud-peek").trigger("pointerdown");
+    expect(wrapper.find(".hud-peek").classes()).not.toContain("is-active");
+    wrapper.unmount();
+  });
+
+  it("按住看牌只改相机，松开恢复 21°；不写任何消息", async () => {
+    const wrapper = await ready();
+    const peekButton = wrapper.find(".hud-peek");
+    await peekButton.trigger("pointerdown");
+    expect(peekButton.classes()).toContain("is-active");
+    const peekPitch = h.scene.cameras.at(-1)?.pitch ?? 0;
+    expect(peekPitch).toBeGreaterThan(0.7);
+
+    await peekButton.trigger("pointerup");
+    const restored = h.scene.cameras.at(-1)?.pitch ?? 0;
+    expect(restored).toBeLessThan(0.5);
+    wrapper.unmount();
+  });
+
+  it("换手与窗口失焦都会清掉看牌态", async () => {
+    const wrapper = await ready();
+    await wrapper.find(".hud-peek").trigger("pointerdown");
+    expect(wrapper.find(".hud-peek").classes()).toContain("is-active");
+
+    await wrapper.setProps({ model: makeModel({ handNumber: 8 }) });
+    await nextTick();
+    expect(wrapper.find(".hud-peek").classes()).not.toContain("is-active");
+
+    await wrapper.find(".hud-peek").trigger("pointerdown");
+    window.dispatchEvent(new Event("blur"));
+    await nextTick();
+    expect(wrapper.find(".hud-peek").classes()).not.toContain("is-active");
+    wrapper.unmount();
+  });
+
+  it("回正按钮：偏航在约 200ms 内回到 0", async () => {
+    const wrapper = await ready();
+    const canvas = wrapper.find("canvas");
+    await canvas.trigger("pointerdown", {
+      clientX: 100,
+      clientY: 100,
+      pointerId: 6,
+    });
+    await canvas.trigger("pointermove", {
+      clientX: 180,
+      clientY: 100,
+      pointerId: 6,
+    });
+    await canvas.trigger("pointerup", {
+      clientX: 180,
+      clientY: 100,
+      pointerId: 6,
+    });
+    expect(h.scene.cameras.at(-1)?.yaw).toBeGreaterThan(0.2);
+
+    await wrapper.find(".hud-reset").trigger("click");
+    await new Promise((resolve) => setTimeout(resolve, 260));
+    expect(h.scene.cameras.at(-1)?.yaw ?? 1).toBe(0);
+    wrapper.unmount();
+  });
+});
