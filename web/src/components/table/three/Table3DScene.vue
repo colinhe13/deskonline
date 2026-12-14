@@ -37,7 +37,7 @@ import {
 import {
   SCENE_LOAD_TIMEOUT_MS,
   classifySceneError,
-  probeWebgl,
+  probeWebglSupport,
 } from "../../../table3d/failure";
 import {
   Table3DGesture,
@@ -266,6 +266,12 @@ async function init(): Promise<void> {
     if (!disposed && token === loadToken && !ready.value) failWith("timeout");
   }, SCENE_LOAD_TIMEOUT_MS);
 
+  // B2：先探测再下载 —— 没有 WebGL 的机器零分包请求。
+  if (!probeWebglSupport()) {
+    failWith("no-webgl");
+    return;
+  }
+
   let module: Awaited<ReturnType<typeof loadTable3DScene>>;
   try {
     module = await loadTable3DScene();
@@ -278,10 +284,6 @@ async function init(): Promise<void> {
   if (loadTimer) {
     clearTimeout(loadTimer);
     loadTimer = null;
-  }
-  if (!probeWebgl(canvas)) {
-    failWith("no-webgl");
-    return;
   }
   try {
     scene = module.createTable3DScene({
@@ -310,6 +312,14 @@ watch(
       stopPeek();
     }
     scene?.update(next);
+  },
+);
+
+watch(
+  () => props.model.mySeatIndex,
+  (next, prev) => {
+    // 同 handNumber 下换座/换人：视角所属的座位变了，看牌态必须立即失效。
+    if (next !== prev) stopPeek();
   },
 );
 

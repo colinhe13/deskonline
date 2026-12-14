@@ -91,7 +91,7 @@ describe("B 九座定位：(i - S + N) % N，不按在线人数重排", () => {
   });
 });
 
-describe("B 相机：左右各约 38°、回正约 200ms、看牌下俯 47°", () => {
+describe("B 相机：左右各约 38°、回正约 200ms、看牌下俯 50°", () => {
   it("拖动被限制在 ±38°", () => {
     expect(CAMERA_YAW_LIMIT).toBeCloseTo((38 * Math.PI) / 180, 6);
     expect(clampYaw(10)).toBeCloseTo(CAMERA_YAW_LIMIT, 9);
@@ -112,7 +112,8 @@ describe("B 相机：左右各约 38°、回正约 200ms、看牌下俯 47°", (
     expect(CAMERA_RESET_MS).toBe(200);
   });
 
-  it("看牌只改本机下俯角：21° → 47°，偏航不变", () => {
+  // 方案 §3.2 记 21°/47°，按「牌面可读优先」上调为实测值 24°/50°（授权偏离，见返修单 T1）。
+  it("看牌只改本机下俯角：24° → 50°（方案 §3.2 记 21°/47°，按牌面可读优先上调），偏航不变", () => {
     const base = cameraState(0.2, false);
     const peek = cameraState(0.2, true);
     expect(base.pitch).toBeCloseTo(CAMERA_PITCH_BASE, 9);

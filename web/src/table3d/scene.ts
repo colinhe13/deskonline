@@ -135,7 +135,10 @@ function plateTexture(seat: Table3DSeat): THREE.CanvasTexture {
   return toTexture(canvas);
 }
 
-/** 只释放几何与材质；贴图统一在 dispose 时释放，避免重建时把仍在用的贴图销毁。 */
+/**
+ * 只释放几何与材质；贴图按生命周期分组释放：
+ * 每轮重建的贴图由 `releaseRoundTextures()` 回收，跨轮共享的牌背贴图只在整体 dispose 时释放。
+ */
 function disposeNode(node: THREE.Object3D): void {
   node.traverse((child) => {
     const mesh = child as THREE.Mesh;
@@ -154,12 +157,14 @@ export function createTable3DScene(
   options: Table3DSceneOptions,
 ): Table3DSceneHandle {
   const { canvas } = options;
-  const renderer = new THREE.WebGLRenderer({
-    canvas,
-    antialias: true,
-    alpha: false,
-    powerPreference: "low-power",
-  });
+  const renderer = options.createRenderer
+    ? options.createRenderer(canvas)
+    : new THREE.WebGLRenderer({
+        canvas,
+        antialias: true,
+        alpha: false,
+        powerPreference: "low-power",
+      });
   renderer.setClearColor(0x19182b, 1);
 
   const scene = new THREE.Scene();
@@ -182,7 +187,30 @@ export function createTable3DScene(
   const root = new THREE.Group();
   scene.add(root);
 
-  const textures: THREE.Texture[] = [];
+  // 贴图分两组：每轮重建创建的（卡面/名牌）与跨轮共享的（牌背）。
+  const roundTextures: THREE.Texture[] = [];
+  const sharedTextures: THREE.Texture[] = [];
+  let roundCreated = 0;
+  let roundDisposed = 0;
+  let sharedDisposed = 0;
+
+  function trackRound(texture: THREE.CanvasTexture): THREE.CanvasTexture {
+    roundTextures.push(texture);
+    roundCreated += 1;
+    return texture;
+  }
+
+  /**
+   * 释放「本轮创建」的贴图（卡面 / 座位名牌）。
+   * 跨轮共享的牌背贴图与 chipMaterials 不在这里处理，避免每次重建抖动。
+   */
+  function releaseRoundTextures(): void {
+    for (const texture of roundTextures) {
+      texture.dispose();
+      roundDisposed += 1;
+    }
+    roundTextures.length = 0;
+  }
 
   // 桌面竖向分层：毡面在 TABLE_TOP_Y，桌沿是更低的椭圆环，卡牌/筹码浮在毡面之上。
   const felt = new THREE.Mesh(
@@ -231,7 +259,7 @@ export function createTable3DScene(
   root.add(betLine);
 
   const backTexture = cardBackTexture();
-  textures.push(backTexture);
+  sharedTextures.push(backTexture);
   // 他人牌背共用一份材质（只表达“有几张”，不表达牌值）。
   const backMaterial = new THREE.MeshStandardMaterial({
     map: backTexture,
@@ -316,8 +344,7 @@ export function createTable3DScene(
   function cardMesh(card: Table3DCard | undefined): THREE.Mesh {
     let material: THREE.MeshStandardMaterial;
     if (card) {
-      const texture = cardFaceTexture(card);
-      textures.push(texture);
+      const texture = trackRound(cardFaceTexture(card));
       material = new THREE.MeshStandardMaterial({
         map: texture,
         roughness: 0.65,
@@ -405,8 +432,7 @@ export function createTable3DScene(
       }
       seatGroup.add(group);
 
-      const texture = plateTexture(seat);
-      textures.push(texture);
+      const texture = trackRound(plateTexture(seat));
       const plate = new THREE.Mesh(
         new THREE.PlaneGeometry(0.52, 0.2),
         new THREE.MeshStandardMaterial({
@@ -477,6 +503,8 @@ export function createTable3DScene(
   }
 
   function rebuild(): void {
+    // 全量重建前先回收上一轮的贴图，否则每个快照都会永久留下一批 GPU 贴图。
+    releaseRoundTextures();
     renderSeats();
     renderChips();
     renderCards();
@@ -536,6 +564,16 @@ export function createTable3DScene(
       billboardPlates();
       renderer.render(scene, camera);
     },
+    textureStats() {
+      return {
+        roundLive: roundTextures.length,
+        roundCreated,
+        roundDisposed,
+        sharedLive: sharedTextures.length,
+        sharedCreated: sharedTextures.length + sharedDisposed,
+        sharedDisposed,
+      };
+    },
     dispose() {
       canvas.removeEventListener("webglcontextlost", onContextLost, false);
       clearGroup(community);
@@ -543,8 +581,12 @@ export function createTable3DScene(
       clearGroup(seatGroup);
       clearGroup(plateGroup);
       clearGroup(chipGroup);
-      for (const texture of textures) texture.dispose();
-      textures.length = 0;
+      releaseRoundTextures();
+      for (const texture of sharedTextures) {
+        texture.dispose();
+        sharedDisposed += 1;
+      }
+      sharedTextures.length = 0;
       railMaterial.dispose();
       handMaterial.dispose();
       for (const material of chipMaterials) material.dispose();

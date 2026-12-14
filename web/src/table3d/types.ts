@@ -1,3 +1,4 @@
+import type { WebGLRenderer } from "three";
 import type { PokerCard } from "../stores/game";
 
 /** 座位朝向与位置（桌心为原点，Y 向上，本人位于正 Z）。 */
@@ -75,6 +76,16 @@ export interface Table3DCameraState {
  * 动态加载得到的场景模块必须实现的接口。
  * 场景只负责“按快照显示”，不得发网络消息、读 Pinia 或持有房间状态。
  */
+/** 贴图计数口（B3 回归用）：区分「每轮重建」与「跨轮共享」两组生命周期。 */
+export interface Table3DTextureStats {
+  roundLive: number;
+  roundCreated: number;
+  roundDisposed: number;
+  sharedLive: number;
+  sharedCreated: number;
+  sharedDisposed: number;
+}
+
 export interface Table3DSceneHandle {
   update(model: Table3DModel): void;
   setCamera(state: Table3DCameraState): void;
@@ -83,12 +94,16 @@ export interface Table3DSceneHandle {
   resize(width: number, height: number): void;
   render(): void;
   dispose(): void;
+  /** 贴图计数（可选：只为可观测性存在，不参与渲染逻辑）。 */
+  textureStats?: () => Table3DTextureStats;
 }
 
 export interface Table3DSceneOptions {
   canvas: HTMLCanvasElement;
   model: Table3DModel;
   onContextLost: () => void;
+  /** 测试注入点：默认用 `new THREE.WebGLRenderer`，用例里可换成不碰 GL 的替身。 */
+  createRenderer?: (canvas: HTMLCanvasElement) => WebGLRenderer;
 }
 
 export type Table3DSceneFactory = (

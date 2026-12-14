@@ -14,6 +14,7 @@ const h = vi.hoisted(() => {
   const scene = {
     created: 0,
     disposed: 0,
+    loads: 0,
     updates: 0,
     renders: 0,
     resizes: 0,
@@ -144,6 +145,7 @@ function makeModel(overrides: Partial<Table3DModel> = {}): Table3DModel {
 function resetSceneState() {
   h.scene.created = 0;
   h.scene.disposed = 0;
+  h.scene.loads = 0;
   h.scene.updates = 0;
   h.scene.renders = 0;
   h.scene.resizes = 0;
@@ -153,30 +155,33 @@ function resetSceneState() {
 }
 
 function useFakeScene() {
-  h.loader.impl = async () => ({
-    createTable3DScene: (options: Table3DSceneOptions) => {
-      h.scene.created += 1;
-      h.scene.contextLost = options.onContextLost;
-      return {
-        update: () => {
-          h.scene.updates += 1;
-        },
-        setCamera: (camera) => {
-          h.scene.cameras.push(camera);
-        },
-        hitAnchors: () => h.scene.anchors,
-        resize: () => {
-          h.scene.resizes += 1;
-        },
-        render: () => {
-          h.scene.renders += 1;
-        },
-        dispose: () => {
-          h.scene.disposed += 1;
-        },
-      };
-    },
-  });
+  h.loader.impl = async () => {
+    h.scene.loads += 1;
+    return {
+      createTable3DScene: (options: Table3DSceneOptions) => {
+        h.scene.created += 1;
+        h.scene.contextLost = options.onContextLost;
+        return {
+          update: () => {
+            h.scene.updates += 1;
+          },
+          setCamera: (camera) => {
+            h.scene.cameras.push(camera);
+          },
+          hitAnchors: () => h.scene.anchors,
+          resize: () => {
+            h.scene.resizes += 1;
+          },
+          render: () => {
+            h.scene.renders += 1;
+          },
+          dispose: () => {
+            h.scene.disposed += 1;
+          },
+        };
+      },
+    };
+  };
 }
 
 async function mountScene(props: { overlayOpen?: boolean } = {}) {
@@ -215,11 +220,13 @@ describe("B 四路故障注入：都回退并给出可继续游戏的信号", ()
     wrapper.unmount();
   });
 
-  it("无 WebGL（getContext 返回 null）→ no-webgl，且不创建渲染器", async () => {
+  it("无 WebGL（getContext 返回 null）→ no-webgl，且不下载场景分包", async () => {
     useFakeScene();
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     const wrapper = await mountScene();
     expect(wrapper.emitted("fallback")?.[0]).toEqual(["no-webgl"]);
+    // B2：探测在建包之前，无 WebGL 时不该产生任何 3D 分包请求。
+    expect(h.scene.loads).toBe(0);
     expect(h.scene.created).toBe(0);
     wrapper.unmount();
   });
@@ -431,7 +438,8 @@ describe("B 点击与拖动：只认同点短按", () => {
     wrapper.unmount();
   });
 
-  it("按住看牌只改相机，松开恢复 21°；不写任何消息", async () => {
+  // 实值 24° ↔ 50°；方案 §3.2 记 21°/47°，按「牌面可读优先」上调（授权偏离）。
+  it("按住看牌只改相机，松开恢复 24°（方案记 21°，按牌面可读优先上调）；不写任何消息", async () => {
     const wrapper = await ready();
     const peekButton = wrapper.find(".hud-peek");
     await peekButton.trigger("pointerdown");
@@ -458,6 +466,22 @@ describe("B 点击与拖动：只认同点短按", () => {
     window.dispatchEvent(new Event("blur"));
     await nextTick();
     expect(wrapper.find(".hud-peek").classes()).not.toContain("is-active");
+    wrapper.unmount();
+  });
+
+  it("同一 handNumber 下换身份（mySeatIndex 变）也会清掉看牌态", async () => {
+    const wrapper = await ready();
+    const peekButton = wrapper.find(".hud-peek");
+    await peekButton.trigger("pointerdown");
+    expect(peekButton.classes()).toContain("is-active");
+    expect(h.scene.cameras.at(-1)?.pitch ?? 0).toBeGreaterThan(0.7);
+
+    // 只换身份、牌局号不变：座位视角已变，看牌态必须立即失效。
+    await wrapper.setProps({ model: makeModel({ mySeatIndex: 2 }) });
+    await nextTick();
+
+    expect(wrapper.find(".hud-peek").classes()).not.toContain("is-active");
+    expect(h.scene.cameras.at(-1)?.pitch ?? 0).toBeLessThan(0.5);
     wrapper.unmount();
   });
 
