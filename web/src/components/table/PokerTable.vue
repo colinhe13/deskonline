@@ -5,21 +5,16 @@
         v-for="seat in mergedSeats"
         :key="seat.index"
         class="seat-position"
-        :class="{
-          selectable:
-            !seat.userId &&
-            !seat.pendingReservation &&
-            (canMoveSeats || isViewerHost),
-        }"
+        :class="{ selectable: isSeatSelectable(seat) }"
         :style="seatStyle(seat.index)"
         @click="onSeatClick(seat)"
       >
         <PlayerSeat
           :seat="seat"
-          :is-host="seat.userId === room?.hostId"
-          :is-me="seat.userId === myUserId"
-          :is-current="isCurrentSeat(seat)"
-          :is-winner="isWinner(seat)"
+          :is-host="seat.isHost"
+          :is-me="seat.isMe"
+          :is-current="seat.isCurrent"
+          :is-winner="seat.isWinner"
           :can-remove-ai="!!isViewerHost && !!seat.isAi"
           @show-profile="onShowProfile(seat)"
         />
@@ -35,15 +30,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import type {
-  RoomDetail,
-  PokerState,
-  SeatInfo,
-  PokerPlayer,
-  HandResultInfo,
-  PendingSeatReservationInfo,
-} from "../../stores/game";
+import { onMounted, onUnmounted, ref, watch } from "vue";
+import type { RoomDetail, PokerState, HandResultInfo } from "../../stores/game";
+import {
+  useTablePresentation,
+  type PresentationSeat,
+} from "../../composables/useTablePresentation";
 import PlayerSeat from "./PlayerSeat.vue";
 import CommunityCards from "./CommunityCards.vue";
 import PotDisplay from "./PotDisplay.vue";
@@ -62,71 +54,17 @@ const emit = defineEmits<{
   "show-profile": [userId: string];
 }>();
 
-function onShowProfile(seat: MergedSeat) {
+// 座位合并、行动者/赢家、空位可点性、在手与牌背判定都在共享展示层里，
+// 本组件只负责经典桌的布局、几何与筹码动画。
+const { mergedSeats, isSeatSelectable } = useTablePresentation(props);
+
+function onShowProfile(seat: PresentationSeat) {
   if (seat.userId) emit("show-profile", seat.userId);
 }
 
-const isViewerSpectator = computed(
-  () =>
-    !!props.myUserId &&
-    !!props.room?.spectators?.some((s) => s.userId === props.myUserId),
-);
-
-const canMoveSeats = computed(
-  () =>
-    !!props.myUserId &&
-    !props.room?.pendingSeatReservations?.some(
-      (reservation) => reservation.userId === props.myUserId,
-    ) &&
-    ((props.room?.status === "waiting" &&
-      (!!props.room?.seats.some((s) => s.userId === props.myUserId) ||
-        isViewerSpectator.value)) ||
-      (props.room?.status === "playing" && isViewerSpectator.value)),
-);
-
-function onSeatClick(seat: MergedSeat) {
-  if (
-    !seat.userId &&
-    !seat.pendingReservation &&
-    (canMoveSeats.value || props.isViewerHost)
-  ) {
-    emit("sit", seat.index);
-  }
+function onSeatClick(seat: PresentationSeat) {
+  if (isSeatSelectable(seat)) emit("sit", seat.index);
 }
-
-interface MergedSeat extends SeatInfo {
-  bet: number;
-  folded: boolean;
-  allIn: boolean;
-  isDealer: boolean;
-  cards: { rank: string; suit: string }[];
-  showBacks: boolean;
-  pendingReservation?: PendingSeatReservationInfo;
-}
-
-const mergedSeats = computed<MergedSeat[]>(() => {
-  const seats = props.room?.seats || [];
-  const handActive = !!props.pokerState && props.pokerState.phase !== "settled";
-  return seats.map((seat) => {
-    const player: PokerPlayer | undefined = props.pokerState?.players.find(
-      (p) => p.userId === seat.userId,
-    );
-    const pendingReservation = props.room?.pendingSeatReservations?.find(
-      (reservation) => reservation.seatIndex === seat.index,
-    );
-    return {
-      ...seat,
-      pendingReservation,
-      chips: player ? player.chips : seat.chips,
-      bet: player?.bet || 0,
-      folded: player?.folded || false,
-      allIn: player?.allIn || false,
-      isDealer: player?.isDealer || false,
-      cards: player?.cards || [],
-      showBacks: handActive && !!player && !player.folded,
-    };
-  });
-});
 
 // 下注筹码飞行动画：座位 bet 增加时，从该座位坐标飞向台面中心。
 const flights = ref<ChipFlightItem[]>([]);
@@ -147,17 +85,6 @@ watch(mergedSeats, (seats, prev) => {
 
 function removeFlight(id: number) {
   flights.value = flights.value.filter((f) => f.id !== id);
-}
-
-function isCurrentSeat(seat: MergedSeat): boolean {
-  if (!props.pokerState) return false;
-  const current = props.pokerState.players[props.pokerState.currentPlayerIndex];
-  return current?.userId === seat.userId && seat.userId !== null;
-}
-
-function isWinner(seat: MergedSeat): boolean {
-  if (!props.handResult || !seat.userId) return false;
-  return props.handResult.winners.some((w) => w.userId === seat.userId);
 }
 
 // 与 CSS 的移动端断点保持一致；横竖屏切换时座位排布需要跟着变。

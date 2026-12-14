@@ -169,7 +169,7 @@
 
     <div class="table-body">
       <main class="table-main">
-        <PokerTable
+        <TableSurface
           :room="game.room"
           :poker-state="game.pokerState"
           :my-user-id="game.myUserId"
@@ -362,7 +362,7 @@ import { useAdviceStore } from "../stores/advice";
 import type { AdviceResult, AdviceRejectReason } from "../stores/advice";
 import { useWebSocket } from "../composables/useWebSocket";
 import { VOICE_ENABLED } from "../utils/featureFlags";
-import PokerTable from "../components/table/PokerTable.vue";
+import TableSurface from "../components/table/TableSurface.vue";
 import ActionBar from "../components/table/ActionBar.vue";
 import VoicePanel from "../components/voice/VoicePanel.vue";
 import ConfirmBuyIn from "../components/table/ConfirmBuyIn.vue";
