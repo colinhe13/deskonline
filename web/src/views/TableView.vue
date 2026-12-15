@@ -126,6 +126,9 @@
         {{ game.room?.confirmedCount ?? 0 }}）
       </template>
     </p>
+    <p v-if="showNonHostWaitingHint" class="nonhost-waiting-hint" role="status">
+      {{ nonHostWaitingHintText }}
+    </p>
     <p
       v-if="game.room?.status === 'waiting' && game.room.autoResume"
       class="pause-hint"
@@ -446,6 +449,29 @@ const canUseAdvice = computed(
 const canStart = computed(
   () => (game.room?.confirmedCount ?? 0) >= 2 && !!mySeat.value?.confirmed,
 );
+// F3：等待局里非房主（已入座 / 待确认 / 观战）看不到开始按钮，必须给出「等房主」提示。
+// 房主提示仍由原 .start-hint 承担，两者用 isHost / !isHost 互斥，不会同时出现。
+const hostDisplayName = computed(() => {
+  const room = game.room;
+  if (!room?.hostId) return null;
+  const hostSeat = room.seats.find((seat) => seat.userId === room.hostId);
+  const name = hostSeat?.username?.trim();
+  return name || null;
+});
+const showNonHostWaitingHint = computed(
+  () => game.room?.status === "waiting" && !isHost.value,
+);
+const nonHostWaitingHintText = computed(() => {
+  const confirmed = game.room?.confirmedCount ?? 0;
+  const progress =
+    confirmed < 2
+      ? `已确认 ${confirmed} 人 / 至少 2 人`
+      : `已确认 ${confirmed} 人`;
+  const host = hostDisplayName.value;
+  return host
+    ? `等待房主（${host}）开始游戏（${progress}）`
+    : `等待房主开始游戏（${progress}）`;
+});
 const isRoomFull = computed(
   () =>
     !!game.room &&
@@ -957,13 +983,15 @@ onUnmounted(() => {
   align-items: center;
   gap: 0.5rem;
 }
-.start-hint {
+.start-hint,
+.nonhost-waiting-hint {
   text-align: center;
   color: var(--text-2);
   font-size: var(--fs-xs);
   padding: 0.4rem 1rem;
   background: var(--surface-1);
   border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
 }
 .pause-hint {
   text-align: center;
