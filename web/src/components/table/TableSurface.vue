@@ -193,7 +193,7 @@ function on3dFallback(): void {
   padding: 6px 12px;
   border-radius: 999px;
   background: rgba(20, 24, 38, 0.82);
-  color: var(--text-2, #dfe4ee);
+  color: #dfe4ee;
   font-size: 0.75rem;
 }
 .surface-notice {
@@ -206,7 +206,7 @@ function on3dFallback(): void {
   padding: 8px 14px;
   border-radius: 999px;
   background: rgba(20, 24, 38, 0.88);
-  color: var(--text, #f7f3ea);
+  color: #f7f3ea;
   font-size: var(--fs-sm, 0.8125rem);
 }
 </style>

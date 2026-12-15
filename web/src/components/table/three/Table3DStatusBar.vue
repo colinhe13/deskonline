@@ -57,9 +57,10 @@ const potText = computed(() => formatPot(props.pot));
   margin: 0;
   padding: 6px 12px;
   border-radius: 12px;
-  border: 1px solid var(--border, #3a4258);
+  border: 1px solid #3a4258;
   background: rgba(20, 24, 38, 0.82);
-  color: var(--text, #f7f3ea);
+  /* 固定深色 HUD：固定亮色，不吃浅色主题的 --text（#26292e）。 */
+  color: #f7f3ea;
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   /* 纯展示层：不拦截画布拖动与空位点选。 */
@@ -79,12 +80,12 @@ const potText = computed(() => formatPot(props.pot));
   border-left: 1px solid rgba(255, 255, 255, 0.14);
 }
 .t3d-status-label {
-  color: var(--text-3, #a9b4c9);
+  color: #a9b4c9;
   letter-spacing: 0.06em;
 }
 .t3d-status-value {
   margin: 0;
-  color: var(--text, #f7f3ea);
+  color: #f7f3ea;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   font-family:

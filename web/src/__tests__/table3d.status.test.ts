@@ -257,3 +257,72 @@ describe("F1 3D 模式状态条：仅 3D 渲染、与快照实时同步", () => 
     wrapper.unmount();
   });
 });
+
+function sfcStyle(relativePath: string): string {
+  const source = readFileSync(join(process.cwd(), relativePath), "utf8");
+  const match = source.match(/<style[^>]*>([\s\S]*?)<\/style>/);
+  return match ? match[1] : "";
+}
+
+function ruleColor(style: string, selector: string): string {
+  const uncommented = style.replace(/\/\*[\s\S]*?\*\//g, "");
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = uncommented.match(
+    new RegExp(`(?:^|\\n)\\s*${escaped}\\s*\\{([^}]*)\\}`),
+  );
+  if (!match) return "";
+  const color = match[1].match(/(?:^|;)\s*color:\s*([^;]+);/);
+  return color ? color[1].trim() : "";
+}
+
+function hexLuminance(hex: string): number | null {
+  const match = /^#([0-9a-f]{6})$/i.exec(hex);
+  if (!match) return null;
+  const channels = [0, 2, 4].map((offset) => {
+    const value = parseInt(match[1].slice(offset, offset + 2), 16) / 255;
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+}
+
+/** 与固定深色 HUD 底色 #141826 的对比度（浅色主题不得拉低文字亮度）。 */
+function contrastOnDarkHud(hex: string): number {
+  const fg = hexLuminance(hex);
+  const bg = hexLuminance("#141826");
+  if (fg === null || bg === null) return 0;
+  return (fg + 0.05) / (bg + 0.05);
+}
+
+describe("R1 浅色主题可读性：固定深色 HUD 不吃页面主题 token", () => {
+  it("状态条值/标签/底池为固定亮色，不依赖 --text/--text-3，且对比度 >= 4.5", () => {
+    const style = sfcStyle("src/components/table/three/Table3DStatusBar.vue");
+    const value = ruleColor(style, ".t3d-status-value");
+    const label = ruleColor(style, ".t3d-status-label");
+    const pot = ruleColor(style, ".t3d-status-pot .t3d-status-value");
+
+    // 浅色主题下 --text=#26292e / --text-3=#9a9da3：必须固定为亮色，不能 var(--text*)。
+    expect(value.toLowerCase()).toBe("#f7f3ea");
+    expect(label.toLowerCase()).toBe("#a9b4c9");
+    expect(pot.toLowerCase()).toBe("#ffcf74");
+    for (const color of [value, label, pot]) {
+      expect(color).not.toMatch(/var\(/);
+      expect(contrastOnDarkHud(color)).toBeGreaterThanOrEqual(4.5);
+    }
+    // 状态条整体不吃主题色 token（仅字号可复用非颜色 token）。
+    expect(style).not.toMatch(/var\(--text/);
+    expect(style).not.toMatch(/var\(--border/);
+    expect(style).not.toMatch(/var\(--surface/);
+  });
+
+  it("其它 3D 固定深色浮层（Toolbar 提示 / 加载 / 降级提示）也用固定亮色", () => {
+    const toolbar = sfcStyle("src/components/table/three/Table3DToolbar.vue");
+    expect(ruleColor(toolbar, ".hud-hint").toLowerCase()).toBe("#a9b4c9");
+    const scene = sfcStyle("src/components/table/three/Table3DScene.vue");
+    expect(ruleColor(scene, ".table-3d-loading").toLowerCase()).toBe("#dfe4ee");
+    const surface = sfcStyle("src/components/table/TableSurface.vue");
+    expect(ruleColor(surface, ".surface-loading").toLowerCase()).toBe(
+      "#dfe4ee",
+    );
+    expect(ruleColor(surface, ".surface-notice").toLowerCase()).toBe("#f7f3ea");
+  });
+});

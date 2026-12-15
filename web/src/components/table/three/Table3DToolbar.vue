@@ -98,7 +98,8 @@ defineEmits<{
 .hud-hint {
   margin: 0;
   font-size: 0.7rem;
-  color: var(--text-3, #a9b4c9);
+  /* 固定深色提示底：用固定亮灰，不跟随浅色主题的 --text-3。 */
+  color: #a9b4c9;
   background: rgba(20, 24, 38, 0.7);
   border-radius: 999px;
   padding: 4px 10px;

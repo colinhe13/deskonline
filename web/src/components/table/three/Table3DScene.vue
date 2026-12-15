@@ -412,7 +412,8 @@ onBeforeUnmount(() => {
   top: 50%;
   transform: translate(-50%, -50%);
   margin: 0;
-  color: var(--text-2, #dfe4ee);
+  /* 3D 画布是固定深色底（#19182b）：固定亮色，不吃浅色主题的深字 token。 */
+  color: #dfe4ee;
   font-size: var(--fs-sm, 0.8125rem);
   letter-spacing: 0.06em;
 }
