@@ -22,6 +22,7 @@ import type {
   Table3DAvatarStats,
   Table3DCameraState,
   Table3DCard,
+  Table3DLabelStats,
   Table3DModel,
   Table3DSceneHandle,
   Table3DSceneOptions,
@@ -106,9 +107,8 @@ function plateTexture(seat: Table3DSeat): THREE.CanvasTexture {
   const canvas = createCanvas(512, 192);
   const ctx = canvas.getContext("2d");
   if (ctx) {
-    ctx.fillStyle = seat.userId
-      ? "rgba(16, 20, 34, 0.86)"
-      : "rgba(16, 20, 34, 0.45)";
+    // 名牌只为在座玩家生成（空位/预约位不会调用这里，见 renderSeats 的 F2 分支）。
+    ctx.fillStyle = "rgba(16, 20, 34, 0.86)";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.strokeStyle = seat.isCurrent ? "#74efd1" : "#4b5570";
     ctx.lineWidth = 6;
@@ -117,10 +117,10 @@ function plateTexture(seat: Table3DSeat): THREE.CanvasTexture {
     ctx.textAlign = "left";
     ctx.fillStyle = seat.isMe ? "#ffcf74" : "#f4efe4";
     ctx.font = "bold 54px system-ui, sans-serif";
-    ctx.fillText((seat.username ?? "空位").slice(0, 8), 24, 60);
+    ctx.fillText((seat.username ?? "玩家").slice(0, 8), 24, 60);
     ctx.fillStyle = "#d7dfef";
     ctx.font = "44px system-ui, sans-serif";
-    ctx.fillText(seat.userId ? String(seat.chips) : "—", 24, 130);
+    ctx.fillText(String(seat.chips), 24, 130);
     const badges: string[] = [];
     if (seat.isDealer) badges.push("D");
     if (seat.folded) badges.push("弃牌");
@@ -671,10 +671,11 @@ export function createTable3DScene(
     (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.5 }),
   );
 
-  const seatMeshes: {
-    seatIndex: number;
-    plate: THREE.Mesh;
-  }[] = [];
+  // F2：所有座位（含空位/预约/本人）都有不可见锚点用于点击投影；
+  // 可见名牌只挂在有人的非本人座位上。
+  const seatAnchors: { seatIndex: number; anchor: THREE.Object3D }[] = [];
+  const visiblePlates: { seatIndex: number; plate: THREE.Mesh }[] = [];
+  let renderedReservedRings = 0;
 
   let disposed = false;
   let model: Table3DModel = options.model;
@@ -846,9 +847,17 @@ export function createTable3DScene(
   function renderSeats(): void {
     clearGroup(seatGroup);
     clearGroup(plateGroup);
-    seatMeshes.length = 0;
+    seatAnchors.length = 0;
+    visiblePlates.length = 0;
+    renderedReservedRings = 0;
     const activeSeats = new Set<number>();
     for (const seat of model.seats) {
+      // 每个座位都保留不可见锚点：空位不画牌子后，原名牌位置仍可点击选座。
+      const anchor = new THREE.Object3D();
+      anchor.name = `seat-anchor-${seat.seatIndex}`;
+      anchor.position.set(seat.pose.x, 0.56, seat.pose.z);
+      plateGroup.add(anchor);
+      seatAnchors.push({ seatIndex: seat.seatIndex, anchor });
       // 本人座位不画模型与名牌：相机就在这个位置，避免自己挡住视野。
       if (seat.isMe) continue;
       const group = new THREE.Group();
@@ -884,6 +893,7 @@ export function createTable3DScene(
         }
       } else {
         // 空位照样占位：只画一圈淡环，不按在线人数重排。
+        if (seat.reserved) renderedReservedRings += 1;
         const ring = new THREE.Mesh(
           new THREE.TorusGeometry(0.16, 0.008, 6, 28),
           new THREE.MeshStandardMaterial({
@@ -898,6 +908,9 @@ export function createTable3DScene(
       }
       seatGroup.add(group);
 
+      // 空位 / 预约位：不画文字名牌（F2），只保留上面的淡环（预约位 0x74efd1）。
+      if (!seat.userId) continue;
+
       const texture = trackRound(plateTexture(seat));
       const plate = new THREE.Mesh(
         new THREE.PlaneGeometry(0.52, 0.2),
@@ -910,7 +923,7 @@ export function createTable3DScene(
       // 名牌放在胸口高度（低于脸部与眼睛，不挡表情）
       plate.position.set(seat.pose.x, 0.56, seat.pose.z);
       plateGroup.add(plate);
-      seatMeshes.push({ seatIndex: seat.seatIndex, plate });
+      visiblePlates.push({ seatIndex: seat.seatIndex, plate });
     }
     // 空位/本人座位/换人后不再需要的角色槽：释放克隆并回收缓存
     for (const [seatIndex, slot] of [...avatarSlots]) {
@@ -993,7 +1006,7 @@ export function createTable3DScene(
   }
 
   function billboardPlates(): void {
-    for (const entry of seatMeshes) {
+    for (const entry of visiblePlates) {
       entry.plate.lookAt(camera.position);
     }
   }
@@ -1016,8 +1029,8 @@ export function createTable3DScene(
       const rect = canvas.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return [];
       const vector = new THREE.Vector3();
-      return seatMeshes.map((entry) => {
-        entry.plate.getWorldPosition(vector);
+      return seatAnchors.map((entry) => {
+        entry.anchor.getWorldPosition(vector);
         vector.project(camera);
         return {
           seatIndex: entry.seatIndex,
@@ -1086,6 +1099,16 @@ export function createTable3DScene(
         disposedMaterials: store.disposedMaterials,
         disposedTextures: store.disposedTextures,
         disposedSkeletons: store.disposedSkeletons,
+      };
+    },
+    labelStats(): Table3DLabelStats {
+      return {
+        occupiedSeats: model.seats.filter((seat) => !!seat.userId).length,
+        renderedPlates: visiblePlates.length,
+        // 空位/预约位在 renderSeats 中直接 continue，从不创建文字名牌（F2）。
+        emptySeatPlates: 0,
+        reservedSeats: renderedReservedRings,
+        anchors: seatAnchors.length,
       };
     },
     dispose() {

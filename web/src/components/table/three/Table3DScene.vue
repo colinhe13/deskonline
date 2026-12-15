@@ -18,6 +18,12 @@
       @peek-start="startPeek"
       @peek-end="stopPeek"
     />
+    <Table3DStatusBar
+      :phase="phase"
+      :pot="pot"
+      :small-blind="smallBlind"
+      :big-blind="bigBlind"
+    />
     <p v-if="!ready" class="table-3d-loading" role="status">
       正在加载 3D 牌桌…
     </p>
@@ -50,12 +56,26 @@ import type {
   Table3DSceneHandle,
 } from "../../../table3d/types";
 import Table3DToolbar from "./Table3DToolbar.vue";
+import Table3DStatusBar from "./Table3DStatusBar.vue";
 
-const props = defineProps<{
-  model: Table3DModel;
-  /** 聊天抽屉/建议/弹窗打开时为 true：释放指针捕获并停用转头快捷键。 */
-  overlayOpen?: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    model: Table3DModel;
+    /** 聊天抽屉/建议/弹窗打开时为 true：释放指针捕获并停用转头快捷键。 */
+    overlayOpen?: boolean;
+    /** 以下四项均来自现有响应式快照（pokerState / room），不在场景内自算或缓存。 */
+    phase?: string;
+    pot?: number;
+    smallBlind?: number;
+    bigBlind?: number;
+  }>(),
+  {
+    phase: "waiting",
+    pot: 0,
+    smallBlind: 0,
+    bigBlind: 0,
+  },
+);
 
 const emit = defineEmits<{
   sit: [seatIndex: number];
@@ -227,6 +247,18 @@ function syncSize(): void {
   scene?.resize(canvas.clientWidth, canvas.clientHeight);
 }
 
+/** 把场景的名牌/锚点计数写到画布 data-*，供真实 e2e 断言空位不再渲染名牌。 */
+function syncSceneMeta(): void {
+  const canvas = canvasEl.value;
+  const labels = scene?.labelStats?.();
+  if (!canvas || !labels) return;
+  canvas.dataset.occupiedSeats = String(labels.occupiedSeats);
+  canvas.dataset.renderedPlates = String(labels.renderedPlates);
+  canvas.dataset.emptySeatPlates = String(labels.emptySeatPlates);
+  canvas.dataset.reservedSeats = String(labels.reservedSeats);
+  canvas.dataset.hitAnchors = String(labels.anchors);
+}
+
 function onKeyDown(event: KeyboardEvent): void {
   if (!ready.value || props.overlayOpen) return;
   const target = event.target as HTMLElement | null;
@@ -294,6 +326,7 @@ async function init(): Promise<void> {
     scene.resize(canvas.clientWidth || 1, canvas.clientHeight || 1);
     applyCamera();
     scene.render();
+    syncSceneMeta();
   } catch (error) {
     failWith(classifySceneError(error));
     return;
@@ -312,6 +345,7 @@ watch(
       stopPeek();
     }
     scene?.update(next);
+    syncSceneMeta();
   },
 );
 

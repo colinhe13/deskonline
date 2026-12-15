@@ -105,6 +105,20 @@ export interface Table3DAvatarStats {
   disposedSkeletons: number;
 }
 
+/** 座位名牌/锚点可观测性（B2-fix F2）：空位不再渲染文字名牌。 */
+export interface Table3DLabelStats {
+  /** 在座玩家座位数（含本人）。 */
+  occupiedSeats: number;
+  /** 实际挂到场景的可见名牌网格数（本人座位按既有设计不渲染）。 */
+  renderedPlates: number;
+  /** 空位 / 预约位上的文字名牌数（F2 修复后恒为 0）。 */
+  emptySeatPlates: number;
+  /** 空位中带青绿环的预约座位数。 */
+  reservedSeats: number;
+  /** hitAnchors() 返回的锚点数（全部座位，含空位 / 预约 / 本人）。 */
+  anchors: number;
+}
+
 export interface Table3DSceneHandle {
   update(model: Table3DModel): void;
   setCamera(state: Table3DCameraState): void;
@@ -117,6 +131,8 @@ export interface Table3DSceneHandle {
   textureStats?: () => Table3DTextureStats;
   /** 角色资产计数（可选：只为可观测性与失败信号存在）。 */
   avatarStats?: () => Table3DAvatarStats;
+  /** 座位名牌与点击锚点计数（可选：只为可观测性存在）。 */
+  labelStats?: () => Table3DLabelStats;
 }
 
 export interface Table3DSceneOptions {
