@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc -b && vite build",
+    "build:avatars": "node scripts/table3d/build-avatars.mjs",
     "preview": "vite preview",
     "test": "vitest run"
   },

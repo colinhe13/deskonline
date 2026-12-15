@@ -86,6 +86,25 @@ export interface Table3DTextureStats {
   sharedDisposed: number;
 }
 
+/** 角色资产可观测性（B2）：请求/加载/失败计数与占位座位。 */
+export interface Table3DAvatarStats {
+  requests: number;
+  loads: number;
+  failures: number;
+  activeClones: number;
+  cachedEntries: number;
+  loadingEntries: number;
+  failedEntries: number;
+  loadedSeats: number;
+  placeholderSeats: number;
+  failedSeats: number;
+  presetBySeat: Record<number, string>;
+  disposedGeometries: number;
+  disposedMaterials: number;
+  disposedTextures: number;
+  disposedSkeletons: number;
+}
+
 export interface Table3DSceneHandle {
   update(model: Table3DModel): void;
   setCamera(state: Table3DCameraState): void;
@@ -96,6 +115,8 @@ export interface Table3DSceneHandle {
   dispose(): void;
   /** 贴图计数（可选：只为可观测性存在，不参与渲染逻辑）。 */
   textureStats?: () => Table3DTextureStats;
+  /** 角色资产计数（可选：只为可观测性与失败信号存在）。 */
+  avatarStats?: () => Table3DAvatarStats;
 }
 
 export interface Table3DSceneOptions {

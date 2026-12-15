@@ -152,6 +152,10 @@ function fakeRenderer(): THREE.WebGLRenderer {
 
 beforeEach(() => {
   stubCanvas2d();
+  // B2：场景会异步请求角色 GLB；本用例只测贴图生命周期，屏蔽真实网络请求（不影响任何断言）。
+  vi.spyOn(globalThis, "fetch").mockRejectedValue(
+    new TypeError("network disabled in unit test"),
+  );
 });
 
 afterEach(() => {
