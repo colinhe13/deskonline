@@ -72,6 +72,7 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
+import { seatShowsCardBacks } from "../../composables/useTablePresentation";
 import Card from "./Card.vue";
 
 interface SeatView {
@@ -105,9 +106,8 @@ const props = defineProps<{
 
 defineEmits<{ "show-profile": [] }>();
 
-const showBacks = computed(
-  () => !!props.seat.showBacks && props.seat.cards.length === 0,
-);
+// 与共享展示层共用同一判定：授权牌面优先，只有牌值为空数组时才补两张牌背。
+const showBacks = computed(() => seatShowsCardBacks(props.seat));
 
 const AVATAR_GRADIENTS = [
   "linear-gradient(135deg, #9fb0c6, #7d92ad)",

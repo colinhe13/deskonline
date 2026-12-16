@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc -b && vite build",
+    "build:avatars": "node scripts/table3d/build-avatars.mjs",
     "preview": "vite preview",
     "test": "vitest run"
   },
@@ -13,12 +14,14 @@
     "axios": "^1.19.0",
     "livekit-client": "^2.21.0",
     "pinia": "^4.0.2",
+    "three": "^0.187.0",
     "vue": "^3.5.40",
     "vue-router": "^5.2.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^24.13.3",
+    "@types/three": "^0.187.0",
     "@vitejs/plugin-vue": "^6.0.8",
     "@vue/test-utils": "^2.4.11",
     "@vue/tsconfig": "^0.9.1",

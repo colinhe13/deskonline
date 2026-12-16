@@ -1,0 +1,126 @@
+import {
+  seatShowsCardBacks,
+  type PresentationSeat,
+} from "../composables/useTablePresentation";
+import { relativeSeatIndex, seatPose } from "./layout";
+import type { Table3DCard, Table3DModel, Table3DSeat } from "./types";
+
+export interface Table3DModelInput {
+  seats: PresentationSeat[];
+  maxPlayers: number;
+  myUserId: string | null;
+  mySeatIndex: number | null;
+  pot: number;
+  phase: string;
+  handNumber: number;
+  communityCards: Table3DCard[];
+  isSeatSelectable(seat: {
+    userId: string | null;
+    pendingReservation?: unknown;
+  }): boolean;
+}
+
+/**
+ * 从已过滤的快照构出 3D 只读模型。
+ * 关键约束：
+ * - 只用快照里的牌值，绝不补造对手牌；
+ * - 牌背判定复用 `seatShowsCardBacks`（授权牌面优先，空数组才补背）；
+ * - 底池只镜像服务端数值，不累加 `bet`；
+ * - 座位只按容量与本人座号映射，空位同样占位。
+ */
+export function buildTable3DModel(input: Table3DModelInput): Table3DModel {
+  const maxPlayers = Math.max(1, Math.trunc(input.maxPlayers || 1));
+  const mySeatIndex = input.mySeatIndex;
+  const referenceSeat = mySeatIndex ?? 0;
+  const byIndex = new Map<number, PresentationSeat>();
+  for (const seat of input.seats) byIndex.set(seat.index, seat);
+
+  const seats: Table3DSeat[] = [];
+  for (let seatIndex = 0; seatIndex < maxPlayers; seatIndex++) {
+    const seat = byIndex.get(seatIndex);
+    const relativeIndex = relativeSeatIndex(
+      seatIndex,
+      referenceSeat,
+      maxPlayers,
+    );
+    const pose = seatPose(relativeIndex, maxPlayers);
+    if (!seat) {
+      seats.push({
+        seatIndex,
+        relativeIndex,
+        pose,
+        userId: null,
+        username: null,
+        chips: 0,
+        bet: 0,
+        folded: false,
+        allIn: false,
+        isDealer: false,
+        isCurrent: false,
+        isWinner: false,
+        isMe: false,
+        autoManaged: false,
+        pendingLeave: false,
+        reserved: false,
+        cardBacks: 0,
+        cards: [],
+        selectable: false,
+      });
+      continue;
+    }
+    const isMe = !!seat.userId && seat.userId === input.myUserId;
+    seats.push({
+      seatIndex,
+      relativeIndex,
+      pose,
+      userId: seat.userId,
+      username: seat.username,
+      chips: seat.chips,
+      bet: seat.bet,
+      folded: seat.folded,
+      allIn: seat.allIn,
+      isDealer: seat.isDealer,
+      isCurrent: seat.isCurrent,
+      isWinner: seat.isWinner,
+      isMe,
+      autoManaged: !!seat.autoManaged,
+      pendingLeave: !!seat.pendingLeave,
+      reserved: !!seat.pendingReservation,
+      // 复用 A 的判定：只有“该补背且牌值为空”才画两张背。
+      cardBacks: seatShowsCardBacks(seat) ? 2 : 0,
+      cards: seat.cards.map((card) => ({ rank: card.rank, suit: card.suit })),
+      selectable: input.isSeatSelectable(seat),
+    });
+  }
+
+  const totalChipsPlusPot =
+    seats.reduce((sum, seat) => sum + seat.chips, 0) + input.pot;
+
+  return {
+    maxPlayers,
+    mySeatIndex,
+    pot: input.pot,
+    phase: input.phase,
+    handNumber: input.handNumber,
+    communityCards: input.communityCards.map((card) => ({
+      rank: card.rank,
+      suit: card.suit,
+    })),
+    seats,
+    totalChipsPlusPot,
+  };
+}
+
+/** 本人座位（无本人身份时返回 null，观战用中立机位）。 */
+export function heroSeat(model: Table3DModel): Table3DSeat | null {
+  if (model.mySeatIndex === null) return null;
+  return (
+    model.seats.find((seat) => seat.seatIndex === model.mySeatIndex) ?? null
+  );
+}
+
+/** 本人底牌：仅当快照已授权时才有牌值，否则为空数组。 */
+export function heroCards(model: Table3DModel): Table3DCard[] {
+  const seat = heroSeat(model);
+  return seat ? seat.cards : [];
+}
