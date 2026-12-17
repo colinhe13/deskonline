@@ -32,6 +32,11 @@ export class LiveKitService {
     return await at.toJwt();
   }
 
+  /** LiveKit is optional; without url/key/secret the server skips voice tokens. */
+  isConfigured(): boolean {
+    return Boolean(this.apiKey && this.apiSecret && this.publicUrl);
+  }
+
   getRoomName(tableRoomId: string): string {
     return `table-${tableRoomId}`;
   }

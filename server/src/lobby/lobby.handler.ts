@@ -2325,13 +2325,30 @@ export class LobbyHandler {
     username: string,
     roomId: string,
   ) {
-    const roomName = livekitService.getRoomName(roomId);
-    const token = await livekitService.generateToken(
-      roomName,
-      userId,
-      username,
-    );
-    const url = livekitService.getClientUrl();
-    this.gateway.sendToUser(userId, "voice:token", { token, url });
+    // Voice is optional and disabled by default on the web client. Skip token
+    // generation entirely when LiveKit credentials are not configured.
+    const voiceService = livekitService as {
+      isConfigured?: () => boolean;
+    };
+    if (
+      typeof voiceService.isConfigured === "function" &&
+      !voiceService.isConfigured()
+    ) {
+      return;
+    }
+    try {
+      const roomName = livekitService.getRoomName(roomId);
+      const token = await livekitService.generateToken(
+        roomName,
+        userId,
+        username,
+      );
+      const url = livekitService.getClientUrl();
+      this.gateway.sendToUser(userId, "voice:token", { token, url });
+    } catch (err) {
+      // LiveKit is optional (front-end VOICE_ENABLED=false by default).
+      // A missing/invalid LiveKit config must never crash room entry.
+      console.error("[voice] failed to issue token", err);
+    }
   }
 }
