@@ -14,6 +14,7 @@
             type="text"
             placeholder="用户名"
             autocomplete="username"
+            autofocus
           />
         </div>
         <div class="field">
@@ -32,7 +33,7 @@
             autocomplete="off"
           />
         </div>
-        <p v-if="error" class="error">{{ error }}</p>
+        <p v-if="error" class="error" role="alert">{{ error }}</p>
         <button type="submit" :disabled="loading" class="submit-btn">
           <span v-if="loading" class="btn-spinner" aria-hidden="true"></span>
           {{ loading ? "" : isRegister ? "注册" : "登录" }}

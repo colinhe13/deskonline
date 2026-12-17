@@ -27,6 +27,8 @@ export interface PresentationSeat extends SeatInfo {
   folded: boolean;
   allIn: boolean;
   isDealer: boolean;
+  isSmallBlind?: boolean;
+  isBigBlind?: boolean;
   cards: PokerCard[];
   /** 在手且未弃牌：只表示“该补牌背”，真正的牌背渲染还要求牌值未被授权下发。 */
   showBacks: boolean;
@@ -71,13 +73,19 @@ export function useTablePresentation(source: TablePresentationSource) {
     () => !!source.pokerState && source.pokerState.phase !== "settled",
   );
 
+  const ACTING_PHASES = new Set(["preflop", "flop", "turn", "river"]);
+
   // currentPlayerIndex 是 players 数组下标，不是座位号：必须先取到该玩家的
   // userId 再和座位比对（九座里 players[1] 可能是 3 号座）。
+  // 结算/摊牌阶段不再标记行动者，已弃牌玩家也不显示“思考中”。
   function isCurrentSeat(seat: { userId: string | null }): boolean {
     if (!source.pokerState) return false;
+    if (!ACTING_PHASES.has(source.pokerState.phase)) return false;
     const current =
       source.pokerState.players[source.pokerState.currentPlayerIndex];
-    return current?.userId === seat.userId && seat.userId !== null;
+    return (
+      current?.userId === seat.userId && seat.userId !== null && !current.folded
+    );
   }
 
   function isWinnerSeat(seat: { userId: string | null }): boolean {
@@ -107,6 +115,8 @@ export function useTablePresentation(source: TablePresentationSource) {
         folded: player?.folded || false,
         allIn: player?.allIn || false,
         isDealer: player?.isDealer || false,
+        isSmallBlind: player?.isSmallBlind || false,
+        isBigBlind: player?.isBigBlind || false,
         cards: player?.cards || [],
         showBacks: handActive && !!player && !player.folded,
         isMe: seat.userId === source.myUserId,

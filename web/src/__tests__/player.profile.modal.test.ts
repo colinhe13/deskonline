@@ -49,7 +49,8 @@ describe("PlayerProfileModal", () => {
     const wrapper = mountModal({
       profile: profile({ ready: false, hands: 3, stats: null, note: null }),
     });
-    expect(wrapper.text()).toContain("已观察 3 手");
+    expect(wrapper.text()).toContain("数据积累中（已观察 3 手）");
+    expect(wrapper.text()).not.toContain("AI 观察中");
     expect(wrapper.find(".stats-grid").exists()).toBe(false);
   });
 

@@ -13,7 +13,7 @@
         <p class="placeholder">暂无观察数据。</p>
       </template>
       <template v-else-if="!profile.ready">
-        <p class="placeholder">AI 观察中（已观察 {{ profile.hands }} 手）</p>
+        <p class="placeholder">数据积累中（已观察 {{ profile.hands }} 手）</p>
       </template>
       <template v-else>
         <div class="stats-grid">

@@ -1,8 +1,16 @@
 <template>
-  <div class="table-page">
+  <div
+    class="table-page"
+    :class="{
+      'has-action-bar': game.isMyTurn,
+      'has-reveal-bar': canRevealCards,
+    }"
+    :style="pageStyle"
+  >
     <header class="table-header">
       <button
         v-if="!isSpectator"
+        type="button"
         class="icon-btn"
         title="离开房间"
         aria-label="离开房间"
@@ -24,11 +32,12 @@
       </button>
       <span class="room-no">房间 #{{ game.room?.id }}</span>
       <div class="header-right">
-        <ThemeToggle />
+        <ThemeToggle class="header-secondary header-theme" />
         <VoicePanel v-if="VOICE_ENABLED" />
         <button
           v-if="canUseAdvice"
-          class="icon-btn advice-btn"
+          type="button"
+          class="header-btn advice-btn header-secondary"
           title="AI 建议"
           aria-label="AI 建议"
           @click="openAdvice"
@@ -48,10 +57,12 @@
               d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"
             />
           </svg>
+          <span class="btn-label">AI 建议</span>
         </button>
         <button
           v-if="isHost"
-          class="icon-btn add-ai-btn"
+          type="button"
+          class="header-btn add-ai-btn header-secondary"
           title="添加 AI"
           aria-label="添加 AI"
           :disabled="isRoomFull || aiLimitReached"
@@ -68,10 +79,12 @@
             <line x1="12" y1="5" x2="12" y2="19" />
             <line x1="5" y1="12" x2="19" y2="12" />
           </svg>
+          <span class="btn-label">添加 AI</span>
         </button>
         <template v-if="isHost && game.room?.status === 'waiting'">
           <button
-            class="icon-btn"
+            type="button"
+            class="header-btn settings-btn header-secondary"
             title="房间设置"
             aria-label="房间设置"
             @click="showSettings = true"
@@ -90,9 +103,11 @@
                 d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"
               />
             </svg>
+            <span class="btn-label">设置</span>
           </button>
           <button
-            class="icon-btn"
+            type="button"
+            class="header-btn transfer-btn header-secondary"
             title="移交房主"
             aria-label="移交房主"
             @click="showTransfer = true"
@@ -108,13 +123,115 @@
               <path d="M3 17l1.5-8L9 13l3-7 3 7 4.5-4L21 17z" />
               <path d="M5 20h14" />
             </svg>
+            <span class="btn-label">移交</span>
           </button>
           <button class="start-btn" :disabled="!canStart" @click="startGame">
             开始游戏
           </button>
         </template>
+        <button
+          type="button"
+          class="header-btn sound-btn"
+          :class="{ 'is-off': !soundOn }"
+          :title="soundOn ? '关闭音效' : '开启音效'"
+          :aria-label="soundOn ? '关闭音效' : '开启音效'"
+          :aria-pressed="soundOn"
+          @click="toggleSound"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M11 5 6 9H3v6h3l5 4V5z" />
+            <template v-if="soundOn">
+              <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+              <path d="M18.5 5.5a9 9 0 0 1 0 13" />
+            </template>
+            <template v-else>
+              <line x1="22" y1="9" x2="16" y2="15" />
+              <line x1="16" y1="9" x2="22" y2="15" />
+            </template>
+          </svg>
+          <span class="btn-label">{{ soundOn ? "音效" : "静音" }}</span>
+        </button>
+        <button
+          type="button"
+          class="icon-btn more-btn"
+          title="更多操作"
+          aria-label="更多操作"
+          aria-haspopup="menu"
+          :aria-expanded="moreOpen"
+          @click="moreOpen = !moreOpen"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="currentColor"
+            stroke="none"
+            aria-hidden="true"
+          >
+            <circle cx="5" cy="12" r="2" />
+            <circle cx="12" cy="12" r="2" />
+            <circle cx="19" cy="12" r="2" />
+          </svg>
+        </button>
       </div>
     </header>
+
+    <div v-if="moreOpen" class="more-backdrop" @click="moreOpen = false"></div>
+    <Transition name="menu">
+      <div v-if="moreOpen" class="more-menu" role="menu" aria-label="更多操作">
+        <button
+          type="button"
+          class="more-item"
+          role="menuitem"
+          @click="toggleThemeFromMenu"
+        >
+          {{ theme === "dark" ? "切换到浅色模式" : "切换到深色模式" }}
+        </button>
+        <button
+          v-if="canUseAdvice"
+          type="button"
+          class="more-item"
+          role="menuitem"
+          @click="adviceFromMenu"
+        >
+          AI 建议
+        </button>
+        <button
+          v-if="isHost"
+          type="button"
+          class="more-item"
+          role="menuitem"
+          :disabled="isRoomFull || aiLimitReached"
+          @click="addAiFromMenu"
+        >
+          添加 AI
+        </button>
+        <button
+          v-if="isHost && game.room?.status === 'waiting'"
+          type="button"
+          class="more-item"
+          role="menuitem"
+          @click="settingsFromMenu"
+        >
+          房间设置
+        </button>
+        <button
+          v-if="isHost && game.room?.status === 'waiting'"
+          type="button"
+          class="more-item"
+          role="menuitem"
+          @click="transferFromMenu"
+        >
+          移交房主
+        </button>
+      </div>
+    </Transition>
 
     <p
       v-if="game.room?.status === 'waiting' && !canStart && isHost"
@@ -184,15 +301,35 @@
         />
       </main>
 
-      <div
-        class="chat-container"
-        :class="{ open: chatOpen, 'has-new': chatStore.unreadCount > 0 }"
-      >
+      <div class="chat-container" :class="{ open: chatOpen }">
         <div class="chat-drawer-header">
-          <span>房间聊天</span>
-          <button class="chat-close" @click="chatOpen = false">收起</button>
+          <span class="chat-drawer-title">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path
+                d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"
+              />
+            </svg>
+            房间聊天
+          </span>
+          <button
+            type="button"
+            class="chat-close"
+            aria-label="收起聊天"
+            @click="closeChat"
+          >
+            收起
+          </button>
         </div>
         <ChatPanel
+          ref="chatPanelRef"
           class="chat-panel-slot"
           :my-user-id="game.myUserId"
           @send="sendChat"
@@ -203,10 +340,25 @@
     <button
       v-if="!chatOpen"
       class="chat-toggle"
+      :class="{ 'has-unread': chatStore.unreadCount > 0 }"
       type="button"
-      :aria-expanded="chatOpen"
+      aria-expanded="false"
+      aria-label="打开聊天"
       @click="toggleChat"
     >
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path
+          d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"
+        />
+      </svg>
       聊天
       <span v-if="chatStore.unreadCount > 0" class="chat-badge">{{
         unreadLabel
@@ -215,6 +367,7 @@
 
     <ActionBar
       v-if="game.isMyTurn"
+      ref="actionBarRef"
       :actions="game.availableActions"
       :poker-state="game.pokerState"
       :my-user-id="game.myUserId"
@@ -307,7 +460,21 @@
       />
     </Transition>
 
-    <div v-if="game.handResult" class="hand-result-banner">
+    <div
+      v-if="game.handResult"
+      class="hand-result-banner"
+      role="status"
+      aria-live="polite"
+    >
+      <button
+        type="button"
+        class="result-close"
+        title="关闭结算提示"
+        aria-label="关闭结算提示"
+        @click="dismissHandResult"
+      >
+        ×
+      </button>
       <div class="banner-main">
         <div
           v-for="w in game.handResult.winners"
@@ -356,8 +523,17 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from "vue";
+import { ref, computed, onMounted, onUnmounted, nextTick, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { useTheme } from "../composables/useTheme";
+import { deriveTableSfx } from "../utils/tableSfx";
+import {
+  installSfxUnlock,
+  isSfxEnabled,
+  playSfx,
+  playSfxSequence,
+  toggleSfxEnabled,
+} from "../utils/sfx";
 import { useAuthStore } from "../stores/auth";
 import { useGameStore } from "../stores/game";
 import { useChatStore } from "../stores/chat";
@@ -396,6 +572,7 @@ const profilesStore = useProfilesStore();
 const advice = useAdviceStore();
 const route = useRoute();
 const router = useRouter();
+const { theme, toggleTheme } = useTheme();
 const {
   isReconnecting: reconnecting,
   send,
@@ -419,8 +596,20 @@ const profileView = computed(
     null,
 );
 const errorMsg = ref("");
+const moreOpen = ref(false);
 const chatOpen = ref(false);
-let chatHighlightTimer: ReturnType<typeof setTimeout> | null = null;
+const chatPanelRef = ref<{ focusInput: () => void } | null>(null);
+const actionBarRef = ref<{ $el?: Element } | null>(null);
+const actionBarHeight = ref(0);
+const soundOn = ref(isSfxEnabled());
+let actionBarObserver: ResizeObserver | null = null;
+const pageStyle = computed<Record<string, string>>(() => {
+  const style: Record<string, string> = {};
+  if (actionBarHeight.value > 0) {
+    style["--actionbar-h"] = `${actionBarHeight.value}px`;
+  }
+  return style;
+});
 const unreadLabel = computed(() =>
   chatStore.unreadCount > 99 ? "99+" : String(chatStore.unreadCount),
 );
@@ -580,25 +769,27 @@ function handleChatMessage(payload: unknown) {
   const p = payload as { message?: ChatMessage };
   if (!p.message) return;
   const fromSelf = p.message.userId === game.myUserId;
-  // When the mobile drawer is open the transcript is already visible, so new
-  // messages must not bump the unread badge.
+  // 聊天窗收起时未读累积；打开或聚焦输入框后清零。
   chatStore.appendMessage(p.message, { unread: !fromSelf && !chatOpen.value });
-  if (!fromSelf) {
-    // Desktop highlight auto-clears 5s after the latest incoming message;
-    // it is also cleared by focusing the chat input (ChatPanel).
-    if (chatHighlightTimer) clearTimeout(chatHighlightTimer);
-    chatHighlightTimer = setTimeout(() => {
-      chatHighlightTimer = null;
-      chatStore.markRead();
-    }, 5000);
-  }
 }
 
 function toggleChat() {
   chatOpen.value = !chatOpen.value;
   if (chatOpen.value) {
     chatStore.markRead();
+    moreOpen.value = false;
+    const desktop =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(min-width: 769px)").matches;
+    if (desktop) {
+      void nextTick(() => chatPanelRef.value?.focusInput());
+    }
   }
+}
+
+function closeChat() {
+  chatOpen.value = false;
 }
 
 function sendChat(text: string) {
@@ -608,6 +799,12 @@ function sendChat(text: string) {
 
 function handlePokerUpdate(payload: unknown) {
   const p = payload as { state: PokerState; availableActions: ActionOption[] };
+  const prevState = game.pokerState;
+  const prevMeta = {
+    myTurn: game.isMyTurn,
+    result: game.handResult,
+    myUserId: game.myUserId,
+  };
   game.setPokerState(p.state, p.availableActions);
   // Only clear the winner banner when a new hand begins (preflop). The engine
   // re-broadcasts a "settled" state right after showdown, which must not wipe
@@ -621,17 +818,113 @@ function handlePokerUpdate(payload: unknown) {
     revealedMine.value = false;
     advice.resetForNewHand();
   }
+  const nextMeta = {
+    myTurn: game.isMyTurn,
+    result: game.handResult,
+    myUserId: game.myUserId,
+  };
+  const cues = deriveTableSfx(prevState, p.state, prevMeta, nextMeta);
+  if (cues.length > 0) playSfxSequence(cues);
 }
 
 function handleHandResult(payload: unknown) {
   const result = payload as HandResultInfo;
+  const prevState = game.pokerState;
+  const prevMeta = {
+    myTurn: game.isMyTurn,
+    result: game.handResult,
+    myUserId: game.myUserId,
+  };
   game.setHandResult(result);
+  const nextMeta = {
+    myTurn: game.isMyTurn,
+    result,
+    myUserId: game.myUserId,
+  };
+  const cues = deriveTableSfx(prevState, prevState, prevMeta, nextMeta);
+  if (cues.length > 0) playSfxSequence(cues);
   if (handResultTimer) clearTimeout(handResultTimer);
   handResultTimer = setTimeout(() => {
     handResultTimer = null;
     game.setHandResult(null);
   }, result.displayMs ?? 5000);
 }
+
+function dismissHandResult() {
+  if (handResultTimer) {
+    clearTimeout(handResultTimer);
+    handResultTimer = null;
+  }
+  game.setHandResult(null);
+}
+
+function toggleSound() {
+  soundOn.value = toggleSfxEnabled();
+  if (soundOn.value) playSfx("chips");
+}
+
+function toggleThemeFromMenu() {
+  toggleTheme();
+  moreOpen.value = false;
+}
+
+function adviceFromMenu() {
+  moreOpen.value = false;
+  openAdvice();
+}
+
+function addAiFromMenu() {
+  moreOpen.value = false;
+  addAi();
+}
+
+function settingsFromMenu() {
+  moreOpen.value = false;
+  showSettings.value = true;
+}
+
+function transferFromMenu() {
+  moreOpen.value = false;
+  showTransfer.value = true;
+}
+
+function handleKeydown(event: KeyboardEvent) {
+  if (event.key !== "Escape") return;
+  if (moreOpen.value) {
+    moreOpen.value = false;
+    return;
+  }
+  if (chatOpen.value) {
+    chatOpen.value = false;
+  }
+}
+
+function observeActionBar() {
+  actionBarObserver?.disconnect();
+  actionBarObserver = null;
+  const el = actionBarRef.value?.$el;
+  if (!(el instanceof HTMLElement)) {
+    actionBarHeight.value = 0;
+    return;
+  }
+  if (typeof ResizeObserver !== "undefined") {
+    actionBarObserver = new ResizeObserver((entries) => {
+      const height = entries[0]?.contentRect?.height ?? 0;
+      actionBarHeight.value = Math.round(height);
+    });
+    actionBarObserver.observe(el);
+  }
+  const initial = el.getBoundingClientRect().height || el.offsetHeight || 0;
+  if (initial > 0) actionBarHeight.value = Math.round(initial);
+}
+
+watch(
+  () => game.isMyTurn,
+  async () => {
+    await nextTick();
+    observeActionBar();
+  },
+);
 
 function myToCall(): number {
   const st = game.pokerState;
@@ -654,6 +947,7 @@ function requestAdvice() {
 }
 
 function openAdvice() {
+  moreOpen.value = false;
   advice.openModal();
   if (game.isMyTurn && !adviceDecisionPointFresh()) {
     requestAdvice();
@@ -777,6 +1071,8 @@ function addAiAtMenuSeat() {
 
 function leaveRoom() {
   send("room:leave", {});
+  chatOpen.value = false;
+  moreOpen.value = false;
   chatStore.clearMessages();
   profilesStore.clearProfiles();
   advice.resetForNewHand();
@@ -846,6 +1142,11 @@ function handleReconnectFailed() {
 
 onMounted(() => {
   game.setMyUserId(auth.user?.id ?? null);
+  installSfxUnlock();
+  if (typeof window !== "undefined") {
+    window.addEventListener("keydown", handleKeydown);
+  }
+  observeActionBar();
   onMessage("room:state", handleRoomState);
   onMessage("poker:update", handlePokerUpdate);
   onMessage("poker:hand_result", handleHandResult);
@@ -866,7 +1167,12 @@ onMounted(() => {
 
 onUnmounted(() => {
   if (errorTimer) clearTimeout(errorTimer);
-  if (chatHighlightTimer) clearTimeout(chatHighlightTimer);
+  if (handResultTimer) clearTimeout(handResultTimer);
+  actionBarObserver?.disconnect();
+  actionBarObserver = null;
+  if (typeof window !== "undefined") {
+    window.removeEventListener("keydown", handleKeydown);
+  }
   offMessage("room:state", handleRoomState);
   offMessage("poker:update", handlePokerUpdate);
   offMessage("poker:hand_result", handleHandResult);
@@ -883,11 +1189,19 @@ onUnmounted(() => {
 
 <style scoped>
 .table-page {
+  --actionbar-fallback: 204px;
+  --chat-offset: 16px;
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
   background: var(--surface-2);
   overflow-x: clip;
+}
+.table-page.has-action-bar {
+  --chat-offset: calc(var(--actionbar-h, var(--actionbar-fallback)) + 14px);
+}
+.table-page.has-reveal-bar {
+  --chat-offset: 88px;
 }
 .table-header {
   position: relative;
@@ -926,6 +1240,10 @@ onUnmounted(() => {
 .table-header button:active {
   transform: scale(0.97);
 }
+.table-header button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
 .icon-btn {
   width: 44px;
   height: 44px;
@@ -941,7 +1259,35 @@ onUnmounted(() => {
   height: 19px;
   display: block;
 }
+.header-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.8rem !important;
+  min-height: 44px;
+  flex: 0 0 auto;
+  border-radius: var(--radius-pill) !important;
+}
+.header-btn svg {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  display: block;
+}
+.btn-label {
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: 1;
+}
 .room-no {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--text-3);
   letter-spacing: 0.04em;
 }
@@ -950,13 +1296,11 @@ onUnmounted(() => {
   color: var(--on-solid) !important;
   font-weight: 500;
   border-color: transparent !important;
+  white-space: nowrap;
+  flex: 0 0 auto;
 }
-.start-btn:hover {
+.start-btn:hover:not(:disabled) {
   background: var(--btn-solid-hover) !important;
-}
-.start-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
 }
 .add-ai-btn {
   background: var(--accent) !important;
@@ -967,10 +1311,6 @@ onUnmounted(() => {
 .add-ai-btn:hover:not(:disabled) {
   background: var(--accent-strong) !important;
 }
-.add-ai-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
 .advice-btn {
   background: var(--accent-soft) !important;
   color: var(--accent) !important;
@@ -978,10 +1318,70 @@ onUnmounted(() => {
   border-color: rgba(81, 96, 194, 0.28) !important;
   box-shadow: none !important;
 }
+.sound-btn.is-off {
+  color: var(--text-3);
+}
+.more-btn {
+  display: none;
+}
 .header-right {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  flex: 0 0 auto;
+}
+.more-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 78;
+  background: transparent;
+}
+.more-menu {
+  position: fixed;
+  top: calc(60px + env(safe-area-inset-top, 0px));
+  right: 10px;
+  z-index: 79;
+  width: 200px;
+  padding: 0.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+}
+.more-item {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  display: flex;
+  align-items: center;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.more-item:hover:not(:disabled) {
+  background: var(--bg-1);
+}
+.more-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.menu-enter-active,
+.menu-leave-active {
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+.menu-enter-from,
+.menu-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
 }
 .start-hint,
 .nonhost-waiting-hint {
@@ -1061,32 +1461,112 @@ onUnmounted(() => {
   align-items: stretch;
   min-height: 0;
 }
+.table-main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  padding-bottom: 110px;
+}
+
+/* 聊天窗：桌面与移动端都默认收起，可随时展开/收起 */
 .chat-container {
   position: fixed;
-  right: 0.9rem;
-  bottom: calc(112px + env(safe-area-inset-bottom, 0px));
-  width: 300px;
-  height: min(420px, calc(100dvh - 15rem));
+  right: 16px;
+  bottom: calc(var(--chat-offset) + env(safe-area-inset-bottom, 0px));
+  width: 320px;
+  height: min(440px, calc(100dvh - var(--chat-offset) - 84px));
   min-height: 220px;
   z-index: var(--z-chat);
-  display: flex;
+  display: none;
   flex-direction: column;
+  background: var(--surface-glass);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
 }
-.chat-container.has-new :deep(.chat-panel) {
-  border-color: rgba(81, 96, 194, 0.4);
-  box-shadow:
-    0 0 0 3px var(--accent-ring),
-    var(--shadow-md);
+.chat-container.open {
+  display: flex;
 }
 .chat-panel-slot {
   flex: 1;
   min-height: 0;
 }
+.chat-container :deep(.chat-panel) {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
 .chat-drawer-header {
-  display: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: 0 0 auto;
+  padding: 0.45rem 0.75rem;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  border-bottom: 1px solid var(--border);
+}
+.chat-drawer-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 600;
+}
+.chat-drawer-title svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+.chat-close {
+  padding: 0.3rem 0.8rem;
+  min-height: 36px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+.chat-close:hover {
+  color: var(--text);
+  background: var(--bg-1);
 }
 .chat-toggle {
-  display: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  position: fixed;
+  right: 16px;
+  bottom: calc(var(--chat-offset) + env(safe-area-inset-bottom, 0px));
+  z-index: var(--z-chat);
+  padding: 0.55rem 1rem;
+  min-height: 44px;
+  background: var(--btn-solid);
+  color: var(--on-solid);
+  font-weight: 500;
+  font-size: var(--fs-sm);
+  border: none;
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-md);
+  cursor: pointer;
+}
+.chat-toggle svg {
+  width: 17px;
+  height: 17px;
+  display: block;
+}
+.chat-toggle.has-unread {
+  box-shadow:
+    0 0 0 3px var(--accent-ring),
+    var(--shadow-md);
 }
 .chat-badge {
   position: absolute;
@@ -1105,146 +1585,62 @@ onUnmounted(() => {
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
-.table-main {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
-  padding-bottom: 110px;
-}
-@media (max-width: 768px) {
-  .table-main {
-    padding: 0.5rem;
-    /* 恒定预留 ActionBar 的高度：操作框显隐时牌桌尺寸保持不变，
-       避免座位与公共牌位置跳动影响看牌。 */
-    padding-bottom: calc(224px + env(safe-area-inset-bottom, 0px));
-  }
-  .chat-container {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    width: auto;
-    height: 50dvh;
-    max-height: 50dvh;
-    min-height: 0;
-    margin: 0;
-    z-index: var(--z-chat);
-    display: none;
-    border-radius: 0;
-    background: var(--surface-1);
-    border: none;
-    border-top: 1px solid var(--border);
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-  .chat-container.open {
-    display: flex;
-  }
-  .chat-container :deep(.chat-panel) {
-    border: none;
-    border-radius: 0;
-    background: transparent;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-  .chat-drawer-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0.45rem 0.75rem;
-    color: var(--text);
-    font-size: var(--fs-sm);
-    border-bottom: 1px solid var(--border);
-  }
-  .chat-close {
-    padding: 0.3rem 0.8rem;
-    min-height: 36px;
-    background: var(--surface-2);
-    color: var(--text-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-pill);
-    font-size: var(--fs-xs);
-    cursor: pointer;
-  }
-  .chat-toggle {
-    display: block;
-    position: fixed;
-    right: 0.9rem;
-    bottom: calc(232px + env(safe-area-inset-bottom));
-    z-index: var(--z-chat);
-    padding: 0.55rem 1rem;
-    min-height: 44px;
-    background: var(--btn-solid);
-    color: var(--on-solid);
-    font-weight: 500;
-    font-size: var(--fs-sm);
-    border: none;
-    border-radius: var(--radius-pill);
-    box-shadow: var(--shadow-md);
-    cursor: pointer;
-  }
-  .table-header {
-    padding: 0.55rem 0.75rem;
-    gap: 0.5rem;
-  }
-  .table-header button {
-    padding: 0.35rem 0.6rem;
-    min-height: 44px;
-    font-size: var(--fs-sm);
-  }
-  .room-no {
-    font-size: var(--fs-xs);
-  }
-  .header-right {
-    gap: 0.35rem;
-  }
-  .hand-result-banner {
-    gap: 0.75rem;
-    padding: 0.5rem 0.75rem;
-  }
-  .winner-name,
-  .winner-amount {
-    font-size: var(--fs-md);
-  }
-  .winner-hand {
-    font-size: var(--fs-xs);
-  }
-  .reveal-btn {
-    min-height: 40px;
-    padding: 0.3rem 0.8rem;
-  }
-}
+
 .hand-result-banner {
   position: fixed;
-  top: 0;
+  top: calc(64px + env(safe-area-inset-top, 0px));
   left: 0;
   right: 0;
+  margin: 0 auto;
+  width: min(760px, calc(100% - 1.5rem));
   z-index: var(--z-banner);
   background: var(--surface-glass);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--border);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
   color: var(--text);
-  padding: 0.6rem 1rem;
+  padding: 0.65rem 2.5rem 0.65rem 1rem;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 0.35rem;
   overflow: hidden;
-  animation: banner-drop 0.45s var(--ease-out) both;
+  animation: banner-drop 0.35s var(--ease-out) both;
 }
 @keyframes banner-drop {
   from {
     opacity: 0;
-    transform: translateY(-100%);
+    transform: translateY(-10px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
   }
+}
+.result-close {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.result-close:hover {
+  color: var(--text);
+  background: var(--bg-1);
 }
 .winner-block {
   display: flex;
@@ -1349,7 +1745,7 @@ onUnmounted(() => {
 }
 .error-toast {
   position: fixed;
-  bottom: 100px;
+  bottom: calc(var(--chat-offset) + 68px);
   left: 50%;
   transform: translateX(-50%);
   background: var(--btn-solid);
@@ -1359,6 +1755,8 @@ onUnmounted(() => {
   z-index: var(--z-toast);
   font-size: var(--fs-sm);
   box-shadow: var(--shadow-md);
+  max-width: calc(100% - 2rem);
+  text-align: center;
 }
 .toast-enter-active,
 .toast-leave-active {
@@ -1392,5 +1790,96 @@ onUnmounted(() => {
 .reconnect-enter-from,
 .reconnect-leave-to {
   transform: translateY(-100%);
+}
+
+@media (min-width: 769px) {
+  .more-btn,
+  .more-menu,
+  .more-backdrop {
+    display: none !important;
+  }
+}
+
+@media (max-width: 1100px) {
+  .header-btn .btn-label {
+    display: none;
+  }
+  .header-btn {
+    width: 44px;
+    height: 44px;
+    padding: 0 !important;
+    border-radius: 50% !important;
+  }
+}
+
+@media (max-width: 768px) {
+  .table-page {
+    --actionbar-fallback: 196px;
+  }
+  .table-main {
+    padding: 0.5rem;
+    /* 恒定预留 ActionBar 的高度：操作框显隐时牌桌尺寸保持不变，
+       避免座位与公共牌位置跳动影响看牌。 */
+    padding-bottom: calc(224px + env(safe-area-inset-bottom, 0px));
+  }
+  .table-header {
+    padding: 0.55rem 0.75rem;
+    gap: 0.5rem;
+  }
+  .table-header button {
+    padding: 0.35rem 0.6rem;
+    min-height: 44px;
+    font-size: var(--fs-sm);
+  }
+  .room-no {
+    font-size: var(--fs-xs);
+  }
+  .header-right {
+    gap: 0.35rem;
+  }
+  .header-secondary {
+    display: none !important;
+  }
+  .more-btn {
+    display: inline-flex;
+  }
+  .start-btn {
+    padding: 0.35rem 0.7rem !important;
+  }
+  .chat-container {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    height: 50dvh;
+    max-height: 50dvh;
+    min-height: 0;
+    margin: 0;
+    border-radius: 0;
+    border: none;
+    border-top: 1px solid var(--border);
+    background: var(--surface-1);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .chat-toggle {
+    right: 0.9rem;
+    padding: 0.55rem 1rem;
+  }
+  .hand-result-banner {
+    top: calc(68px + env(safe-area-inset-top, 0px));
+    padding: 0.55rem 2.4rem 0.55rem 0.75rem;
+    gap: 0.4rem;
+  }
+  .winner-name,
+  .winner-amount {
+    font-size: var(--fs-md);
+  }
+  .winner-hand {
+    font-size: var(--fs-xs);
+  }
+  .reveal-btn {
+    min-height: 40px;
+    padding: 0.3rem 0.8rem;
+  }
 }
 </style>

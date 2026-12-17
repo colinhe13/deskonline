@@ -16,6 +16,7 @@
           :is-current="seat.isCurrent"
           :is-winner="seat.isWinner"
           :can-remove-ai="!!isViewerHost && !!seat.isAi"
+          :selectable="isSeatSelectable(seat)"
           @show-profile="onShowProfile(seat)"
         />
       </div>
@@ -73,11 +74,14 @@ let flightSeq = 0;
 watch(mergedSeats, (seats, prev) => {
   seats.forEach((seat, i) => {
     const prevBet = prev?.[i]?.bet ?? 0;
-    if (seat.bet > prevBet && seat.userId) {
+    const delta = seat.bet - prevBet;
+    if (delta > 0 && seat.userId) {
       const pos = seatStyle(seat.index);
+      const unit = Math.max(1, props.room?.bigBlind ?? 1);
       flights.value.push({
         id: ++flightSeq,
         from: { x: parseFloat(pos.left), y: parseFloat(pos.top) },
+        count: Math.min(6, Math.max(1, Math.ceil(delta / unit))),
       });
     }
   });
@@ -230,6 +234,13 @@ function seatStyle(index: number) {
 }
 .seat-position.selectable {
   cursor: pointer;
+}
+.seat-position.selectable:hover :deep(.empty-seat),
+.seat-position.selectable:focus-within :deep(.empty-seat) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  transform: translateY(-1px);
 }
 .table-center {
   position: absolute;

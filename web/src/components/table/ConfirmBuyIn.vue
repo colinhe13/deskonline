@@ -10,7 +10,34 @@
         :step="step"
         v-model.number="amount"
         class="slider"
+        aria-label="带入金额滑块"
       />
+      <div class="quick-row">
+        <button
+          type="button"
+          class="quick-btn"
+          :class="{ active: amount === minBuyIn }"
+          @click="amount = minBuyIn"
+        >
+          最小 {{ minBuyIn }}
+        </button>
+        <button
+          type="button"
+          class="quick-btn"
+          :class="{ active: amount === midBuyIn }"
+          @click="amount = midBuyIn"
+        >
+          中间 {{ midBuyIn }}
+        </button>
+        <button
+          type="button"
+          class="quick-btn"
+          :class="{ active: amount === maxBuyIn }"
+          @click="amount = maxBuyIn"
+        >
+          最大 {{ maxBuyIn }}
+        </button>
+      </div>
       <div class="amount-row">
         <input
           type="number"
@@ -18,9 +45,10 @@
           :max="maxBuyIn"
           v-model.number="amount"
           class="amount-input"
+          aria-label="带入金额"
         />
         <button class="confirm-btn" :disabled="!valid" @click="confirm">
-          {{ submitLabel || "确认带入" }}
+          {{ submitLabel || "确认带入" }}{{ valid ? ` ${amount}` : "" }}
         </button>
       </div>
       <p v-if="!valid" class="error">
@@ -42,6 +70,9 @@ const props = defineProps<{
 const emit = defineEmits<{ confirm: [amount: number] }>();
 
 const amount = ref(props.minBuyIn);
+const midBuyIn = computed(() =>
+  Math.round((props.minBuyIn + props.maxBuyIn) / 2),
+);
 const step = computed(() =>
   Math.max(1, Math.floor((props.maxBuyIn - props.minBuyIn) / 100)),
 );
@@ -103,6 +134,37 @@ function confirm() {
 .slider {
   width: 100%;
   margin-bottom: 0.75rem;
+}
+.quick-row {
+  display: flex;
+  gap: 0.4rem;
+  justify-content: center;
+  margin-bottom: 0.65rem;
+  flex-wrap: wrap;
+}
+.quick-btn {
+  min-height: 36px;
+  padding: 0.3rem 0.75rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast),
+    color var(--dur-fast),
+    border-color var(--dur-fast);
+}
+.quick-btn:hover {
+  color: var(--text);
+  background: var(--bg-1);
+}
+.quick-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
 }
 .amount-row {
   display: flex;

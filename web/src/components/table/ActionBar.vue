@@ -1,15 +1,23 @@
 <template>
-  <div class="action-bar" v-if="actions.length > 0">
+  <div class="action-bar" v-if="actions.length > 0" :aria-busy="submitting">
     <p class="turn-status">
       轮到你了<span v-if="toCall !== null"> · 需跟注 {{ toCall }}</span>
+      <span v-if="submitting" class="submitting-note">
+        · 正在等待服务器确认…</span
+      >
     </p>
 
-    <div v-if="raiseAction" class="raise-panel">
+    <div
+      v-if="raiseAction"
+      class="raise-panel"
+      :class="{ 'is-busy': submitting }"
+    >
       <div class="presets">
         <template v-if="isPreflop">
           <button
             v-if="showMinRaise"
             class="action-btn btn-preset"
+            :disabled="submitting"
             :class="{ selected: selected === 'minRaise' }"
             @click="selectQuick('minRaise')"
           >
@@ -18,6 +26,7 @@
           <button
             v-if="showTwoPointFiveBb"
             class="action-btn btn-preset"
+            :disabled="submitting"
             :class="{ selected: selected === 'twoPointFiveBb' }"
             @click="selectQuick('twoPointFiveBb')"
           >
@@ -26,6 +35,7 @@
           <button
             v-if="showThreeBb"
             class="action-btn btn-preset"
+            :disabled="submitting"
             :class="{ selected: selected === 'threeBb' }"
             @click="selectQuick('threeBb')"
           >
@@ -34,6 +44,7 @@
           <button
             v-if="showFourBb"
             class="action-btn btn-preset"
+            :disabled="submitting"
             :class="{ selected: selected === 'fourBb' }"
             @click="selectQuick('fourBb')"
           >
@@ -42,6 +53,7 @@
           <button
             v-if="showMultTwoPointFive"
             class="action-btn btn-preset"
+            :disabled="submitting"
             :class="{ selected: selected === 'multTwoPointFive' }"
             @click="selectQuick('multTwoPointFive')"
           >
@@ -50,6 +62,7 @@
           <button
             v-if="showMultThree"
             class="action-btn btn-preset"
+            :disabled="submitting"
             :class="{ selected: selected === 'multThree' }"
             @click="selectQuick('multThree')"
           >
@@ -58,6 +71,7 @@
           <button
             v-if="showMultFour"
             class="action-btn btn-preset"
+            :disabled="submitting"
             :class="{ selected: selected === 'multFour' }"
             @click="selectQuick('multFour')"
           >
@@ -68,6 +82,7 @@
           <button
             v-if="showThirdPot"
             class="action-btn btn-preset"
+            :disabled="submitting"
             :class="{ selected: selected === 'third' }"
             @click="selectQuick('third')"
           >
@@ -76,6 +91,7 @@
           <button
             v-if="showHalfPot"
             class="action-btn btn-preset"
+            :disabled="submitting"
             :class="{ selected: selected === 'half' }"
             @click="selectQuick('half')"
           >
@@ -84,6 +100,7 @@
           <button
             v-if="showTwoThirdsPot"
             class="action-btn btn-preset"
+            :disabled="submitting"
             :class="{ selected: selected === 'twoThirds' }"
             @click="selectQuick('twoThirds')"
           >
@@ -92,6 +109,7 @@
           <button
             v-if="showPotSize"
             class="action-btn btn-preset"
+            :disabled="submitting"
             :class="{ selected: selected === 'pot' }"
             @click="selectQuick('pot')"
           >
@@ -100,6 +118,7 @@
           <button
             v-if="showOverbet"
             class="action-btn btn-preset"
+            :disabled="submitting"
             :class="{ selected: selected === 'overbet' }"
             @click="selectQuick('overbet')"
           >
@@ -109,6 +128,7 @@
         <button
           v-if="showAllInQuick"
           class="action-btn btn-preset"
+          :disabled="submitting"
           :class="{ selected: selected === 'allin' }"
           @click="selectQuick('allin')"
         >
@@ -123,6 +143,7 @@
           :max="raiseMax"
           step="1"
           aria-label="下注金额滑块"
+          :disabled="submitting"
           :value="sliderValue"
           :style="sliderStyle"
           @input="handleSliderInput"
@@ -134,23 +155,46 @@
           step="1"
           inputmode="numeric"
           aria-label="下注金额"
+          :disabled="submitting"
           :value="inputValue"
           @input="handleManualInput"
         />
       </div>
+      <p
+        class="raise-hint"
+        :class="{ invalid: !canConfirmBet }"
+        aria-live="polite"
+      >
+        <template v-if="canConfirmBet">
+          <template v-if="selected === 'allin'">
+            全下：本次投入 {{ chips }} · 全下到 {{ targetTotal }}
+          </template>
+          <template v-else>
+            {{ betVerb }}到 {{ targetTotal }}（本次投入
+            {{ selectedAmount ?? "—" }}）
+          </template>
+        </template>
+        <template v-else>
+          请输入 {{ raiseMin }}–{{ raiseMax }} 之间的整数
+        </template>
+      </p>
     </div>
 
     <div class="actions">
       <button
         v-if="foldAction"
+        type="button"
         class="action-btn btn-fold"
+        :disabled="submitting"
         @click="handleAction(foldAction)"
       >
         弃牌
       </button>
       <button
         v-if="callAction"
+        type="button"
         class="action-btn btn-call"
+        :disabled="submitting"
         @click="handleAction(callAction)"
       >
         {{
@@ -159,19 +203,23 @@
       </button>
       <button
         v-if="raiseAction"
+        type="button"
         class="action-btn btn-raise"
-        :disabled="!canConfirmBet"
+        :disabled="submitting || !canConfirmBet"
+        :aria-label="confirmAriaLabel"
         @click="confirmBet"
       >
         {{
           selected === "allin"
             ? `全下 (${chips})`
-            : `加注 (${confirmAmountLabel})`
+            : `${betVerb} (${confirmAmountLabel})`
         }}
       </button>
       <button
         v-if="!raiseAction && allInAction"
+        type="button"
         class="action-btn btn-allin"
+        :disabled="submitting"
         @click="handleAction(allInAction)"
       >
         全下 ({{ allInAction.amount }})
@@ -181,7 +229,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from "vue";
+import { ref, computed, watch, onUnmounted } from "vue";
 import type { PokerState } from "../../stores/game";
 import {
   quickCommit,
@@ -223,6 +271,8 @@ const emit = defineEmits<{ action: [type: string, amount?: number] }>();
 
 const raiseAmount = ref("");
 const selected = ref<QuickSelection>("manual");
+const submitting = ref(false);
+let submitTimer: ReturnType<typeof setTimeout> | null = null;
 
 const me = computed(
   () =>
@@ -405,6 +455,20 @@ const toCall = computed(() =>
     : null,
 );
 
+// 本次投入（追加额）与加注后的本街总额，帮助玩家区分“投多少”和“加到多少”。
+const targetTotal = computed(() =>
+  selected.value === "allin"
+    ? playerBet.value + chips.value
+    : playerBet.value + (selectedAmount.value ?? 0),
+);
+const betVerb = computed(() => (currentBet.value === 0 ? "下注" : "加注"));
+const confirmAriaLabel = computed(() => {
+  if (selected.value === "allin") {
+    return `全下，本次投入 ${chips.value}`;
+  }
+  return `${betVerb.value}到 ${targetTotal.value}，本次投入 ${selectedAmount.value ?? 0}`;
+});
+
 const sliderValue = computed(() => {
   const amount = selectedAmount.value ?? raiseMin.value;
   return Math.min(Math.max(amount, raiseMin.value), raiseMax.value);
@@ -421,6 +485,7 @@ const sliderStyle = computed(() => ({
 }));
 
 function handleSliderInput(event: Event) {
+  if (submitting.value) return;
   const target = event.target as HTMLInputElement;
   raiseAmount.value = target.value;
   selected.value = "manual";
@@ -442,6 +507,7 @@ const canConfirmBet = computed(() => {
 });
 
 function selectQuick(kind: Exclude<QuickSelection, "manual">) {
+  if (submitting.value) return;
   selected.value = kind;
   if (kind === "allin") {
     raiseAmount.value = String(chips.value);
@@ -451,25 +517,56 @@ function selectQuick(kind: Exclude<QuickSelection, "manual">) {
 }
 
 function handleManualInput(event: Event) {
+  if (submitting.value) return;
   const target = event.target as HTMLInputElement;
   raiseAmount.value = target.value;
   selected.value = "manual";
 }
 
+function resetSubmitting() {
+  submitting.value = false;
+  if (submitTimer) {
+    clearTimeout(submitTimer);
+    submitTimer = null;
+  }
+}
+
+// 一次行动机会只允许提交一次；新快照到达（actions 更新）后解除。
+function commitAction(type: string, amount?: number) {
+  if (submitting.value) return;
+  submitting.value = true;
+  emit("action", type, amount);
+  if (submitTimer) clearTimeout(submitTimer);
+  submitTimer = setTimeout(() => {
+    submitTimer = null;
+    submitting.value = false;
+  }, 4000);
+}
+
 function confirmBet() {
-  if (!canConfirmBet.value) return;
+  if (submitting.value || !canConfirmBet.value) return;
   if (selected.value === "allin") {
-    emit("action", "allin", chips.value);
+    commitAction("allin", chips.value);
   } else {
     const amount = selectedAmount.value;
     if (amount === null) return;
-    emit("action", "raise", amount);
+    commitAction("raise", amount);
   }
 }
 
 function handleAction(action: ActionOption) {
-  emit("action", action.type, action.amount);
+  if (submitting.value) return;
+  commitAction(action.type, action.amount);
 }
+
+watch(
+  () => props.actions,
+  () => resetSubmitting(),
+);
+
+onUnmounted(() => {
+  if (submitTimer) clearTimeout(submitTimer);
+});
 </script>
 
 <style scoped>
@@ -496,6 +593,10 @@ function handleAction(action: ActionOption) {
   font-size: var(--fs-sm);
   color: var(--text-2);
 }
+.submitting-note {
+  color: var(--accent);
+  font-size: var(--fs-xs);
+}
 .raise-panel {
   display: flex;
   flex-direction: column;
@@ -503,6 +604,10 @@ function handleAction(action: ActionOption) {
   width: 100%;
   max-width: 640px;
   margin: 0 auto;
+}
+.raise-panel.is-busy {
+  opacity: 0.65;
+  pointer-events: none;
 }
 .presets {
   display: flex;
@@ -568,6 +673,16 @@ function handleAction(action: ActionOption) {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-ring);
 }
+.raise-hint {
+  margin: -0.15rem 0 0;
+  text-align: center;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.raise-hint.invalid {
+  color: var(--danger);
+}
 .actions {
   display: flex;
   gap: 0.55rem;
@@ -624,27 +739,43 @@ function handleAction(action: ActionOption) {
   background: var(--btn-solid-hover);
 }
 
+@media (max-width: 768px) {
+  /* 加注快捷档单行横向滚动，避免多行堆叠挤占牌桌高度。 */
+  .presets {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    gap: 0.35rem;
+    padding: 2px 2px 4px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .presets::-webkit-scrollbar {
+    display: none;
+  }
+  .presets .action-btn {
+    flex: 0 0 auto;
+    min-height: 38px;
+    padding: 0.25rem 0.7rem;
+    white-space: nowrap;
+  }
+  .raise-slider {
+    min-height: 32px;
+  }
+}
+
 @media (max-width: 480px) {
   .action-bar {
-    gap: 0.4rem;
-    padding: 0.55rem 0.6rem;
-    padding-bottom: calc(0.55rem + env(safe-area-inset-bottom));
+    gap: 0.35rem;
+    padding: 0.5rem 0.6rem;
+    padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
   }
   .turn-status {
     font-size: var(--fs-xs);
   }
-  /* 短标签按钮按内容密度排 4 列，预设有 8 个时也最多占两行。 */
-  .presets {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0.3rem;
-  }
-  .presets .action-btn {
-    padding: 0.2rem 0.25rem;
-    min-height: 32px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .raise-hint {
+    font-size: 0.625rem;
   }
   .raise-control {
     flex-wrap: nowrap;

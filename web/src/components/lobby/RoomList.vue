@@ -8,8 +8,13 @@
       v-for="(room, i) in rooms"
       :key="room.id"
       class="room-card"
+      role="button"
+      tabindex="0"
+      :aria-label="`进入房间 #${room.id}`"
       :style="{ '--i': i }"
       @click="$emit('join', room)"
+      @keydown.enter.prevent="$emit('join', room)"
+      @keydown.space.prevent="$emit('join', room)"
     >
       <div class="room-id">#{{ room.id }}</div>
       <div class="room-info">
@@ -97,6 +102,10 @@ defineEmits<{ join: [room: RoomSummary] }>();
 }
 .room-card:active {
   transform: translateY(0) scale(0.995);
+}
+.room-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .room-id {
   font-weight: 600;

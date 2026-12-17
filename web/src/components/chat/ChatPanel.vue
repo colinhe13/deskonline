@@ -1,6 +1,6 @@
 <template>
   <div class="chat-panel">
-    <div ref="listEl" class="chat-messages">
+    <div ref="listEl" class="chat-messages" aria-live="polite">
       <p v-if="chat.messages.length === 0" class="chat-empty">
         暂无消息，说点什么吧
       </p>
@@ -17,6 +17,7 @@
     <p v-if="chat.error" class="chat-error" role="alert">{{ chat.error }}</p>
     <form class="chat-input-row" @submit.prevent="submit">
       <input
+        ref="inputEl"
         v-model="draft"
         class="chat-input"
         type="text"
@@ -51,6 +52,13 @@ const emit = defineEmits<{
 const chat = useChatStore();
 const draft = ref("");
 const listEl = ref<HTMLElement | null>(null);
+const inputEl = ref<HTMLInputElement | null>(null);
+
+function focusInput() {
+  inputEl.value?.focus();
+}
+
+defineExpose({ focusInput });
 
 // Code-point count matches the server rule, so emoji count as one character.
 const visibleCount = computed(() => [...draft.value].length);

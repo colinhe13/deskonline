@@ -9,6 +9,7 @@ import PotDisplay from "../components/table/PotDisplay.vue";
 import { useWebSocket } from "../composables/useWebSocket";
 import { useAuthStore } from "../stores/auth";
 import { useGameStore } from "../stores/game";
+import { resetSfxForTests } from "../utils/sfx";
 import type {
   AiAccountOption,
   PokerPlayer,
@@ -253,7 +254,12 @@ describe("A3 房间页真实容器：空位菜单与移座", () => {
     // 从 0 号空位菜单进 AI 选择：必须带 seatIndex: 0。
     await seatAt(wrapper, 0).trigger("click");
     await nextTick();
-    await clickText(wrapper, "添加 AI");
+    const addAiMenuItem = wrapper
+      .findAll(".modal-overlay button")
+      .find((candidate) => candidate.text().includes("添加 AI"));
+    expect(addAiMenuItem).toBeTruthy();
+    await addAiMenuItem!.trigger("click");
+    await nextTick();
     expect(wrapper.text()).toContain("选择要加入 1 号座位的 AI 玩家");
     const beforeSeatAi = mark();
     const target = wrapper.findAll(".ai-option")[0];
@@ -594,5 +600,103 @@ describe("A4 卸载与重挂不新增重复订阅", () => {
     expect(game.room?.id).toBe("r2");
     expect(remounted.findAll(".seat-position")).toHaveLength(9);
     remounted.unmount();
+  });
+});
+
+describe("房间页聊天与更多菜单（UX 回归）", () => {
+  it("聊天默认收起，收起时累积未读，展开后清零，可再次收起或按 Esc 关闭", async () => {
+    resetSfxForTests();
+    const room = roomWith(
+      { 0: { userId: "host", username: "房主", chips: 750 } },
+      { status: "waiting" },
+    );
+    const { wrapper, sock } = await openTable({ room, myUserId: "host" });
+
+    expect(wrapper.find(".chat-container").classes()).not.toContain("open");
+    expect(wrapper.find(".chat-toggle").exists()).toBe(true);
+
+    push(sock, "room:chat:message", {
+      message: {
+        id: "m1",
+        userId: "other",
+        username: "Bob",
+        text: "你好",
+        sentAt: 1,
+      },
+    });
+    await nextTick();
+    expect(wrapper.find(".chat-badge").text()).toBe("1");
+
+    await wrapper.find(".chat-toggle").trigger("click");
+    await nextTick();
+    expect(wrapper.find(".chat-container").classes()).toContain("open");
+    expect(wrapper.find(".chat-badge").exists()).toBe(false);
+
+    // 展开期间的新消息不累积未读
+    push(sock, "room:chat:message", {
+      message: {
+        id: "m2",
+        userId: "other",
+        username: "Bob",
+        text: "还在吗",
+        sentAt: 2,
+      },
+    });
+    await nextTick();
+
+    await wrapper.find(".chat-close").trigger("click");
+    await nextTick();
+    expect(wrapper.find(".chat-container").classes()).not.toContain("open");
+    expect(wrapper.find(".chat-badge").exists()).toBe(false);
+
+    await wrapper.find(".chat-toggle").trigger("click");
+    await nextTick();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await nextTick();
+    expect(wrapper.find(".chat-container").classes()).not.toContain("open");
+    wrapper.unmount();
+  });
+
+  it("更多菜单收起次要操作，音效开关可切换并持久化", async () => {
+    resetSfxForTests();
+    const room = roomWith(
+      { 0: { userId: "host", username: "房主", chips: 750 } },
+      { status: "waiting" },
+    );
+    const { wrapper } = await openTable({ room, myUserId: "host" });
+
+    const soundBtn = wrapper.find(".sound-btn");
+    expect(soundBtn.attributes("aria-pressed")).toBe("true");
+    await soundBtn.trigger("click");
+    expect(soundBtn.attributes("aria-pressed")).toBe("false");
+    expect(storage.get("deskonline:sfx-enabled")).toBe("0");
+    await soundBtn.trigger("click");
+    expect(soundBtn.attributes("aria-pressed")).toBe("true");
+
+    const moreBtn = wrapper.find(".more-btn");
+    expect(moreBtn.attributes("aria-expanded")).toBe("false");
+    expect(wrapper.find(".more-menu").exists()).toBe(false);
+
+    await moreBtn.trigger("click");
+    expect(moreBtn.attributes("aria-expanded")).toBe("true");
+    const items = wrapper.findAll(".more-menu .more-item");
+    const texts = items.map((item) => item.text());
+    expect(texts).toContain("房间设置");
+    expect(texts).toContain("移交房主");
+    expect(texts).toContain("添加 AI");
+    expect(texts.some((text) => /切换到.*色模式/.test(text))).toBe(true);
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await nextTick();
+    expect(wrapper.find(".more-menu").exists()).toBe(false);
+
+    await moreBtn.trigger("click");
+    const settingsItem = wrapper
+      .findAll(".more-menu .more-item")
+      .find((item) => item.text() === "房间设置");
+    await settingsItem!.trigger("click");
+    await nextTick();
+    expect(wrapper.find(".modal-overlay").exists()).toBe(true);
+    wrapper.unmount();
   });
 });

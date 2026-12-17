@@ -6,7 +6,14 @@
       class="flight-chip"
       :style="chipStyle(f)"
       @transitionend="emit('done', f.id)"
-    ></span>
+    >
+      <span
+        v-for="n in f.count ?? 1"
+        :key="n"
+        class="flight-chip-layer"
+        :style="layerStyle(n)"
+      ></span>
+    </span>
   </div>
 </template>
 
@@ -18,6 +25,8 @@ export interface ChipFlightItem {
   from: { x: number; y: number };
   to?: { x: number; y: number } | null;
   flying?: boolean;
+  /** 这一笔下注携带的筹码枚数（用于堆叠表现，默认 1）。 */
+  count?: number;
 }
 
 const props = defineProps<{ flights: ChipFlightItem[] }>();
@@ -48,6 +57,14 @@ function chipStyle(f: ChipFlightItem) {
     opacity: f.flying ? 0 : 1,
   };
 }
+
+function layerStyle(n: number) {
+  const offset = (n - 1) * 2.5;
+  return {
+    transform: `translate(${-offset}px, ${-offset}px)`,
+    zIndex: String(10 - n),
+  };
+}
 </script>
 
 <style scoped>
@@ -59,17 +76,30 @@ function chipStyle(f: ChipFlightItem) {
 }
 .flight-chip {
   position: absolute;
-  width: 16px;
-  height: 16px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #ffffff, #d9dde2);
-  border: 1px solid rgba(38, 41, 46, 0.16);
-  box-shadow: 0 2px 6px rgba(30, 28, 24, 0.2);
   transition:
     left 0.6s var(--ease-out),
     top 0.6s var(--ease-out),
     opacity 0.55s var(--ease-out),
     transform 0.55s var(--ease-out);
   will-change: left, top;
+}
+.flight-chip-layer {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 50%, #f7f1e3 0 32%, transparent 33%),
+    conic-gradient(
+      from 0deg,
+      #c9584a 0 25%,
+      #f3efe4 0 50%,
+      #c9584a 0 75%,
+      #f3efe4 0
+    );
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(30, 28, 24, 0.22);
 }
 </style>

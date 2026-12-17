@@ -50,7 +50,7 @@ const auth = useAuthStore();
 const lobby = useLobbyStore();
 const game = useGameStore();
 const router = useRouter();
-const { send, onMessage, offMessage } = useWebSocket();
+const { send, isOpen, onMessage, offMessage } = useWebSocket();
 
 const displayPoints = useCountUp(computed(() => auth.user?.points ?? 0));
 
@@ -69,6 +69,10 @@ function handleRoomState(payload: unknown) {
 }
 
 function joinRoom(room: RoomSummary) {
+  if (!isOpen()) {
+    showToast("正在连接服务器，请稍候重试", "error");
+    return;
+  }
   send("room:join", { roomId: room.id });
 }
 

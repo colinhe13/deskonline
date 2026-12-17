@@ -8,6 +8,7 @@
       'is-me': isMe,
       winner: isWinner,
       managed: seat.autoManaged,
+      'can-select': selectable,
     }"
   >
     <template v-if="seat.userId">
@@ -25,7 +26,13 @@
       </div>
 
       <div class="seat-box">
-        <span v-if="seat.isDealer" class="dealer-btn">D</span>
+        <span v-if="seat.isDealer" class="dealer-btn" title="庄家">D</span>
+        <span v-if="seat.isSmallBlind" class="blind-badge sb" title="小盲注"
+          >小盲</span
+        >
+        <span v-if="seat.isBigBlind" class="blind-badge bb" title="大盲注"
+          >大盲</span
+        >
         <div
           class="avatar"
           :style="avatarStyle"
@@ -36,7 +43,11 @@
         </div>
         <div class="box-meta">
           <span class="seat-name">
-            <span class="seat-username" @click.stop="$emit('show-profile')">
+            <span
+              class="seat-username"
+              :title="seat.username ?? undefined"
+              @click.stop="$emit('show-profile')"
+            >
               {{ seat.username }}
             </span>
             <span v-if="isHost" class="host-badge">房主</span>
@@ -48,7 +59,9 @@
       </div>
 
       <div v-if="seat.bet > 0" class="seat-bet">下注 {{ seat.bet }}</div>
-      <div v-if="isCurrent" class="thinking-note">思考中</div>
+      <div v-if="isCurrent" class="thinking-note">
+        {{ isMe ? "轮到你" : "思考中" }}
+      </div>
 
       <span v-if="canRemoveAi && seat.pendingLeave" class="pending-leave-badge">
         本手后离场
@@ -60,8 +73,11 @@
       <div v-if="seat.autoManaged" class="managed-badge">托管</div>
     </template>
     <template v-else>
-      <div class="empty-seat">
-        {{ seat.pendingReservation ? "留" : "空位" }}
+      <div
+        class="empty-seat"
+        :title="selectable ? '点击选择这个座位' : undefined"
+      >
+        {{ seat.pendingReservation ? "留" : selectable ? "空位 +" : "空位" }}
       </div>
       <span v-if="seat.pendingReservation" class="reservation-badge">
         {{ seat.pendingReservation.username }} 待入座
@@ -88,6 +104,8 @@ interface SeatView {
   folded: boolean;
   allIn: boolean;
   isDealer: boolean;
+  isSmallBlind?: boolean;
+  isBigBlind?: boolean;
   isAi?: boolean;
   pendingLeave?: boolean;
   cards: { rank: string; suit: string }[];
@@ -102,6 +120,7 @@ const props = defineProps<{
   isCurrent: boolean;
   isWinner: boolean;
   canRemoveAi?: boolean;
+  selectable?: boolean;
 }>();
 
 defineEmits<{ "show-profile": [] }>();
@@ -242,6 +261,29 @@ const avatarStyle = computed(() => {
   justify-content: center;
   box-shadow: 0 1px 3px rgba(30, 28, 24, 0.25);
 }
+.blind-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  z-index: 2;
+  padding: 1px 4px;
+  border-radius: var(--radius-pill);
+  font-size: 0.5rem;
+  line-height: 1.25;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(30, 28, 24, 0.16);
+  white-space: nowrap;
+}
+.blind-badge.sb {
+  background: var(--info-soft);
+  color: var(--info);
+  border: 1px solid var(--info);
+}
+.blind-badge.bb {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border: 1px solid var(--warn);
+}
 .seat-bet {
   color: var(--text-2);
   font-size: var(--fs-xs);
@@ -259,6 +301,16 @@ const avatarStyle = computed(() => {
   border-radius: var(--radius-pill);
   padding: 0.4rem 0.9rem;
   background: var(--surface-glass-soft);
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+.can-select .empty-seat {
+  border-color: var(--accent);
+  color: var(--accent);
+  border-style: dashed;
 }
 .reservation-badge {
   color: var(--text-2);
