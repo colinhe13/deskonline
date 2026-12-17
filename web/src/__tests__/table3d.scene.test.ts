@@ -502,6 +502,63 @@ describe("B 点击与拖动：只认同点短按", () => {
       wrapper.unmount();
     },
   );
+  it("弃牌时强制收牌并移除触点，全下仍可看牌，结算移除", async () => {
+    const wrapper = await ready();
+    await wrapper.find(".hud-peek").trigger("pointerdown", { pointerId: 2 });
+    const next = makeModel();
+    next.seats[0].folded = true;
+    await wrapper.setProps({ model: next });
+    expect(wrapper.find(".hud-peek").exists()).toBe(false);
+    expect(wrapper.find(".hero-state").text()).toBe("已弃牌");
+    expect(h.scene.cameras.at(-1)?.pitch).toBeLessThan(0.5);
+    const allIn = makeModel();
+    allIn.seats[0].allIn = true;
+    await wrapper.setProps({ model: allIn });
+    expect(wrapper.find(".hud-peek").exists()).toBe(true);
+    await wrapper.setProps({ model: makeModel({ phase: "settled" }) });
+    expect(wrapper.find(".hud-peek").exists()).toBe(false);
+    wrapper.unmount();
+  });
+  it("行动按最新一笔显示，记录区分投入与本轮累计", async () => {
+    const wrapper = await ready();
+    await wrapper.setProps({
+      model: makeModel({
+        publicActions: [
+          {
+            userId: "me",
+            street: "preflop",
+            action: "blind",
+            amount: 500,
+            streetTotal: 500,
+          },
+          {
+            userId: "other",
+            street: "preflop",
+            action: "raise",
+            amount: 2500,
+            streetTotal: 2500,
+          },
+          {
+            userId: "me",
+            street: "preflop",
+            action: "call",
+            amount: 2000,
+            streetTotal: 2500,
+          },
+        ],
+      }),
+    });
+    expect(wrapper.find(".last-action").text()).toContain("跟注 +2,000");
+    await wrapper.find(".last-action").trigger("click");
+    const rows = wrapper.findAll(".roster .action-entry");
+    expect(rows).toHaveLength(3);
+    expect(rows[0].text()).toContain("本轮 2,500");
+    expect(rows[1].text()).toContain("小夏");
+    expect(rows[1].text()).toContain("加注 +2,500");
+    await wrapper.setProps({ model: makeModel({ handNumber: 8 }) });
+    expect(wrapper.find(".roster").exists()).toBe(false);
+    wrapper.unmount();
+  });
   it("换手与窗口失焦都会清掉看牌态", async () => {
     const wrapper = await ready();
     await wrapper.find(".hud-peek").trigger("pointerdown");
@@ -550,7 +607,7 @@ describe("B 点击与拖动：只认同点短按", () => {
     await wrapper.setProps({ model: makeModel({ mySeatIndex: 2 }) });
     await nextTick();
 
-    expect(wrapper.find(".hud-peek").classes()).not.toContain("is-active");
+    expect(wrapper.find(".hud-peek").exists()).toBe(false);
     expect(h.scene.cameras.at(-1)?.pitch ?? 0).toBeLessThan(0.5);
     wrapper.unmount();
   });

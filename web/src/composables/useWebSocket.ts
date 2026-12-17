@@ -16,6 +16,7 @@ let ws: WebSocket | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let reconnectAttempts = 0;
 let intentionalClose = false;
+let visibilityBound = false;
 const handlers = new Map<string, Set<MessageHandler>>();
 const sessionInvalidationHandlers = new Set<SessionInvalidationHandler>();
 
@@ -168,8 +169,8 @@ export function useWebSocket() {
     }
   }
 
-  if (typeof document !== "undefined") {
-    document.removeEventListener("visibilitychange", handleVisibilityChange);
+  if (typeof document !== "undefined" && !visibilityBound) {
+    visibilityBound = true;
     document.addEventListener("visibilitychange", handleVisibilityChange);
   }
 

@@ -210,14 +210,15 @@ afterEach(() => {
 });
 
 describe("slice 4 chip tier decomposition", () => {
-  it("decomposes 250,000 and 50,000 into plaques / 25k tiers", () => {
-    const big = decomposeChips(250_000);
-    expect(big.find((b) => b.tier.key === "plaque_100k")?.count).toBe(2);
-    expect(big.find((b) => b.tier.key === "chip_25k")?.count).toBe(2);
-
-    const fifty = decomposeChips(50_000);
-    expect(fifty.find((b) => b.tier.key === "plaque_100k")).toBeUndefined();
-    expect(fifty.find((b) => b.tier.key === "chip_25k")?.count).toBe(2);
+  it("常见买入拆成多摞圆筹码，渲染前后总额一致", () => {
+    for (const value of [50000, 250000]) {
+      const buckets = decomposeChips(value);
+      expect(buckets.length).toBeGreaterThanOrEqual(3);
+      expect(buckets.reduce((sum, b) => sum + b.count * b.tier.value, 0)).toBe(
+        value,
+      );
+      expect(buckets.every((b) => b.tier.key.startsWith("chip_"))).toBe(true);
+    }
   });
 
   it("decomposes 1,500 and falls back to small chips for tiny amounts", () => {
@@ -291,7 +292,7 @@ describe("slice 4 model passthrough", () => {
 });
 
 describe("slice 4 3D economy scene", () => {
-  it("mounts worn props and counts AI trophies, reclaimable pledge trays, plaques, and broke seats", () => {
+  it("mounts worn props and counts AI trophies, reclaimable pledge trays, chips, and broke seats", () => {
     const fullModel = makeModel({
       pot: 350_000,
       seats: [
@@ -347,7 +348,7 @@ describe("slice 4 3D economy scene", () => {
     expect(stats.wornPropCount).toBeGreaterThan(0);
     expect(stats.potPledgedPropCount).toBe(3);
     expect(stats.reclaimablePotCount).toBe(1);
-    expect(stats.plaqueCount).toBeGreaterThanOrEqual(3);
+    expect(stats.chipMeshCount).toBeGreaterThanOrEqual(3);
     expect(stats.brokeSeatCount).toBe(0);
 
     const tenPledged = Array.from({ length: 10 }, (_, index) =>

@@ -256,23 +256,24 @@
         :disabled="submitting"
         @click="handleAction(callAction)"
       >
-        {{
-          callAction.type === "check" ? "过牌" : `跟注 (${callAction.amount})`
-        }}
+        <template v-if="callAction.type === 'check'">过牌</template>
+        <template v-else
+          >跟注 <span class="commit">({{ callAction.amount }})</span></template
+        >
       </button>
       <button
         v-if="raiseAction"
         type="button"
         class="action-btn btn-raise"
+        :class="{ 'is-allin': selected === 'allin' }"
         :disabled="submitting || !canConfirmBet"
         :aria-label="confirmAriaLabel"
         @click="confirmBet"
       >
-        {{
-          selected === "allin"
-            ? `全下 (${chips})`
-            : `${betVerb} (${confirmAmountLabel})`
-        }}
+        {{ selected === "allin" ? "全下" : betVerb }}
+        <span class="commit"
+          >({{ selected === "allin" ? chips : confirmAmountLabel }})</span
+        >
       </button>
       <button
         v-if="!raiseAction && allInAction"
@@ -281,7 +282,7 @@
         :disabled="submitting"
         @click="handleAction(allInAction)"
       >
-        全下 ({{ allInAction.amount }})
+        全下 <span class="commit">({{ allInAction.amount }})</span>
       </button>
       <button
         type="button"

@@ -52,7 +52,7 @@
     </div>
     <button
       type="button"
-      v-if="seated"
+      v-if="seated && canPeek"
       class="hud-btn hud-peek"
       :class="{ 'is-active': peeking }"
       :disabled="!ready || !canPeek"

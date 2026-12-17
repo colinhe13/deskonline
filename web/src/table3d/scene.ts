@@ -244,6 +244,7 @@ export function createTable3DScene(
   let cameraState: Table3DCameraState = { yaw: 0, pitch: CAMERA_PITCH_BASE };
   const reduced =
     window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
+  let phonePortrait = false;
   let dip = 0,
     overview = 0;
   let peek = 0,
@@ -397,8 +398,13 @@ export function createTable3DScene(
       mix(frame.y, 1.095),
       mix(frame.z, 1.82),
     );
+    // 很矮的竖屏把视线略抬起，让额头与顶部名签分离。保持眼高与全景构图。
+    const lift =
+      phonePortrait && !spectator
+        ? THREE.MathUtils.clamp((305 - height) / 1000, 0, 0.11) * (1 - wide)
+        : 0;
     camera.rotation.set(
-      -mix(frame.pitch, CAMERA_PITCH_PEEK) -
+      -mix(frame.pitch - lift, CAMERA_PITCH_PEEK) -
         dip * 0.125 * (1 - close) * Math.max(0, 1 - 2 * Math.abs(yaw)),
       -yaw,
       0,
@@ -504,6 +510,12 @@ export function createTable3DScene(
         z - Math.cos(rotationY) * AVATAR_SETBACK,
       );
       slot.group.rotation.y = rotationY;
+      if (
+        slot.seat.userId !== seat.userId ||
+        seat.connected === false ||
+        slot.seat.relativeIndex !== seat.relativeIndex
+      )
+        slot.gaze = undefined;
       slot.seat = seat;
       dress(slot);
       const upholstery = finish(0x2b2236);
@@ -968,9 +980,14 @@ export function createTable3DScene(
     const fullTable = overview > 0.5 || model.mySeatIndex === null;
     const compact =
       width < (fullTable ? 125 * (model.maxPlayers - 1) : 640) || height < 440;
+    const phoneHand =
+      phonePortrait &&
+      model.mySeatIndex !== null &&
+      !["waiting", "settled"].includes(model.phase);
+    const detailed = compact && !fullTable && phonePortrait && height >= 235;
     const pixel = compact
       ? Math.min(
-          58,
+          detailed ? Math.min(76, height * 0.255) : 58,
           (width * 0.86) / (fullTable ? Math.max(1, model.maxPlayers - 1) : 3),
         )
       : Math.min(
@@ -983,11 +1000,14 @@ export function createTable3DScene(
                 : 0.29),
           height * 0.22,
         );
-    const ratio = compact ? 120 / 312 : 232 / 640;
+    const ratio = compact ? (detailed ? 220 : 120) / 312 : 232 / 640;
     const unit = (2 * Math.tan((camera.fov * Math.PI) / 360)) / height;
     for (const { plate, anchor, map } of visiblePlates) {
-      map.repeat.set(compact ? 312 / 640 : 1, compact ? 120 / 360 : 232 / 360);
-      map.offset.y = compact ? 0 : 128 / 360;
+      map.repeat.set(
+        compact ? 312 / 640 : 1,
+        compact ? (detailed ? 220 : 120) / 460 : 232 / 460,
+      );
+      map.offset.y = compact ? (detailed ? 0 : 100 / 460) : 228 / 460;
       anchor.getWorldPosition(plate.position);
       const pos = plate.position.applyMatrix4(camera.matrixWorldInverse);
       const scale = -pos.z * unit;
@@ -997,10 +1017,17 @@ export function createTable3DScene(
       if (plate.visible) {
         const bound = Math.max(0, (width - pixel) / 2 - 4) * scale;
         pos.x = THREE.MathUtils.clamp(pos.x, -bound, bound);
-        const top =
-          height < 420 ? (width < 460 ? 67 : 42) : width < 768 ? 94 : 58;
+        const top = phoneHand
+          ? 46
+          : height < 420
+            ? width < 460
+              ? 67
+              : 42
+            : width < 768
+              ? 94
+              : 58;
         pos.y = Math.min(
-          pos.y,
+          pos.y + (detailed ? 10 * scale : 0),
           (height / 2 - top - (pixel * ratio) / 2) * scale,
         );
       }
@@ -1029,6 +1056,7 @@ export function createTable3DScene(
         : Math.max(0, overview - step);
       refreshCamera();
     }
+    const blend = reduced ? 1 : 1 - Math.exp(-(now - previousFrame) / 85);
     previousFrame = now;
     if (prior !== peek || (hold && !heroSurfaces[0].visible)) {
       for (const front of heroSurfaces)
@@ -1048,8 +1076,10 @@ export function createTable3DScene(
     for (const motion of motions) motion(elapsed);
     if (oldDip !== dip) refreshCamera();
     if (elapsed > 1400) motions.length = 0;
-    if (!reduced)
-      for (const slot of avatarSlots.values()) animateAvatar(slot, now / 1000);
+    for (const slot of avatarSlots.values()) {
+      if (slot.gaze && now > slot.gaze.until) slot.gaze = undefined;
+      animateAvatar(slot, reduced ? 0 : now / 1000, blend);
+    }
   }
   rebuild();
 
@@ -1079,6 +1109,14 @@ export function createTable3DScene(
       if (!prev) peek = 0;
       rebuild(prev);
       if (newDeal) deal();
+    },
+    setGaze(seatIndex, yaw) {
+      const slot = avatarSlots.get(seatIndex);
+      if (slot)
+        slot.gaze =
+          yaw === null
+            ? undefined
+            : { target: yaw, until: performance.now() + 5000 };
     },
     setCamera(next: Table3DCameraState) {
       cameraState = next;
@@ -1130,6 +1168,9 @@ export function createTable3DScene(
       });
     },
     resize(wPixels: number, hPixels: number) {
+      phonePortrait = !!window.matchMedia?.(
+        "(orientation: portrait) and (max-width: 768px)",
+      )?.matches;
       width = Math.max(wPixels, 1);
       height = Math.max(hPixels, 1);
       const w = Math.max(1, Math.floor(width));
@@ -1210,7 +1251,6 @@ export function createTable3DScene(
       let wornPropCount = 0,
         potPledgedPropCount = 0,
         reclaimablePotCount = 0,
-        plaqueCount = 0,
         chipMeshCount = 0;
       root.traverse((o) => {
         if (o.userData.worn) wornPropCount++;
@@ -1219,7 +1259,6 @@ export function createTable3DScene(
           if (o.userData.reclaimable) reclaimablePotCount++;
         }
         if (o instanceof THREE.InstancedMesh && o.parent?.visible) {
-          if (o.name === "plaque-stack") plaqueCount += o.count;
           if (o.name === "chip-stack") chipMeshCount += o.count;
         }
       });
@@ -1227,7 +1266,6 @@ export function createTable3DScene(
         wornPropCount,
         potPledgedPropCount,
         reclaimablePotCount,
-        plaqueCount,
         chipMeshCount,
         brokeSeatCount: model.seats.filter((s) => s.userId && s.isBroke).length,
       };

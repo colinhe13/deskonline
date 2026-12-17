@@ -137,9 +137,9 @@ describe("第一人称牌桌的快照与实物", () => {
     ])
       expect(continuous(m, { ...m, ...patch })).toBe(false);
   });
-  it("筹码砖按十万面额优先，堆高封顶", () => {
-    expect(splitStack(131500).map((p) => p.count)).toEqual([1, 1, 1, 1, 1]);
-    expect(splitStack(5000000)).toEqual([{ index: 0, count: 10 }]);
+  it("大额筹码分堆，堆高封顶", () => {
+    expect(splitStack(131500).map((p) => p.count)).toEqual([4, 5, 6, 1]);
+    expect(splitStack(5000000)[0]).toEqual({ index: 0, count: 16 });
     expect(splitStack(0)).toEqual([]);
   });
   it("每次弯牌都固定远端且保持牌长，松开回到毡面", () => {

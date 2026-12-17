@@ -15,9 +15,10 @@ export interface AvatarMotion {
   reach: number;
   tap: number;
   foldProgress: number;
+  gaze?: { target: number; until: number };
   signature?: string;
   undoDress?: () => void;
-  pose?: (time: number) => void;
+  pose?: (time: number, blend?: number) => void;
 }
 // 通用骨架的材质副本按座位着色，不改变原始资产或玩家装备。
 const looks: Record<number, { skin: number; hair: number }> = {
@@ -257,7 +258,7 @@ export function dress(slot: AvatarMotion) {
       disposeProps(prop);
     }
   };
-  slot.pose = (time) => {
+  slot.pose = (time, blend = 1) => {
     const current = slot.seat;
     const beat = time + current.seatIndex * 1.37;
     if (head) {
@@ -266,9 +267,11 @@ export function dress(slot: AvatarMotion) {
         (current.isBroke ? 0.19 : current.folded ? 0.126 : 0) +
         Math.sin(beat * 2.2) * 0.028 +
         slot.reach * 0.36;
-      head.rotation.y =
+      const idleYaw =
         Math.sin(beat * 0.92) * 0.092 +
         Math.sign(current.pose.x) * (current.pose.z > 0.8 ? 0.51 : 0.287);
+      head.rotation.y +=
+        ((slot.gaze?.target ?? idleYaw) - head.rotation.y) * blend;
       head.rotation.z = 0.037 * Math.sin(beat * 1.47);
     }
     for (const eye of eyes)
@@ -304,6 +307,6 @@ export function disposeProps(root: T.Object3D) {
     }
   });
 }
-export function animateAvatar(slot: AvatarMotion, time: number) {
-  slot.pose?.(time);
+export function animateAvatar(slot: AvatarMotion, time: number, blend = 1) {
+  slot.pose?.(time, blend);
 }

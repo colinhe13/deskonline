@@ -519,9 +519,11 @@ describe("UI smoke（SSR 渲染边界对抗）", () => {
       myUserId: "u1",
     });
     expect(html).toContain("弃牌");
-    expect(html).toContain("跟注 (2)");
+    // 分行显示时金额带有独立标签，按用户可读的文本检查。
+    const label = html.replace(/<[^>]*>/g, "");
+    expect(label).toContain("跟注 (2)");
     // 加注选项常驻，底部加注按钮直接携带确认金额
-    expect(html).toContain("加注 (4)");
+    expect(label).toContain("加注 (4)");
     expect(html).toContain("最小加注");
   });
 

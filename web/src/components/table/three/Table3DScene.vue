@@ -54,77 +54,147 @@
       </Table3DToolbar>
       <section v-if="listing" class="roster" aria-label="全桌座位">
         <header>
-          座位与装备
+          {{ historyOpen ? "本手行动" : "座位与装备" }}
           <button type="button" @click="listing = false">关闭</button>
         </header>
-        <div
-          v-for="seat in model.seats"
-          :key="seat.seatIndex"
-          class="seat-row"
-          :class="{ acting: seat.isCurrent }"
-        >
-          <button
-            type="button"
-            :disabled="!seat.selectable && (!seat.userId || seat.isMe)"
-            @click="selectSeat(seat)"
-          >
-            <b
-              >{{ seat.seatIndex + 1 }} ·
-              {{ seat.username || (seat.reserved ? "已预约" : "空座") }}</b
-            >
-            <span v-if="seat.userId"
-              >{{ seat.isMe ? "我 · " : "" }}{{ seat.isAi ? "AI · " : ""
-              }}{{ formatChips(seat.chips) }}
-              {{
-                seat.folded
-                  ? "弃牌"
-                  : seat.isCurrent
-                    ? "行动中"
-                    : seat.allIn
-                      ? "全下"
-                      : ""
-              }}</span
-            >
-            <small v-if="seat.bet">已下 {{ formatChips(seat.bet) }}</small>
-            <small v-if="seat.equippedItems?.length">{{
-              seat.equippedItems
-                .map((i) =>
-                  i.originalOwnerName
-                    ? i.name + "（夺自" + i.originalOwnerName + "）"
-                    : i.name,
-                )
-                .join(" · ")
-            }}</small>
-          </button>
-          <button
-            v-if="seat.userId && !seat.isMe"
-            type="button"
-            @click="lookAtSeat(seat)"
-          >
-            看向
-          </button>
-        </div>
-        <template v-if="model.pledgedItems?.length">
-          <header>底池押物 · 已计入底池</header>
-          <div
-            class="seat-row"
-            v-for="item in model.pledgedItems"
-            :key="item.instanceId"
-          >
-            <b
-              v-if="
-                item.originalOwnerId &&
-                item.originalOwnerId === model.myUserId &&
-                item.pledgedByUserId !== model.myUserId
-              "
-              >可夺回</b
-            >
-            {{ item.pledgedByUsername }} · {{ item.name }}　{{
-              formatChips(item.value)
-            }}
+        <template v-if="historyOpen">
+          <div v-for="(row, i) in actions" :key="i" class="action-entry">
+            <small>{{ phaseLabel(row.street) }}</small>
+            <b>{{ row.name }}</b
+            ><span>{{ row.text }}</span>
+            <small>本轮 {{ formatChips(row.streetTotal) }}</small>
           </div>
         </template>
+        <template v-else>
+          <button
+            v-if="actions.length"
+            type="button"
+            @click="historyOpen = true"
+          >
+            本手行动记录 ›
+          </button>
+          <button
+            v-if="hero?.isMe && !hero.isCurrent"
+            type="button"
+            @click="openPreview"
+          >
+            试穿
+          </button>
+          <div
+            v-for="seat in model.seats"
+            :key="seat.seatIndex"
+            class="seat-row"
+            :class="{ acting: seat.isCurrent }"
+          >
+            <button
+              type="button"
+              :disabled="!seat.selectable && (!seat.userId || seat.isMe)"
+              @click="selectSeat(seat)"
+            >
+              <b
+                >{{ seat.seatIndex + 1 }} ·
+                {{ seat.username || (seat.reserved ? "已预约" : "空座") }}</b
+              >
+              <span v-if="seat.userId"
+                >{{ seat.isMe ? "我 · " : "" }}{{ seat.isAi ? "AI · " : ""
+                }}{{ formatChips(seat.chips) }}
+                {{
+                  seat.folded
+                    ? "弃牌"
+                    : seat.isCurrent
+                      ? "行动中"
+                      : seat.allIn
+                        ? "全下"
+                        : ""
+                }}</span
+              >
+              <small v-if="seat.bet">已下 {{ formatChips(seat.bet) }}</small>
+              <small v-if="seat.equippedItems?.length">{{
+                seat.equippedItems
+                  .map((i) =>
+                    i.originalOwnerName
+                      ? i.name + "（夺自" + i.originalOwnerName + "）"
+                      : i.name,
+                  )
+                  .join(" · ")
+              }}</small>
+            </button>
+            <button
+              v-if="seat.userId && !seat.isMe"
+              type="button"
+              @click="lookAtSeat(seat)"
+            >
+              看向
+            </button>
+          </div>
+          <template v-if="model.pledgedItems?.length">
+            <header>底池押物 · 已计入底池</header>
+            <div
+              class="seat-row"
+              v-for="item in model.pledgedItems"
+              :key="item.instanceId"
+            >
+              <b
+                v-if="
+                  item.originalOwnerId &&
+                  item.originalOwnerId === model.myUserId &&
+                  item.pledgedByUserId !== model.myUserId
+                "
+                >可夺回</b
+              >
+              {{ item.pledgedByUsername }} · {{ item.name }}　{{
+                formatChips(item.value)
+              }}
+            </div>
+          </template>
+        </template>
       </section>
+      <div class="portrait-feedback" v-if="ready && hero && !listing">
+        <button
+          v-if="!actions.length && latestBets.length"
+          type="button"
+          class="last-action"
+          @click="toggleSeats"
+        >
+          <span
+            ><b>本轮最高</b
+            ><strong>{{ formatChips(latestBets[0].bet) }}</strong></span
+          ><small>座位 ›</small>
+        </button>
+        <button
+          v-if="actions.length"
+          class="last-action"
+          type="button"
+          @click="showHistory"
+        >
+          <span :key="actions.length" aria-live="polite">
+            <b>{{ actions[0].name }}</b>
+            <strong>{{ actions[0].text }}</strong>
+          </span>
+          <small>记录 ›</small>
+        </button>
+        <div v-if="!actions.length && latestBets.length" class="recent-actions">
+          <div
+            v-for="seat in latestBets.slice(0, 3)"
+            :key="seat.seatIndex"
+            class="action-entry"
+          >
+            <b>{{ seat.isMe ? "我" : seat.username }}</b
+            ><span>本轮已下 {{ formatChips(seat.bet) }}</span>
+          </div>
+        </div>
+        <div v-else-if="actions.length > 1" class="recent-actions">
+          <div
+            v-for="(row, i) in actions.slice(1, 4)"
+            :key="i"
+            class="action-entry"
+          >
+            <small>{{ phaseLabel(row.street) }}</small
+            ><b>{{ row.name }}</b> <span>{{ row.text }}</span
+            ><small>本轮 {{ formatChips(row.streetTotal) }}</small>
+          </div>
+        </div>
+      </div>
       <div v-if="ready" class="hero-info">
         <span v-if="hero?.isDealer" class="dealer">D</span>
         <div>
@@ -139,9 +209,11 @@
         >
           试穿
         </button>
-        <span v-if="hero?.bet">已下 {{ formatChips(hero.bet) }}</span>
-        <span v-if="hero?.folded">弃牌</span>
-        <span v-else-if="hero?.allIn">全下</span>
+        <span v-if="hero?.bet" class="hero-bet"
+          >本轮 {{ formatChips(hero.bet) }}</span
+        >
+        <span v-if="hero?.folded" class="hero-state">已弃牌</span>
+        <span v-else-if="hero?.allIn" class="hero-state">已全下</span>
         <span v-else-if="hero?.isBroke">吃土中</span>
       </div>
       <div class="desk-info" v-if="ready && !listing">
@@ -191,6 +263,8 @@
 <script setup lang="ts">
 import { SUIT_SYMBOLS } from "../../../utils/cards";
 import { formatChips } from "../../../utils/format";
+import { useTableGaze } from "../../../composables/useTableGaze";
+import { phaseLabel } from "../../../table3d/status";
 import { heroSeat } from "../../../table3d/model";
 import OutfitPreview from "./OutfitPreview.vue";
 import type { Table3DSeat } from "../../../table3d/types";
@@ -257,6 +331,39 @@ const yaw = ref(0);
 const overview = ref(false);
 
 const listing = ref(false);
+const historyOpen = ref(false);
+function showHistory() {
+  releaseAllInput();
+  historyOpen.value = true;
+  listing.value = true;
+}
+// 旧服务端没有逐笔记录时，只展示快照中已确认的本轮金额。
+const latestBets = computed(() =>
+  props.model.seats
+    .filter((s) => s.userId && s.bet > 0)
+    .sort((a, b) => b.bet - a.bet),
+);
+const verbs = {
+  blind: "盲注",
+  bet: "下注",
+  call: "跟注",
+  raise: "加注",
+  check: "过牌",
+  fold: "弃牌",
+  pledge: "押物",
+  allin: "全下",
+};
+const actions = computed(() => {
+  const table = props.model;
+  return [...(table.publicActions ?? [])].reverse().map((row) => {
+    const seat = table.seats.find((s) => s.userId === row.userId);
+    const name = seat?.isMe ? "我" : (seat?.username ?? "已离桌");
+    const text =
+      verbs[row.action] +
+      (row.amount > 0 ? " +" + formatChips(row.amount) : "");
+    return { ...row, name, text };
+  });
+});
 const fitting = ref(false);
 function openPreview() {
   if (props.overlayOpen || !ready.value) return;
@@ -276,7 +383,10 @@ function closePreview() {
 const hero = computed(() => heroSeat(props.model));
 const canPeek = computed(
   () =>
-    !!hero.value?.isMe && !hero.value.folded && hero.value.cards.length === 2,
+    !!hero.value?.isMe &&
+    !hero.value.folded &&
+    hero.value.cards.length === 2 &&
+    !["waiting", "settled", "showdown"].includes(props.model.phase),
 );
 const acting = computed(() => props.model.seats.find((s) => s.isCurrent));
 const occupied = computed(
@@ -284,6 +394,7 @@ const occupied = computed(
 );
 let observer: ResizeObserver | undefined;
 function toggleSeats() {
+  historyOpen.value = false;
   releaseAllInput();
   listing.value = !listing.value;
 }
@@ -319,6 +430,18 @@ function initialTurn() {
 
 const gesture = new Table3DGesture();
 let scene: Table3DSceneHandle | null = null;
+useTableGaze(
+  () => props.model,
+  () => scene,
+  () => {
+    const canvas = canvasEl.value;
+    if (!canvas || overview.value || fitting.value) return null;
+    return {
+      turn: yaw.value,
+      aspect: canvas.clientWidth / Math.max(1, canvas.clientHeight),
+    };
+  },
+);
 let frame = 0;
 let loadToken = 0;
 let loadTimer: ReturnType<typeof setTimeout> | null = null;
@@ -624,6 +747,7 @@ watch(
     // 换手清理看牌态；同一手内的快照更新不动相机。
     if (next.handNumber !== lastHandNumber) {
       closePreview();
+      if (historyOpen.value) listing.value = false;
       lastHandNumber = next.handNumber;
       stopPeek();
     }

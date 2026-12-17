@@ -108,6 +108,8 @@ const mySeatIndex = computed(() => {
 const model3d = computed(() =>
   buildTable3DModel({
     seats: presentation.mergedSeats.value,
+    roomId: props.room?.id,
+    publicActions: props.pokerState?.publicActions,
     maxPlayers: props.room?.maxPlayers ?? 9,
     myUserId: props.myUserId,
     mySeatIndex: mySeatIndex.value,

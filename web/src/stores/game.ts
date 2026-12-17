@@ -105,7 +105,17 @@ export interface PokerPlayer {
   isAi?: boolean;
 }
 
+export interface PublicAction {
+  userId: string;
+  street: string;
+  action:
+    "fold" | "check" | "raise" | "call" | "allin" | "pledge" | "blind" | "bet";
+  amount: number;
+  streetTotal: number;
+}
+
 export interface PokerState {
+  publicActions?: PublicAction[];
   phase: string;
   communityCards: PokerCard[];
   pot: number;
@@ -167,7 +177,11 @@ export const useGameStore = defineStore("game", () => {
       !isSpectator.value &&
       !!mySeat.value?.connected &&
       !mySeat.value?.autoManaged &&
-      availableActions.value.length > 0,
+      availableActions.value.length > 0 &&
+      !pokerState.value?.players.find(
+        (p) => p.userId === myUserId.value && (p.folded || p.allIn),
+      ) &&
+      !["showdown", "settled"].includes(pokerState.value?.phase ?? ""),
   );
 
   const currentPlayer = computed(() => {

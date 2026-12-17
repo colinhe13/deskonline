@@ -13,6 +13,32 @@ function makeEngine() {
 }
 
 describe("PokerEngine.getHandHistory", () => {
+  it("公开每次投入与本轮累计，过街仍保留，换手清空", () => {
+    const { engine } = makeEngine();
+    engine.startHand();
+    engine.handleAction("u1", "call");
+    engine.handleAction("u2", "call");
+    engine.handleAction("u3", "check");
+    const state = engine.getStateForSpectator();
+    expect(state.phase).toBe("flop");
+    expect(state.publicActions?.[3]).toEqual({
+      street: "preflop",
+      action: "call",
+      userId: "u2",
+      amount: 1,
+      streetTotal: 2,
+    });
+    expect(engine.getStateForPlayer("u1").publicActions).toEqual(
+      state.publicActions,
+    );
+    expect(engine.handleAction("u2", "raise", 4)).toBe(true);
+    expect(engine.getState().publicActions?.at(-1)).toMatchObject({
+      action: "bet", amount: 4, streetTotal: 4,
+    });
+    engine.startHand();
+    expect(engine.getState().publicActions).toHaveLength(2);
+  });
+
   it("records blinds as preflop blind actions", () => {
     const { engine } = makeEngine();
     engine.startHand();

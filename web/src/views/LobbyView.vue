@@ -415,4 +415,12 @@ onUnmounted(() => {
     position: static;
   }
 }
+@media (orientation: portrait) and (max-width: 768px) {
+  .lobby-page {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .lobby-header {
+    padding-top: max(8px, env(safe-area-inset-top, 0px));
+  }
+}
 </style>

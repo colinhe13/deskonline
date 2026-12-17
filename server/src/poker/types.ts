@@ -117,6 +117,13 @@ export interface GameState {
   // Human-readable log of public events (blinds, actions, phase changes).
   // Used as the GTO decision history; contains no private information.
   actionLog: string[];
+  // 本手的公开动作，保留玩家实际选择（统计用的跟注可能是短码全下）。
+  publicActions?: Array<
+    Omit<StructuredAction, "action"> & {
+      action: StructuredActionType | "pledge" | "bet";
+      streetTotal: number;
+    }
+  >;
 }
 
 export enum HandRank {

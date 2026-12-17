@@ -13,6 +13,7 @@ import type {
 } from "../table3d/types";
 import type { RoomDetail, SeatInfo } from "../stores/game";
 
+const setGaze = vi.fn();
 const h = vi.hoisted(() => {
   const scene = {
     created: 0,
@@ -219,6 +220,7 @@ function fakeScene() {
       h.scene.contextLost = options.onContextLost;
       return {
         update: () => {},
+        setGaze,
         setCamera: () => {},
         hitAnchors: () => h.scene.anchors,
         resize: () => {},
@@ -387,6 +389,37 @@ describe("B 默认仍是经典桌，只有显式切换才进 3D", () => {
     expect(marks().length).toBe(before);
     expect(marks().some((m) => m.type === "poker:reveal")).toBe(false);
     expect(sock.sent.length).toBe(before);
+    wrapper.unmount();
+  });
+
+  it("同桌视线只更新对应座位，错房、错座、越界和退回经典桌后均忽略", async () => {
+    const { wrapper, sock } = await openTable();
+    await enter3d(wrapper);
+    setGaze.mockClear();
+    const sendGaze = (patch: object = {}) =>
+      sock.onmessage?.({
+        data: JSON.stringify({
+          type: "room:gaze",
+          payload: {
+            roomId: "r1",
+            seatIndex: 1,
+            userId: "小夏",
+            focus: 3,
+            ...patch,
+          },
+        }),
+      });
+    sendGaze({ roomId: "r2" });
+    sendGaze({ seatIndex: 2 });
+    sendGaze({ focus: 4 });
+    expect(setGaze).not.toHaveBeenCalled();
+    sendGaze();
+    expect(setGaze).toHaveBeenCalledWith(1, expect.any(Number));
+    sendGaze({ focus: null });
+    expect(setGaze).toHaveBeenLastCalledWith(1, null);
+    await wrapper.find(".hud-classic").trigger("click");
+    sendGaze();
+    expect(setGaze).toHaveBeenCalledTimes(2);
     wrapper.unmount();
   });
 

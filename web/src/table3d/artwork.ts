@@ -197,7 +197,7 @@ export function cardFaceTexture(card: Table3DCard, board = false) {
 }
 export function plateTexture(seat: Table3DSeat) {
   // 同一张图集底部放窄屏名签，横竖屏切换只改变采样区域。
-  return texture(640, 360, (g) => {
+  return texture(640, 460, (g) => {
     const mint = "#74efd1",
       gold = "#ffcf74",
       dark = "#152334f5";
@@ -269,6 +269,22 @@ export function plateTexture(seat: Table3DSeat) {
       g.fillStyle = seat.isCurrent ? "#15142b" : seat.folded ? "#d9d4e4" : mint;
       g.fillText(badges, 320, 186, w - 32);
     }
+    // 窄屏近景采用两行名签，全景仍可单独采样第一行。
+    const bet = seat.bet > 0 ? "已下 " + seat.bet.toLocaleString("en-US") : "";
+    const state = seat.folded
+      ? "已弃牌"
+      : seat.allIn
+        ? "全下"
+        : seat.isCurrent
+          ? "行动中"
+          : "";
+    if (bet || state) {
+      box(g, 4, 310, 304, 146, 32, dark);
+      g.textAlign = "center";
+      g.fillStyle = seat.folded ? "#ccc6df" : gold;
+      g.font = "bold 56px Arial, sans-serif";
+      g.fillText(seat.folded ? state : bet || state, 156, 406, 289);
+    }
     box(g, 4, 240, 304, 116, 35, seat.isCurrent ? mint : dark);
     g.fillStyle = seat.isCurrent ? dark : seat.folded ? "#b9bfc9" : "#fff6e8";
     g.textAlign = "center";
@@ -314,13 +330,4 @@ export function chipTextures(color: string, label: string) {
     g.fillRect(0, 0, 512, 5);
   });
   return { face, edge };
-}
-export function plaqueTexture() {
-  return texture(320, 192, (g) => {
-    g.fillStyle = "#181524";
-    g.fillRect(0, 0, 320, 192);
-    box(g, 7, 7, 306, 178, 21, null, "#eebc61", 9);
-    box(g, 21, 21, 278, 150, 14, null, "#ffe199", 3);
-    text(g, "100 K", 160, 100, 80, "#ffda83", 800);
-  });
 }

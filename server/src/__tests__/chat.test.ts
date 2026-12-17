@@ -98,6 +98,36 @@ describe("room chat", () => {
     });
   }
 
+  it("仅转发本人同桌视线，过滤旁观者、错座、越界和高频事件", async () => {
+    await joinSeated("u1", "Alice");
+    await joinSeated("u2", "Bob");
+    room.addSpectator("u9", "Carol");
+    gateway.sent.length = 0;
+    const seatIndex = room.findSeatByUserId("u1")!.index;
+    const valid = { roomId: room.id, seatIndex, focus: 1.5 };
+    const gaze = (patch: object, from = "u1") =>
+      handler.handleMessage(from, "", "room:gaze", { ...valid, ...patch });
+    await gaze({}, "u9");
+    await gaze({ roomId: "wrong" });
+    await gaze({ seatIndex: -1 });
+    for (const focus of [NaN, Infinity, "1", 0, room.settings.maxPlayers])
+      await gaze({ focus });
+    expect(gateway.sent).toHaveLength(0);
+    await gaze({ userId: "u2", cards: ["private"] });
+    await gaze({ focus: 1 });
+    expect(gateway.sent).toEqual([
+      {
+        type: "room:gaze",
+        userIds: ["u2", "u9"],
+        payload: { ...valid, userId: "u1" },
+      },
+    ]);
+    await gaze({ focus: null });
+    await gaze({ focus: null });
+    expect(gateway.sent).toHaveLength(2);
+    expect(gateway.sent[1].payload).toMatchObject({ focus: null });
+  });
+
   it("broadcasts a seated player's message to players and spectators", async () => {
     await joinSeated("u1", "Alice");
     await joinSeated("u2", "Bob");

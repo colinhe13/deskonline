@@ -149,6 +149,7 @@ export class PokerEngine {
     s.minRaise = s.bigBlind;
     s.pledgedItems = [];
     s.actionLog = [];
+    s.publicActions = [];
     this.handHistory = [];
     this.lastHandWinners = new Set();
 
@@ -234,13 +235,14 @@ export class PokerEngine {
     player.bet += actual;
     player.totalBet += actual;
     if (player.chips === 0) player.allIn = true;
-    this.recordAction(player.userId, "blind", actual);
+    this.recordAction(player, "blind", actual);
   }
 
   private recordAction(
-    userId: string,
+    player: PlayerState,
     action: StructuredAction["action"],
     amount: number,
+    displayed: StructuredAction["action"] | "pledge" | "bet" = action,
   ) {
     const phase = this.state.phase;
     if (
@@ -251,7 +253,16 @@ export class PokerEngine {
     ) {
       return;
     }
+    const { userId } = player;
     this.handHistory.push({ street: phase, userId, action, amount });
+    // 过街会立即清空 bet，必须在推进牌局之前记下实际增量与本轮累计。
+    this.state.publicActions?.push({
+      street: phase,
+      userId,
+      action: displayed,
+      amount,
+      streetTotal: player.bet,
+    });
   }
 
   // Structured per-street action records of the current hand (public info
@@ -325,7 +336,16 @@ export class PokerEngine {
       action === "allin" && player.bet <= prevBet
         ? "call"
         : (action as StructuredAction["action"]);
-    this.recordAction(userId, effective, putIn);
+    this.recordAction(
+      player,
+      effective,
+      putIn,
+      action === "allin"
+        ? "allin"
+        : action === "raise" && prevBet === 0
+          ? "bet"
+          : effective,
+    );
 
     player.hasActed = true;
     // A genuine raise reopens the action for every other active player
@@ -435,7 +455,7 @@ export class PokerEngine {
     s.actionLog.push(`${player.username} pledge ${itemDesc} (${putIn})`);
     const effective: StructuredAction["action"] =
       player.bet > prevBet ? "raise" : "call";
-    this.recordAction(userId, effective, putIn);
+    this.recordAction(player, effective, putIn, "pledge");
 
     player.hasActed = true;
     if (player.bet > prevBet) {
@@ -477,7 +497,7 @@ export class PokerEngine {
     player.folded = true;
     player.hasActed = true;
     s.actionLog.push(`${player.username} fold`);
-    this.recordAction(player.userId, "fold", 0);
+    this.recordAction(player, "fold", 0);
     s.pot = s.players.reduce((sum, p) => sum + p.totalBet, 0);
 
     const activePlayers = s.players.filter((p) => !p.folded);

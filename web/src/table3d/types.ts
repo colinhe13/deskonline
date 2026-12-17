@@ -2,6 +2,7 @@ import type { WebGLRenderer } from "three";
 import type { EquippedItemView } from "../stores/economy";
 import type {
   PokerCard,
+  PublicAction,
   PledgedItemInPot,
   HandResultInfo,
 } from "../stores/game";
@@ -57,6 +58,8 @@ export interface Table3DSeat {
 }
 
 export interface Table3DModel {
+  roomId?: string;
+  publicActions?: PublicAction[];
   maxPlayers: number;
   mySeatIndex: number | null;
   pot: number;
@@ -144,13 +147,13 @@ export interface Table3DEconomyStats {
   potPledgedPropCount: number;
   reclaimablePotCount: number;
   brokeSeatCount: number;
-  plaqueCount: number;
   chipMeshCount: number;
 }
 
 export interface Table3DSceneHandle {
   update(model: Table3DModel): void;
   preview?(seat: Table3DSeat | null): void;
+  setGaze?(seatIndex: number, yaw: number | null): void;
   setCamera(state: Table3DCameraState): void;
   /** 每次渲染后可供点击命中的座位投影坐标。 */
   hitAnchors(): SeatAnchor[];

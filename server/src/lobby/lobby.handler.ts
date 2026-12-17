@@ -171,6 +171,51 @@ export class LobbyHandler {
     }
   }
 
+  // 只转发同桌临时姿态，不写入牌局、历史或数据库。按实际座位限制广播频率。
+  private readonly gazeTimes = new WeakMap<
+    Room["seats"][number],
+    { time: number; active: boolean }
+  >();
+
+  private relayGaze(userId: string, payload: unknown) {
+    const room = roomManager.findRoomByPlayer(userId);
+    const seat = room?.findSeatByUserId(userId);
+    if (
+      !room ||
+      !seat?.connected ||
+      seat.isAi ||
+      !payload ||
+      typeof payload !== "object"
+    )
+      return;
+    const { roomId, seatIndex, focus } = payload as Record<string, unknown>;
+    if (roomId !== room.id || seatIndex !== seat.index) return;
+    // focus 是相对座号，可落在两个座位之间。null 表示离开第一视角。
+    if (
+      focus !== null &&
+      (typeof focus !== "number" ||
+        !Number.isFinite(focus) ||
+        focus < 1 ||
+        focus > room.settings.maxPlayers - 1)
+    )
+      return;
+    const now = Date.now();
+    const last = this.gazeTimes.get(seat);
+    // 切回经典桌或进入后台时，最后一次复位不能被上一帧的限频吞掉。
+    if (focus === null) {
+      if (!last?.active) return;
+      last.active = false;
+    } else {
+      if (last && now - last.time < 60) return;
+      this.gazeTimes.set(seat, { time: now, active: true });
+    }
+    this.gateway.broadcast(
+      room.broadcastRecipientIds.filter((id) => id !== userId),
+      "room:gaze",
+      { roomId, seatIndex, userId, focus },
+    );
+  }
+
   async handleMessage(
     userId: string,
     username: string,
@@ -178,6 +223,9 @@ export class LobbyHandler {
     payload: unknown,
   ) {
     switch (type) {
+      case "room:gaze":
+        this.relayGaze(userId, payload);
+        break;
       case "room:join":
         await this.handleJoinRoom(userId, username, payload);
         break;

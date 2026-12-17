@@ -1,26 +1,20 @@
 import * as T from "three";
-import { chipTextures, plaqueTexture, contactTexture } from "./artwork";
-import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { chipTextures, contactTexture } from "./artwork";
 import { mesh, finish } from "./lounge";
 
 import { CHIP_TIERS, decomposeChips } from "./chips";
 // 复用牌桌面额和零头兜底规则，精确余额由名牌显示。
 export function splitStack(amount: number) {
-  return decomposeChips(amount, { maxPlaques: 10 }).map(({ tier, count }) => ({
+  return decomposeChips(amount).map(({ tier, count }) => ({
     index: CHIP_TIERS.indexOf(tier),
     count,
   }));
 }
 export function createStacks(shared: T.Texture[]) {
   const disk = new T.CylinderGeometry(0.056, 0.056, 0.015, 32);
-  const brick = new RoundedBoxGeometry(0.164, 0.022, 0.101, 2, 0.006);
-  const brickMap = plaqueTexture(),
-    shadowMap = contactTexture();
-  shared.push(brickMap, shadowMap);
-  const edge = finish(0x221927),
-    top = new T.MeshStandardMaterial({ map: brickMap });
+  const shadowMap = contactTexture();
+  shared.push(shadowMap);
   const palette = [
-    [edge, edge, top, edge, edge, edge],
     ...["#117651", "#d14b1b", "#cf9421", "#763eb7", "#547eaf"].map(
       (color, i) => {
         const { edge, face } = chipTextures(
@@ -61,32 +55,22 @@ export function createStacks(shared: T.Texture[]) {
     group.position.set(x, 0, z);
     const piles = splitStack(value);
     for (const [i, { index, count }] of piles.entries()) {
-      const dx =
-        (i - (piles.length - 1) * 0.5) * 0.137 -
-        (index === 0 && piles.length > 1 ? 0.019 : 0);
+      const dx = (i - (piles.length - 1) * 0.5) * 0.127;
       const dz = (i % 2) * 0.042;
-      const chips = new T.InstancedMesh(
-        index ? disk : brick,
-        palette[index],
-        count,
-      );
-      chips.name = index ? "chip-stack" : "plaque-stack";
-      const height = index ? 0.015 : 0.022;
+      const chips = new T.InstancedMesh(disk, palette[index], count);
+      chips.name = "chip-stack";
       for (let j = 0; j < count; j++) {
-        const m = new T.Matrix4().makeRotationY(
-          index ? j * 0.57 : 0.02 * Math.sin(j),
-        );
-        m.setPosition(dx, (j + 0.53) * height, dz);
+        const m = new T.Matrix4().makeRotationY(j * 0.57);
+        m.setPosition(dx, (j + 0.53) * 0.015, dz);
         chips.setMatrixAt(j, m);
       }
       group.add(chips);
-      shadow(group, dx, dz, index ? 0.2 : 0.26, 0.19);
+      shadow(group, dx, dz, 0.2, 0.19);
     }
     return group;
   }
   function dispose() {
     disk.dispose();
-    brick.dispose();
     plane.dispose();
     shade.dispose();
     for (const m of new Set(palette.flat())) m.dispose();

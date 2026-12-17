@@ -7,6 +7,8 @@ import type { Table3DCard, Table3DModel, Table3DSeat } from "./types";
 import type { PledgedItemInPot } from "../stores/game";
 
 export interface Table3DModelInput {
+  roomId?: string;
+  publicActions?: Table3DModel["publicActions"];
   seats: PresentationSeat[];
   maxPlayers: number;
   myUserId: string | null;
@@ -122,6 +124,8 @@ export function buildTable3DModel(input: Table3DModelInput): Table3DModel {
 
   return {
     maxPlayers,
+    roomId: input.roomId,
+    publicActions: input.publicActions,
     mySeatIndex,
     pot: input.pot,
     phase: input.phase,

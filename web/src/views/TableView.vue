@@ -659,8 +659,17 @@ const actionBarRef = ref<{ $el?: Element } | null>(null);
 const actionBarHeight = ref(0);
 const soundOn = ref(isSfxEnabled());
 let actionBarObserver: ResizeObserver | null = null;
+// 手机浏览器地址栏、底栏或数字键盘变化时，以当前可见区域为上限。
+const visibleHeight = ref(0);
+function measureViewport() {
+  const viewport = window.visualViewport;
+  visibleHeight.value =
+    viewport && viewport.scale === 1 ? Math.floor(viewport.height) : 0;
+}
 const pageStyle = computed<Record<string, string>>(() => {
   const style: Record<string, string> = {};
+  if (visibleHeight.value)
+    style["--visible-height"] = visibleHeight.value + "px";
   if (actionBarHeight.value > 0) {
     style["--actionbar-h"] = `${actionBarHeight.value}px`;
   }
@@ -1254,6 +1263,8 @@ onMounted(() => {
   if (typeof window !== "undefined") {
     window.addEventListener("keydown", handleKeydown);
   }
+  measureViewport();
+  window.visualViewport?.addEventListener("resize", measureViewport);
   observeActionBar();
   onMessage("room:state", handleRoomState);
   onMessage("poker:update", handlePokerUpdate);
@@ -1275,6 +1286,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  window.visualViewport?.removeEventListener("resize", measureViewport);
   if (errorTimer) clearTimeout(errorTimer);
   if (handResultTimer) clearTimeout(handResultTimer);
   actionBarObserver?.disconnect();
