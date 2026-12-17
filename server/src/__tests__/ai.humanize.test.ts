@@ -594,7 +594,7 @@ describe("TableTalkManager", () => {
       nowMs: 1000,
     };
     // rng sequence: first roll passes probability, second picks line index 0
-    // ("哈哈，{rival}这枪听着就不太像").
+    // ("哈哈，{rival}居然真被我演到了").
     const seq = (vals: number[]) => {
       let i = 0;
       return () => vals[Math.min(i++, vals.length - 1)];
@@ -603,12 +603,12 @@ describe("TableTalkManager", () => {
       { ...base, rivalName: "阿强" },
       seq([0, 0]),
     );
-    expect(withRival).toBe("哈哈，阿强这枪听着就不太像");
+    expect(withRival).toBe("哈哈，阿强居然真被我演到了");
     const withoutRival = new TableTalkManager().maybeSpeak(
       base,
       seq([0, 0]),
     );
-    expect(withoutRival).toBe("哈哈，你这枪听着就不太像");
+    expect(withoutRival).toBe("哈哈，你居然真被我演到了");
   });
 
   it("provides natural short Chinese lines for every persona and event without AI/card leaks", () => {

@@ -61,12 +61,12 @@ const LINES: Record<string, TalkLinesByEvent> = {
     big_fold_win: [
       "不跟就对了，省点筹码",
       "池子够大，收下就好",
-      "你们这枪太贵，我就不接了",
+      "池子够大，先落袋为安",
     ],
   },
   "loose-aggressive": {
     bluff_revealed: [
-      "哈哈，{rival}这枪听着就不太像",
+      "哈哈，{rival}居然真被我演到了",
       "不跟就对了，帮你们省点筹码",
       "偶尔也得平衡一下范围",
     ],
