@@ -476,7 +476,7 @@ describe("UI smoke（SSR 渲染边界对抗）", () => {
 
   it("PotDisplay：count-up 初始显示即金额本身", async () => {
     const html = await render(PotDisplay, { amount: 1234 });
-    expect(html).toContain("1234");
+    expect(html).toContain("1,234");
     expect(html).toContain("底池");
   });
 

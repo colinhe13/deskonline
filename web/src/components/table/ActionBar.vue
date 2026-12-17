@@ -1,5 +1,64 @@
 <template>
   <div class="action-bar" v-if="actions.length > 0" :aria-busy="submitting">
+    <div v-if="showPledgePanel" class="pledge-panel">
+      <div class="pledge-header">
+        <span class="pledge-title">选择要押上牌桌的物品（不限数量）</span>
+        <button
+          type="button"
+          class="pledge-header-btn btn-open-shop"
+          @click="emit('open-shop')"
+        >
+          局内买物
+        </button>
+        <button
+          type="button"
+          class="pledge-header-btn btn-pledge-close"
+          @click="showPledgePanel = false"
+        >
+          收起
+        </button>
+      </div>
+      <div v-if="pledgeableItems.length === 0" class="pledge-empty">
+        <span>当前没有可抵押的随身物品</span>
+        <button
+          type="button"
+          class="pledge-header-btn btn-open-shop-empty"
+          @click="emit('open-shop')"
+        >
+          去商店现买现押
+        </button>
+      </div>
+      <div v-else class="pledge-items">
+        <button
+          v-for="item in pledgeableItems"
+          :key="item.instanceId"
+          type="button"
+          class="pledge-item"
+          :class="{ selected: selectedItemIds.includes(item.instanceId) }"
+          :aria-pressed="selectedItemIds.includes(item.instanceId)"
+          @click="togglePledgeItem(item.instanceId)"
+        >
+          <span class="pledge-icon">{{ item.icon }}</span>
+          <span class="pledge-name">{{ item.name }}</span>
+          <span class="pledge-where">{{
+            item.equipped ? "穿戴中" : "背包中"
+          }}</span>
+          <span class="pledge-price"
+            >¥{{ formatChips(item.purchasePrice) }}</span
+          >
+        </button>
+      </div>
+      <p class="pledge-preview">{{ pledgePreview }}</p>
+      <button
+        type="button"
+        class="action-btn btn-confirm-pledge"
+        :disabled="submitting || selectedItemIds.length === 0"
+        @click="confirmPledge"
+      >
+        确认押物上桌
+      </button>
+    </div>
+
     <p class="turn-status">
       轮到你了<span v-if="toCall !== null"> · 需跟注 {{ toCall }}</span>
       <span v-if="submitting" class="submitting-note">
@@ -224,13 +283,24 @@
       >
         全下 ({{ allInAction.amount }})
       </button>
+      <button
+        type="button"
+        class="action-btn btn-pledge"
+        :disabled="submitting"
+        @click="togglePledgePanel"
+      >
+        {{ pledgeableItems.length > 0 ? `押物 (${pledgeableItems.length})` : "押物" }}
+      </button>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, watch, onUnmounted } from "vue";
+import { getActivePinia } from "pinia";
 import type { PokerState } from "../../stores/game";
+import { useEconomyStore } from "../../stores/economy";
+import { formatChips } from "../../utils/format";
 import {
   quickCommit,
   canQuickBet,
@@ -267,7 +337,33 @@ const props = defineProps<{
   pokerState: PokerState | null;
   myUserId: string | null;
 }>();
-const emit = defineEmits<{ action: [type: string, amount?: number] }>();
+const emit = defineEmits<{
+  action: [type: string, amount?: number];
+  pledge: [itemInstanceIds: string[]];
+  "open-shop": [];
+}>();
+
+interface AuthTokenTarget {
+  token?: string | null;
+}
+let economyStore: ReturnType<typeof useEconomyStore> | null = null;
+let pinia: ReturnType<typeof getActivePinia> | null = null;
+try {
+  const active = getActivePinia();
+  if (active) {
+    pinia = active;
+    economyStore = useEconomyStore(active);
+  }
+} catch {
+  economyStore = null;
+  pinia = null;
+}
+
+const showPledgePanel = ref(false);
+const selectedItemIds = ref<string[]>([]);
+const pledgeableItems = computed(() =>
+  (economyStore?.inventory ?? []).filter((item) => item.status === "owned"),
+);
 
 const raiseAmount = ref("");
 const selected = ref<QuickSelection>("manual");
@@ -298,6 +394,81 @@ const allInAction = computed(() =>
 const raiseMin = computed(() => raiseAction.value?.min || 0);
 const raiseMax = computed(() => raiseAction.value?.max || 0);
 const isPreflop = computed(() => props.pokerState?.phase === "preflop");
+
+const selectedItems = computed(() =>
+  pledgeableItems.value.filter((item) =>
+    selectedItemIds.value.includes(item.instanceId),
+  ),
+);
+const selectedTotal = computed(() =>
+  selectedItems.value.reduce((sum, item) => sum + item.purchasePrice, 0),
+);
+const toCallValue = computed(() =>
+  Math.max(0, currentBet.value - playerBet.value),
+);
+const pledgePreview = computed(() => {
+  const count = selectedItems.value.length;
+  if (count === 0) return "请至少勾选 1 件物品";
+  const total = selectedTotal.value;
+  const toCall = toCallValue.value;
+  if (total >= toCall && playerBet.value + total > currentBet.value) {
+    return `已选 ${count} 件（原价 ¥${formatChips(total)}）· 溢价直接加注到 ${formatChips(playerBet.value + total)}（不找零）`;
+  }
+  if (total >= toCall) {
+    return `已选 ${count} 件（原价 ¥${formatChips(total)}）· 原价跟注`;
+  }
+  const needChips = Math.min(chips.value, toCall - total);
+  if (total + chips.value < toCall) {
+    return `已选 ${count} 件（原价 ¥${formatChips(total)}）+ 剩余筹码 ${formatChips(chips.value)} · 触发全下`;
+  }
+  return `已选 ${count} 件（原价 ¥${formatChips(total)}）+ 自动补筹 ${formatChips(needChips)} 跟注`;
+});
+
+function togglePledgeItem(instanceId: string) {
+  if (submitting.value) return;
+  if (selectedItemIds.value.includes(instanceId)) {
+    selectedItemIds.value = selectedItemIds.value.filter(
+      (id) => id !== instanceId,
+    );
+  } else {
+    selectedItemIds.value = [...selectedItemIds.value, instanceId];
+  }
+}
+
+function togglePledgePanel() {
+  if (submitting.value) return;
+  const opening = !showPledgePanel.value;
+  showPledgePanel.value = opening;
+  if (!opening) return;
+  const auth = (pinia as unknown as {
+    _s?: Map<string, unknown>;
+  } | null)?._s?.get("auth") as AuthTokenTarget | undefined;
+  let hasToken = !!auth?.token;
+  if (!hasToken) {
+    try {
+      hasToken = !!localStorage.getItem("token");
+    } catch {
+      hasToken = false;
+    }
+  }
+  if (hasToken && economyStore) {
+    void economyStore.fetchMe();
+  }
+}
+
+function confirmPledge() {
+  if (submitting.value || selectedItemIds.value.length === 0) return;
+  submitting.value = true;
+  const ids = [...selectedItemIds.value];
+  emit("pledge", ids);
+  showPledgePanel.value = false;
+  selectedItemIds.value = [];
+  if (submitTimer) clearTimeout(submitTimer);
+  submitTimer = setTimeout(() => {
+    submitTimer = null;
+    submitting.value = false;
+  }, 4000);
+}
 
 const betContext = computed(() => ({
   pot: pot.value,
@@ -565,8 +736,14 @@ function handleAction(action: ActionOption) {
 
 watch(
   () => props.actions,
-  () => resetSubmitting(),
+  () => {
+    resetSubmitting();
+    selectedItemIds.value = [];
+  },
 );
+watch(showPledgePanel, (open) => {
+  if (!open) selectedItemIds.value = [];
+});
 
 onUnmounted(() => {
   if (submitTimer) clearTimeout(submitTimer);
@@ -741,6 +918,107 @@ onUnmounted(() => {
 .btn-raise:hover:not(:disabled),
 .btn-allin:hover:not(:disabled) {
   background: var(--btn-solid-hover);
+}
+.btn-pledge {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--border-strong);
+}
+.btn-pledge:hover:not(:disabled) {
+  background: var(--bg-1);
+}
+.pledge-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+.pledge-header {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.pledge-title {
+  flex: 1 1 auto;
+  font-size: var(--fs-sm);
+  color: var(--text);
+  font-weight: 500;
+}
+.pledge-header-btn {
+  padding: 0.25rem 0.6rem;
+  min-height: 30px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+.pledge-header-btn:hover {
+  color: var(--text);
+  background: var(--bg-1);
+}
+.pledge-empty {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+.pledge-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  max-height: 140px;
+  overflow-y: auto;
+}
+.pledge-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+.pledge-item.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.pledge-where {
+  color: var(--text-3);
+}
+.pledge-price {
+  font-variant-numeric: tabular-nums;
+}
+.pledge-preview {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.btn-confirm-pledge {
+  background: var(--btn-solid);
+  color: var(--on-solid);
+  padding: 0.55rem 1rem;
+  min-height: 40px;
+  border-radius: var(--radius-md);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  cursor: pointer;
 }
 
 @media (max-width: 768px) {

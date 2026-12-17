@@ -61,6 +61,30 @@ export interface PokerCard {
   suit: string;
 }
 
+export interface PledgedItemInPot {
+  instanceId: string;
+  itemId: string;
+  name: string;
+  icon: string;
+  slot: string;
+  value: number;
+  pledgedByUserId: string;
+  pledgedByUsername: string;
+  street: string;
+}
+
+export interface ItemSettlement {
+  instanceId: string;
+  itemId: string;
+  name: string;
+  icon: string;
+  value: number;
+  fromUserId: string;
+  toUserId: string | null;
+  action: "return" | "transfer" | "liquidate";
+  reason: string;
+}
+
 export interface PokerPlayer {
   userId: string;
   username: string;
@@ -68,6 +92,7 @@ export interface PokerPlayer {
   chips: number;
   bet: number;
   totalBet: number;
+  pledgedValue?: number;
   folded: boolean;
   allIn: boolean;
   cards: PokerCard[];
@@ -89,6 +114,7 @@ export interface PokerState {
   currentBet: number;
   minRaise: number;
   handNumber: number;
+  pledgedItems?: PledgedItemInPot[];
 }
 
 export interface ActionOption {
@@ -105,6 +131,7 @@ export interface HandResultInfo {
   handNames: Record<string, string>;
   reason: "fold" | "showdown";
   displayMs?: number;
+  itemSettlements?: ItemSettlement[];
 }
 
 export const useGameStore = defineStore("game", () => {

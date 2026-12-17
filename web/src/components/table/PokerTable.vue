@@ -21,7 +21,10 @@
         />
       </div>
       <div class="table-center">
-        <PotDisplay :amount="pokerState?.pot || 0" />
+        <PotDisplay
+          :amount="pokerState?.pot || 0"
+          :pledged-items="pokerState?.pledgedItems || []"
+        />
         <CommunityCards :cards="pokerState?.communityCards || []" />
         <span class="table-id">#{{ room?.id }}</span>
       </div>

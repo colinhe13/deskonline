@@ -389,6 +389,8 @@
       :poker-state="game.pokerState"
       :my-user-id="game.myUserId"
       @action="handleAction"
+      @pledge="handlePledge"
+      @open-shop="showShop = true"
     />
 
     <div v-if="canRevealCards" class="reveal-bar">
@@ -536,6 +538,18 @@
           {{ c.name }}：{{ c.handName }}
         </span>
       </div>
+      <div
+        v-if="game.handResult.itemSettlements?.length"
+        class="result-items"
+      >
+        <div
+          v-for="(s, index) in game.handResult.itemSettlements"
+          :key="`${s.instanceId}-${index}`"
+          class="result-item"
+        >
+          {{ itemSettlementLine(s) }}
+        </div>
+      </div>
     </div>
 
     <Transition name="toast">
@@ -565,6 +579,7 @@ import { useChatStore } from "../stores/chat";
 import { useProfilesStore } from "../stores/profiles";
 import { useAdviceStore } from "../stores/advice";
 import { useEconomyStore } from "../stores/economy";
+import { formatChips } from "../utils/format";
 import type { AdviceResult, AdviceRejectReason } from "../stores/advice";
 import { useWebSocket } from "../composables/useWebSocket";
 import { VOICE_ENABLED } from "../utils/featureFlags";
@@ -590,6 +605,7 @@ import type {
   PokerState,
   ActionOption,
   HandResultInfo,
+  ItemSettlement,
 } from "../stores/game";
 
 const auth = useAuthStore();
@@ -1024,6 +1040,19 @@ function winnerName(userId: string): string {
   return player?.username || userId;
 }
 
+function itemSettlementLine(s: ItemSettlement): string {
+  const price = formatChips(s.value);
+  if (s.action === "transfer") {
+    return `${s.icon} ${s.name}（¥${price}）→ 归属 ${winnerName(s.toUserId ?? "")}`;
+  }
+  if (s.action === "return") {
+    return `${s.icon} ${s.name}（¥${price}）→ 原物退回 ${winnerName(s.toUserId ?? s.fromUserId)}`;
+  }
+  return `${s.icon} ${s.name}（¥${price}）→ ${
+    s.reason === "split_pot" ? "平局折算回收商店" : "边池折算回收商店"
+  }`;
+}
+
 const showdownComparison = computed(() => {
   const r = game.handResult;
   if (!r || r.reason !== "showdown") return [];
@@ -1038,6 +1067,14 @@ const showdownComparison = computed(() => {
 
 function handleAction(type: string, amount?: number) {
   send("poker:action", { action: type, amount });
+}
+
+function handlePledge(itemInstanceIds: string[]) {
+  send("poker:action", { action: "pledge", itemInstanceIds });
+}
+
+function handleEconomyUpdated() {
+  if (auth.token) void economy.fetchMe();
 }
 
 function confirmBuyIn(amount: number) {
@@ -1193,6 +1230,7 @@ onMounted(() => {
   onMessage("room:state", handleRoomState);
   onMessage("poker:update", handlePokerUpdate);
   onMessage("poker:hand_result", handleHandResult);
+  onMessage("economy:updated", handleEconomyUpdated);
   onMessage("room:error", handleRoomError);
   onMessage("room:chat:message", handleChatMessage);
   onMessage("ai:profile:update", handleProfileUpdate);
@@ -1219,6 +1257,7 @@ onUnmounted(() => {
   offMessage("room:state", handleRoomState);
   offMessage("poker:update", handlePokerUpdate);
   offMessage("poker:hand_result", handleHandResult);
+  offMessage("economy:updated", handleEconomyUpdated);
   offMessage("room:error", handleRoomError);
   offMessage("room:chat:message", handleChatMessage);
   offMessage("ai:profile:update", handleProfileUpdate);
@@ -1730,6 +1769,18 @@ onUnmounted(() => {
 .refund-amount {
   font-size: var(--fs-sm);
   color: var(--text-2);
+}
+.result-items {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.result-item {
+  text-align: center;
 }
 .banner-comparison {
   display: flex;

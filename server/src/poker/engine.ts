@@ -4,6 +4,9 @@ import {
   Card,
   HandResult as EvaluatedHand,
   StructuredAction,
+  PledgedItemInput,
+  PledgedItemInPot,
+  ItemSettlement,
 } from "./types.js";
 import { createDeck, shuffle, deal } from "./deck.js";
 import { evaluateHand, compareHands, describeHand } from "./evaluator.js";
@@ -22,6 +25,7 @@ export interface HandResult {
   handNames: Record<string, string>;
   reason: "fold" | "showdown";
   displayMs?: number;
+  itemSettlements?: ItemSettlement[];
 }
 
 export class PokerEngine {
@@ -54,6 +58,7 @@ export class PokerEngine {
         ...p,
         bet: 0,
         totalBet: 0,
+        pledgedValue: 0,
         folded: false,
         allIn: false,
         hasActed: false,
@@ -70,6 +75,7 @@ export class PokerEngine {
       currentBet: 0,
       minRaise: bigBlind,
       handNumber: 1,
+      pledgedItems: [],
       actionLog: [],
     };
   }
@@ -111,6 +117,7 @@ export class PokerEngine {
     s.sidePots = [];
     s.currentBet = 0;
     s.minRaise = s.bigBlind;
+    s.pledgedItems = [];
     s.actionLog = [];
     this.handHistory = [];
     this.lastHandWinners = new Set();
@@ -120,6 +127,7 @@ export class PokerEngine {
     for (const p of s.players) {
       p.bet = 0;
       p.totalBet = 0;
+      p.pledgedValue = 0;
       p.folded = false;
       p.allIn = false;
       p.hasActed = false;
@@ -317,6 +325,115 @@ export class PokerEngine {
     return true;
   }
 
+  canPlayerPledge(userId: string): boolean {
+    const s = this.state;
+    if (
+      s.phase !== "preflop" &&
+      s.phase !== "flop" &&
+      s.phase !== "turn" &&
+      s.phase !== "river"
+    ) {
+      return false;
+    }
+    const player = s.players[s.currentPlayerIndex];
+    return (
+      !!player &&
+      player.userId === userId &&
+      !player.folded &&
+      !player.allIn
+    );
+  }
+
+  handlePledge(userId: string, items: PledgedItemInput[]): boolean {
+    const s = this.state;
+    if (!this.canPlayerPledge(userId)) return false;
+    if (!Array.isArray(items) || items.length === 0) return false;
+    if (
+      items.some(
+        (item) =>
+          !item ||
+          typeof item.value !== "number" ||
+          !(item.value > 0),
+      )
+    )
+      return false;
+    const instanceIds = items.map((item) => item.instanceId);
+    if (new Set(instanceIds).size !== instanceIds.length) return false;
+    const alreadyPledged = new Set(
+      s.pledgedItems.map((item) => item.instanceId),
+    );
+    if (instanceIds.some((id) => alreadyPledged.has(id))) return false;
+
+    const player = s.players[s.currentPlayerIndex];
+    const prevBet = s.currentBet;
+    const toCall = Math.max(0, s.currentBet - player.bet);
+    const pledgeSum = items.reduce((sum, item) => sum + item.value, 0);
+
+    // 物品总价 >= 跟注额时不找零、不扣桌上筹码，溢价直接视为加注；
+    // 不足跟注时自动用桌上筹码补齐差额（不够则全下桌上筹码）。
+    const extraChips =
+      pledgeSum >= toCall ? 0 : Math.min(player.chips, toCall - pledgeSum);
+    player.chips -= extraChips;
+
+    const putIn = pledgeSum + extraChips;
+    player.bet += putIn;
+    player.totalBet += putIn;
+    player.pledgedValue += pledgeSum;
+
+    const street = s.phase as "preflop" | "flop" | "turn" | "river";
+    for (const item of items) {
+      const pledged: PledgedItemInPot = {
+        ...item,
+        pledgedByUserId: player.userId,
+        pledgedByUsername: player.username,
+        street,
+      };
+      s.pledgedItems.push(pledged);
+    }
+
+    if (player.bet > s.currentBet) {
+      const raiseDelta = player.bet - s.currentBet;
+      s.minRaise = Math.max(s.minRaise, raiseDelta);
+      s.currentBet = player.bet;
+    }
+
+    if (extraChips > 0 && player.chips === 0) {
+      player.allIn = true;
+    }
+
+    const itemDesc = items.map((item) => item.name).join("+");
+    s.actionLog.push(`${player.username} pledge ${itemDesc} (${putIn})`);
+    const effective: StructuredAction["action"] =
+      player.bet > prevBet ? "raise" : "call";
+    this.recordAction(userId, effective, putIn);
+
+    player.hasActed = true;
+    if (player.bet > prevBet) {
+      for (const other of s.players) {
+        if (other.userId !== userId && !other.folded && !other.allIn) {
+          other.hasActed = false;
+        }
+      }
+    }
+
+    s.pot = s.players.reduce((sum, p) => sum + p.totalBet, 0);
+
+    const activePlayers = s.players.filter((p) => !p.folded);
+    if (activePlayers.length === 1) {
+      this.settleHands();
+      return true;
+    }
+
+    if (isBettingRoundComplete(s.players, s.currentBet)) {
+      this.advancePhase();
+    } else {
+      this.moveToNextPlayer();
+    }
+
+    this.broadcastState();
+    return true;
+  }
+
   // Server-only fold for a player leaving during an active hand. Unlike a
   // client action, this may fold an out-of-turn player without refunding their
   // committed chips or changing the fixed hand roster.
@@ -440,7 +557,23 @@ export class PokerEngine {
 
     if (activePlayers.length === 1) {
       const winner = activePlayers[0];
-      winner.chips += s.pot;
+      const itemSettlements: ItemSettlement[] = s.pledgedItems.map((it) => ({
+        instanceId: it.instanceId,
+        itemId: it.itemId,
+        name: it.name,
+        icon: it.icon,
+        value: it.value,
+        fromUserId: it.pledgedByUserId,
+        toUserId: winner.userId,
+        action: it.pledgedByUserId === winner.userId ? "return" : "transfer",
+        reason: "fold_win",
+      }));
+      const totalItemsValue = s.pledgedItems.reduce(
+        (sum, it) => sum + it.value,
+        0,
+      );
+      const chipPayout = s.pot - totalItemsValue;
+      winner.chips += chipPayout;
       // Human fold winners may opt in via revealCards; AI winners always reveal
       // so the table can see what they were holding.
       const result: HandResult = {
@@ -450,6 +583,9 @@ export class PokerEngine {
         handNames: {},
         reason: "fold",
       };
+      if (itemSettlements.length > 0) {
+        result.itemSettlements = itemSettlements;
+      }
       this.lastHandWinners = new Set([winner.userId]);
       this.onBroadcast("poker:hand_result", result);
       // AI winners always reveal so the table can see what they were holding.
@@ -460,24 +596,46 @@ export class PokerEngine {
       return;
     }
 
+    // Uncalled excess is returned to the bettor. returnUncalledBets mutates
+    // chips directly, so pull the refund back out and distribute every chip
+    // through the unified remainingCash pool below.
     const refunds = returnUncalledBets(s.players);
+    const refundByUser = new Map<string, number>();
+    for (const r of refunds) {
+      refundByUser.set(
+        r.userId,
+        (refundByUser.get(r.userId) ?? 0) + r.amount,
+      );
+      const p = s.players.find((pl) => pl.userId === r.userId);
+      if (p) p.chips -= r.amount;
+    }
     s.pot = s.players.reduce((sum, p) => sum + p.totalBet, 0);
 
     s.sidePots = calculateSidePots(s.players);
     const showdownCards: Record<string, Card[]> = {};
     const winnings: Map<string, number> = new Map();
     const evaluated: Map<string, EvaluatedHand> = new Map();
+    interface PotOutcome {
+      contributions: Record<string, number>;
+      winnerIds: string[];
+      isSplit: boolean;
+    }
+    const potOutcomes: PotOutcome[] = [];
 
     for (const pot of s.sidePots) {
       const eligiblePlayers = activePlayers.filter((p) =>
         pot.eligible.includes(p.userId),
       );
       if (eligiblePlayers.length === 0) {
-        // Everyone eligible folded; refund contributors so chips never vanish.
+        // Everyone eligible folded; return contributors without touching chips
+        // directly so the unified payout below stays exact.
         for (const p of s.players) {
           const contributed = pot.contributions[p.userId] ?? 0;
           if (contributed > 0) {
-            p.chips += contributed;
+            refundByUser.set(
+              p.userId,
+              (refundByUser.get(p.userId) ?? 0) + contributed,
+            );
             refunds.push({ userId: p.userId, amount: contributed });
           }
         }
@@ -507,9 +665,138 @@ export class PokerEngine {
       const remainder = pot.amount - share * potWinners.length;
       potWinners.forEach((w, i) => {
         const won = share + (i === 0 ? remainder : 0);
-        w.chips += won;
         winnings.set(w.userId, (winnings.get(w.userId) || 0) + won);
       });
+      potOutcomes.push({
+        contributions: pot.contributions,
+        winnerIds: potWinners.map((w) => w.userId),
+        isSplit: potWinners.length > 1,
+      });
+    }
+
+    const remainingCash = new Map<string, number>();
+    for (const p of s.players) {
+      remainingCash.set(
+        p.userId,
+        (refundByUser.get(p.userId) ?? 0) + (winnings.get(p.userId) ?? 0),
+      );
+    }
+
+    const itemSettlements: ItemSettlement[] = [];
+    if (s.pledgedItems.length > 0) {
+      const remainingRefund = new Map(refundByUser);
+      const sortedItems = [...s.pledgedItems].sort((a, b) => b.value - a.value);
+      for (const it of sortedItems) {
+        const contributedPots = potOutcomes.filter(
+          (po) => (po.contributions[it.pledgedByUserId] ?? 0) > 0,
+        );
+        const contributedWinnerIds = [
+          ...new Set(contributedPots.flatMap((po) => po.winnerIds)),
+        ];
+
+        if (contributedPots.some((po) => po.isSplit)) {
+          itemSettlements.push({
+            instanceId: it.instanceId,
+            itemId: it.itemId,
+            name: it.name,
+            icon: it.icon,
+            value: it.value,
+            fromUserId: it.pledgedByUserId,
+            toUserId: null,
+            action: "liquidate",
+            reason: "split_pot",
+          });
+          continue;
+        }
+
+        if (
+          contributedWinnerIds.includes(it.pledgedByUserId) &&
+          (remainingCash.get(it.pledgedByUserId) ?? 0) >= it.value
+        ) {
+          itemSettlements.push({
+            instanceId: it.instanceId,
+            itemId: it.itemId,
+            name: it.name,
+            icon: it.icon,
+            value: it.value,
+            fromUserId: it.pledgedByUserId,
+            toUserId: it.pledgedByUserId,
+            action: "return",
+            reason: "showdown_win",
+          });
+          remainingCash.set(
+            it.pledgedByUserId,
+            remainingCash.get(it.pledgedByUserId)! - it.value,
+          );
+          continue;
+        }
+
+        if (
+          (remainingRefund.get(it.pledgedByUserId) ?? 0) >= it.value &&
+          (remainingCash.get(it.pledgedByUserId) ?? 0) >= it.value
+        ) {
+          itemSettlements.push({
+            instanceId: it.instanceId,
+            itemId: it.itemId,
+            name: it.name,
+            icon: it.icon,
+            value: it.value,
+            fromUserId: it.pledgedByUserId,
+            toUserId: it.pledgedByUserId,
+            action: "return",
+            reason: "uncalled_refund",
+          });
+          remainingCash.set(
+            it.pledgedByUserId,
+            remainingCash.get(it.pledgedByUserId)! - it.value,
+          );
+          remainingRefund.set(
+            it.pledgedByUserId,
+            remainingRefund.get(it.pledgedByUserId)! - it.value,
+          );
+          continue;
+        }
+
+        const winnerId = contributedWinnerIds.find(
+          (wid) =>
+            wid !== it.pledgedByUserId &&
+            (remainingCash.get(wid) ?? 0) >= it.value,
+        );
+        if (winnerId) {
+          itemSettlements.push({
+            instanceId: it.instanceId,
+            itemId: it.itemId,
+            name: it.name,
+            icon: it.icon,
+            value: it.value,
+            fromUserId: it.pledgedByUserId,
+            toUserId: winnerId,
+            action: "transfer",
+            reason: "showdown_win",
+          });
+          remainingCash.set(
+            winnerId,
+            remainingCash.get(winnerId)! - it.value,
+          );
+          continue;
+        }
+
+        itemSettlements.push({
+          instanceId: it.instanceId,
+          itemId: it.itemId,
+          name: it.name,
+          icon: it.icon,
+          value: it.value,
+          fromUserId: it.pledgedByUserId,
+          toUserId: null,
+          action: "liquidate",
+          reason: "short_pot",
+        });
+      }
+    }
+
+    for (const p of s.players) {
+      p.chips += remainingCash.get(p.userId) ?? 0;
     }
 
     const handNames: Record<string, string> = {};
@@ -528,6 +815,9 @@ export class PokerEngine {
       handNames,
       reason: "showdown",
     };
+    if (itemSettlements.length > 0) {
+      result.itemSettlements = itemSettlements;
+    }
     this.onBroadcast("poker:hand_result", result);
   }
 

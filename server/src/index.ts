@@ -7,6 +7,7 @@ import { createEconomyRouter } from "./economy/economy.router.js";
 import { WebSocketGateway } from "./ws/gateway.js";
 import { ensureAiAccounts } from "./ai/accounts.js";
 import { recoverUnsettledBuyInHolds } from "./points/points.service.js";
+import { recoverUnsettledPledgedItems } from "./economy/economy.service.js";
 
 const app = express();
 app.use(express.json());
@@ -34,6 +35,17 @@ async function startServer() {
     }
   } catch (err) {
     console.error("[points] failed to recover buy-in holds", err);
+  }
+
+  try {
+    const recoveredItems = await recoverUnsettledPledgedItems();
+    if (recoveredItems > 0) {
+      console.info(
+        `[economy] recovered ${recoveredItems} unsettled pledged items`,
+      );
+    }
+  } catch (err) {
+    console.error("[economy] failed to recover pledged items", err);
   }
 
   // AI pool accounts must exist before any ai:add can be served.

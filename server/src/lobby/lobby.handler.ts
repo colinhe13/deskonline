@@ -16,7 +16,11 @@ import { getAiMinTotalAssets } from "../economy/catalog.js";
 import { getSeatEconomy } from "../economy/economy.cache.js";
 import {
   getUserAssetSummary,
+  pledgeItemsForHand,
+  recoverUnsettledPledgedItems,
   refreshUserEconomyCache,
+  releasePledgedItems,
+  settlePledgedItems,
 } from "../economy/economy.service.js";
 import { PokerEngine, HandResult } from "../poker/engine.js";
 import { Room } from "./room.js";
@@ -54,7 +58,12 @@ import {
   flushSummaries,
 } from "../ai/reflection/store.js";
 import { config } from "../config.js";
-import { ActionOption, GameState, PlayerActionType } from "../poker/types.js";
+import {
+  ActionOption,
+  GameState,
+  PlayerActionType,
+  PledgedItemInput,
+} from "../poker/types.js";
 import {
   ChatMessage,
   MAX_CHAT_LENGTH,
@@ -101,6 +110,10 @@ export class LobbyHandler {
   // Server-wide settled-hand counter (in-process; reset on restart only
   // shifts the reflection boundary cadence). Drives the global reflection.
   private serverHandCount = 0;
+  // Unique hand id per room, used to tag pledged items in the database.
+  private roomHandIds: Map<string, string> = new Map();
+  // Item settlement persistence in flight after poker:hand_result.
+  private pendingItemSettlementPromises: Map<string, Promise<void>> = new Map();
 
   constructor(private gateway: WebSocketGateway) {}
 
@@ -323,7 +336,60 @@ export class LobbyHandler {
     const engine = this.engines.get(room.id);
     if (!engine) return;
 
-    const p = payload as { action: string; amount?: number };
+    const p = payload as {
+      action: string;
+      amount?: number;
+      itemInstanceIds?: unknown;
+    };
+    if (p.action === "pledge") {
+      const rawIds = p.itemInstanceIds;
+      const valid =
+        Array.isArray(rawIds) &&
+        rawIds.length >= 1 &&
+        rawIds.every(
+          (id) => typeof id === "string" && id.trim().length >= 1,
+        );
+      if (!valid) {
+        this.gateway.sendToUser(userId, "room:error", {
+          code: "INVALID_PLEDGE_ITEMS",
+          message: "请选择要抵押的物品",
+        });
+        return;
+      }
+      if (!engine.canPlayerPledge(userId)) {
+        this.gateway.sendToUser(userId, "room:error", {
+          code: "NOT_YOUR_TURN",
+          message: "当前无法押物下注",
+        });
+        return;
+      }
+      const ids = (rawIds as string[]).map((id) => id.trim());
+      const handId = this.roomHandIds.get(room.id) ?? `${room.id}-hand`;
+      let pledgedItems: PledgedItemInput[];
+      try {
+        pledgedItems = await pledgeItemsForHand(
+          userId,
+          ids,
+          room.id,
+          handId,
+        );
+      } catch {
+        this.gateway.sendToUser(userId, "room:error", {
+          code: "ITEM_NOT_AVAILABLE",
+          message: "部分物品不可抵押，请刷新背包后重试",
+        });
+        return;
+      }
+      const ok = engine.handlePledge(userId, pledgedItems);
+      if (!ok) {
+        await releasePledgedItems(pledgedItems.map((i) => i.instanceId));
+        return;
+      }
+      await this.safeRefreshSeatEconomy(userId);
+      this.sendRoomState(room);
+      this.gateway.sendToUser(userId, "economy:updated", {});
+      return;
+    }
     engine.handleAction(userId, p.action, p.amount);
   }
 
@@ -484,6 +550,10 @@ export class LobbyHandler {
 
     this.engines.set(room.id, engine);
     this.bumpGeneration(room.id);
+    this.roomHandIds.set(
+      room.id,
+      `${room.id}-${Date.now()}-${this.engineGeneration.get(room.id) ?? 0}`,
+    );
     adviceStore.clearHand(room.id);
     engine.startHand();
     this.scheduleDisconnectedTurns(room);
@@ -546,6 +616,20 @@ export class LobbyHandler {
         ...(payload as HandResult),
         displayMs: SETTLEMENT_WINDOW_MS,
       });
+      const handResult = payload as HandResult;
+      if (handResult.itemSettlements?.length) {
+        const settlePromise = settlePledgedItems(handResult.itemSettlements)
+          .then(async () => {
+            await this.refreshSeatedEconomy(room);
+            this.publishSettledLeaderboard(room);
+            this.sendRoomState(room);
+            room.broadcast(this.gateway, "economy:updated", {});
+          })
+          .catch((err) => {
+            console.error("[economy] settle pledged items failed", err);
+          });
+        this.pendingItemSettlementPromises.set(room.id, settlePromise);
+      }
       const engine = this.engines.get(room.id);
       if (engine) {
         const state = engine.getState();
@@ -1211,6 +1295,11 @@ export class LobbyHandler {
     if (!engine || room.status !== "playing") return;
 
     this.destroyEngine(room);
+    const pendingSettle = this.pendingItemSettlementPromises.get(room.id);
+    if (pendingSettle) {
+      this.pendingItemSettlementPromises.delete(room.id);
+      await pendingSettle;
+    }
     await this.settleManagedDisconnectedPlayers(room);
     await this.settleSeatChanges(room);
     if (!room.humanSeats().some((seat) => !seat.confirmed)) {
@@ -2130,7 +2219,17 @@ export class LobbyHandler {
     const state = engine.getState();
     for (const p of state.players) {
       const seat = room.findSeatByUserId(p.userId);
-      if (seat) seat.chips = p.chips + p.totalBet; // void the in-progress hand
+      if (seat) {
+        seat.chips =
+          p.chips + Math.max(0, p.totalBet - (p.pledgedValue ?? 0));
+      }
+    }
+    if (state.pledgedItems.length > 0) {
+      void recoverUnsettledPledgedItems(room.id)
+        .then(() => this.refreshSeatedEconomy(room))
+        .catch((err) => {
+          console.error("[economy] recover pledged items failed", err);
+        });
     }
   }
 

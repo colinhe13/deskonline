@@ -30,6 +30,43 @@ export interface ActionOption {
   max?: number;
 }
 
+export interface PledgedItemInput {
+  instanceId: string;
+  itemId: string;
+  name: string;
+  icon: string;
+  slot: string;
+  value: number;
+  originalOwnerId?: string | null;
+}
+
+export interface PledgedItemInPot extends PledgedItemInput {
+  pledgedByUserId: string;
+  pledgedByUsername: string;
+  street: "preflop" | "flop" | "turn" | "river";
+}
+
+export type ItemSettlementAction = "return" | "transfer" | "liquidate";
+
+export type ItemSettlementReason =
+  | "fold_win"
+  | "showdown_win"
+  | "uncalled_refund"
+  | "split_pot"
+  | "short_pot";
+
+export interface ItemSettlement {
+  instanceId: string;
+  itemId: string;
+  name: string;
+  icon: string;
+  value: number;
+  fromUserId: string;
+  toUserId: string | null;
+  action: ItemSettlementAction;
+  reason: ItemSettlementReason;
+}
+
 export interface PlayerState {
   userId: string;
   username: string;
@@ -37,6 +74,7 @@ export interface PlayerState {
   chips: number;
   bet: number;
   totalBet: number;
+  pledgedValue: number;
   folded: boolean;
   allIn: boolean;
   hasActed: boolean;
@@ -71,6 +109,7 @@ export interface GameState {
   currentBet: number;
   minRaise: number;
   handNumber: number;
+  pledgedItems: PledgedItemInPot[];
   // Human-readable log of public events (blinds, actions, phase changes).
   // Used as the GTO decision history; contains no private information.
   actionLog: string[];

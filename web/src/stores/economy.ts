@@ -1,7 +1,6 @@
-import { defineStore } from "pinia";
+import { defineStore, getActivePinia } from "pinia";
 import { ref } from "vue";
 import { http } from "../utils/http";
-import { useAuthStore } from "./auth";
 
 export type ItemSlot =
   | "card_guard"
@@ -81,8 +80,11 @@ function errorText(err: unknown, fallback: string): string {
   return ERROR_MESSAGES[code] ?? (code || fallback);
 }
 
+interface AuthPointsTarget {
+  user?: { points: number } | null;
+}
+
 export const useEconomyStore = defineStore("economy", () => {
-  const auth = useAuthStore();
   const catalog = ref<CatalogItem[]>([]);
   const inventory = ref<InventoryItem[]>([]);
   const summary = ref<AssetSummary | null>(null);
@@ -91,7 +93,12 @@ export const useEconomyStore = defineStore("economy", () => {
   const error = ref("");
 
   function syncPoints() {
-    if (summary.value && auth.user) {
+    if (!summary.value) return;
+    const pinia = getActivePinia() as unknown as {
+      _s?: Map<string, unknown>;
+    } | null;
+    const auth = pinia?._s?.get("auth") as AuthPointsTarget | undefined;
+    if (auth?.user) {
       auth.user.points = summary.value.points;
     }
   }

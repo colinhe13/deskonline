@@ -11,6 +11,10 @@ import {
   type EquippedItemView,
   type SeatEconomyCacheEntry,
 } from "./economy.cache.js";
+import type {
+  ItemSettlement,
+  PledgedItemInput,
+} from "../poker/types.js";
 
 export interface UserInventoryItem {
   instanceId: string;
@@ -376,6 +380,110 @@ export async function sellItem(
   const summary = await getUserAssetSummary(userId, tableChips);
   const inventory = await listUserInventory(userId);
   return { refunded, summary, inventory };
+}
+
+export async function pledgeItemsForHand(
+  userId: string,
+  itemInstanceIds: string[],
+  roomId: string,
+  handId: string,
+): Promise<PledgedItemInput[]> {
+  const uniqueIds = [...new Set(itemInstanceIds)];
+  if (uniqueIds.length === 0) throw new Error("INVALID_PLEDGE_ITEMS");
+
+  return prisma.$transaction(async (tx) => {
+    const rows = await tx.userItem.findMany({
+      where: { id: { in: uniqueIds }, ownerId: userId, status: "owned" },
+    });
+    if (rows.length !== uniqueIds.length) throw new Error("ITEM_NOT_AVAILABLE");
+
+    const updated = await tx.userItem.updateMany({
+      where: { id: { in: uniqueIds }, ownerId: userId, status: "owned" },
+      data: { status: "pledged", pledgedRoomId: roomId, pledgedHandId: handId },
+    });
+    if (updated.count !== uniqueIds.length) {
+      throw new Error("ITEM_NOT_AVAILABLE");
+    }
+
+    const rowById = new Map(rows.map((row) => [row.id, row]));
+    const pledged: PledgedItemInput[] = [];
+    for (const instanceId of uniqueIds) {
+      const row = rowById.get(instanceId);
+      if (!row) throw new Error("ITEM_NOT_AVAILABLE");
+      const catalogItem = getCatalogItem(row.itemId);
+      if (!catalogItem) throw new Error("INVALID_ITEM");
+      pledged.push({
+        instanceId: row.id,
+        itemId: catalogItem.id,
+        name: catalogItem.name,
+        icon: catalogItem.icon,
+        slot: catalogItem.slot,
+        value: row.purchasePrice,
+        originalOwnerId: row.originalOwnerId ?? null,
+      });
+    }
+    return pledged;
+  });
+}
+
+export async function releasePledgedItems(
+  instanceIds: string[],
+): Promise<number> {
+  if (instanceIds.length === 0) return 0;
+  if (typeof prisma.userItem?.updateMany !== "function") return 0;
+  const result = await prisma.userItem.updateMany({
+    where: { id: { in: instanceIds }, status: "pledged" },
+    data: { status: "owned", pledgedRoomId: null, pledgedHandId: null },
+  });
+  return result.count;
+}
+
+export async function settlePledgedItems(
+  settlements: ItemSettlement[],
+): Promise<void> {
+  if (settlements.length === 0) return;
+  if (typeof prisma.$transaction !== "function") return;
+  await prisma.$transaction(async (tx) => {
+    for (const s of settlements) {
+      if (s.action === "return") {
+        await tx.userItem.updateMany({
+          where: { id: s.instanceId, status: "pledged" },
+          data: { status: "owned", pledgedRoomId: null, pledgedHandId: null },
+        });
+      } else if (s.action === "transfer") {
+        if (!s.toUserId) continue;
+        await tx.userItem.updateMany({
+          where: { id: s.instanceId, status: "pledged" },
+          data: {
+            ownerId: s.toUserId,
+            status: "owned",
+            equipped: false,
+            pledgedRoomId: null,
+            pledgedHandId: null,
+          },
+        });
+      } else if (s.action === "liquidate") {
+        await tx.userItem.deleteMany({
+          where: { id: s.instanceId, status: "pledged" },
+        });
+      }
+    }
+  });
+}
+
+export async function recoverUnsettledPledgedItems(
+  roomId?: string,
+): Promise<number> {
+  if (typeof prisma.userItem?.updateMany !== "function") return 0;
+  const where: { status: string; pledgedRoomId?: string } = {
+    status: "pledged",
+  };
+  if (roomId) where.pledgedRoomId = roomId;
+  const result = await prisma.userItem.updateMany({
+    where,
+    data: { status: "owned", pledgedRoomId: null, pledgedHandId: null },
+  });
+  return result.count;
 }
 
 export async function claimDailyBailout(

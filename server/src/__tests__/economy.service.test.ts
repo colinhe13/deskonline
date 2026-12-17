@@ -154,6 +154,49 @@ const mocks = vi.hoisted(() => {
       findUnique: vi.fn(async (args: { where: { id: string } }) => {
         return store.items.get(args.where.id) ?? null;
       }),
+      updateMany: vi.fn(
+        async (args: {
+          where: {
+            id?: string | { in: string[] };
+            ownerId?: string;
+            status?: string;
+            pledgedRoomId?: string;
+          };
+          data: Record<string, unknown>;
+        }) => {
+          const where = args.where;
+          const matches = [...store.items.values()].filter((row) => {
+            if (typeof where.id === "string" && row.id !== where.id) {
+              return false;
+            }
+            if (
+              typeof where.id === "object" &&
+              where.id !== null &&
+              "in" in where.id &&
+              !where.id.in.includes(row.id)
+            ) {
+              return false;
+            }
+            if (where.ownerId !== undefined && row.ownerId !== where.ownerId) {
+              return false;
+            }
+            if (where.status !== undefined && row.status !== where.status) {
+              return false;
+            }
+            if (
+              where.pledgedRoomId !== undefined &&
+              row.pledgedRoomId !== where.pledgedRoomId
+            ) {
+              return false;
+            }
+            return true;
+          });
+          for (const row of matches) {
+            Object.assign(row, args.data);
+          }
+          return { count: matches.length };
+        },
+      ),
       create: vi.fn(
         async (args: {
           data: {
@@ -268,6 +311,7 @@ vi.mock("../db/client.js", () => ({
     },
     userItem: {
       findMany: mocks.tx.userItem.findMany,
+      updateMany: mocks.tx.userItem.updateMany,
       count: mocks.tx.userItem.count,
       groupBy: vi.fn(),
     },
@@ -287,7 +331,11 @@ import {
   equipItem,
   getUserAssetSummary,
   listUserInventory,
+  pledgeItemsForHand,
+  recoverUnsettledPledgedItems,
+  releasePledgedItems,
   sellItem,
+  settlePledgedItems,
 } from "../economy/economy.service.js";
 import { clearEconomyCacheForTests } from "../economy/economy.cache.js";
 
@@ -524,6 +572,172 @@ describe("economy service", () => {
     expect(
       store.transactions.filter((tx) => tx.type === "bailout"),
     ).toHaveLength(1);
+  });
+
+  it("pledges multiple owned items into pledged status and rejects unavailable items", async () => {
+    seedUser("u1", 500_000);
+    seedUser("u2", 500_000);
+    seedItem("i1", "wrist_submariner", "u1", 100_000, true, "owned");
+    seedItem("i2", "eyewear_designer", "u1", 6_000, false, "owned");
+    seedItem("pledged-1", "hat_cap", "u1", 1_500, false, "pledged");
+    seedItem("foreign-1", "hat_cap", "u2", 1_500, false, "owned");
+
+    const pledged = await pledgeItemsForHand(
+      "u1",
+      ["i2", "i1", "i2"],
+      "room-1",
+      "room-1-hand-1",
+    );
+    expect(pledged).toEqual([
+      {
+        instanceId: "i2",
+        itemId: "eyewear_designer",
+        name: "设计师潮牌墨镜",
+        icon: "👓",
+        slot: "eyewear",
+        value: 6_000,
+        originalOwnerId: null,
+      },
+      {
+        instanceId: "i1",
+        itemId: "wrist_submariner",
+        name: "潜航者名表",
+        icon: "⏱️",
+        slot: "wrist",
+        value: 100_000,
+        originalOwnerId: null,
+      },
+    ]);
+    for (const id of ["i1", "i2"]) {
+      const row = store.items.get(id)!;
+      expect(row.status).toBe("pledged");
+      expect(row.pledgedRoomId).toBe("room-1");
+      expect(row.pledgedHandId).toBe("room-1-hand-1");
+    }
+    expect(store.items.get("pledged-1")!.status).toBe("pledged");
+    expect(store.items.get("foreign-1")!.ownerId).toBe("u2");
+
+    await expect(
+      pledgeItemsForHand("u1", [], "room-1", "hand"),
+    ).rejects.toThrow("INVALID_PLEDGE_ITEMS");
+    await expect(
+      pledgeItemsForHand("u1", ["i1"], "room-1", "hand"),
+    ).rejects.toThrow("ITEM_NOT_AVAILABLE");
+    await expect(
+      pledgeItemsForHand("u1", ["pledged-1"], "room-1", "hand"),
+    ).rejects.toThrow("ITEM_NOT_AVAILABLE");
+    await expect(
+      pledgeItemsForHand("u1", ["foreign-1"], "room-1", "hand"),
+    ).rejects.toThrow("ITEM_NOT_AVAILABLE");
+    await expect(
+      pledgeItemsForHand("u1", ["missing"], "room-1", "hand"),
+    ).rejects.toThrow("ITEM_NOT_AVAILABLE");
+
+    const released = await releasePledgedItems(["i1", "i2"]);
+    expect(released).toBe(2);
+    expect(store.items.get("i1")!.status).toBe("owned");
+    expect(store.items.get("i1")!.pledgedRoomId).toBeNull();
+  });
+
+  it("uses the item row purchasePrice as the pledge value even when the catalog price differs", async () => {
+    seedUser("u1", 500_000);
+    // Catalog price for wrist_submariner is 100,000; this row was bought at 88,000.
+    seedItem("i-discount", "wrist_submariner", "u1", 88_000, true, "owned");
+
+    const pledged = await pledgeItemsForHand(
+      "u1",
+      ["i-discount"],
+      "room-1",
+      "hand-1",
+    );
+
+    expect(pledged).toHaveLength(1);
+    expect(pledged[0].value).toBe(88_000);
+    expect(pledged[0].value).not.toBe(100_000);
+  });
+
+  it("settles pledged items as return, transfer, or liquidation", async () => {
+    seedUser("u1", 0);
+    seedUser("u2", 0);
+    seedItem("ret", "eyewear_designer", "u1", 6_000, true, "pledged");
+    seedItem("xfer", "wrist_submariner", "u1", 100_000, true, "pledged");
+    seedItem("liq", "hat_cap", "u1", 1_500, false, "pledged");
+    for (const row of store.items.values()) {
+      row.pledgedRoomId = "room-1";
+      row.pledgedHandId = "hand-1";
+    }
+
+    await settlePledgedItems([
+      {
+        instanceId: "ret",
+        itemId: "eyewear_designer",
+        name: "设计师潮牌墨镜",
+        icon: "👓",
+        value: 6_000,
+        fromUserId: "u1",
+        toUserId: "u1",
+        action: "return",
+        reason: "fold_win",
+      },
+      {
+        instanceId: "xfer",
+        itemId: "wrist_submariner",
+        name: "潜航者名表",
+        icon: "⏱️",
+        value: 100_000,
+        fromUserId: "u1",
+        toUserId: "u2",
+        action: "transfer",
+        reason: "showdown_win",
+      },
+      {
+        instanceId: "liq",
+        itemId: "hat_cap",
+        name: "潮牌鸭舌帽",
+        icon: "🧢",
+        value: 1_500,
+        fromUserId: "u1",
+        toUserId: null,
+        action: "liquidate",
+        reason: "short_pot",
+      },
+    ]);
+
+    const returned = store.items.get("ret")!;
+    expect(returned.status).toBe("owned");
+    expect(returned.equipped).toBe(true);
+    expect(returned.ownerId).toBe("u1");
+    expect(returned.pledgedRoomId).toBeNull();
+    expect(returned.pledgedHandId).toBeNull();
+
+    const transferred = store.items.get("xfer")!;
+    expect(transferred.status).toBe("owned");
+    expect(transferred.ownerId).toBe("u2");
+    expect(transferred.equipped).toBe(false);
+    expect(transferred.pledgedRoomId).toBeNull();
+    expect(transferred.pledgedHandId).toBeNull();
+
+    expect(store.items.has("liq")).toBe(false);
+  });
+
+  it("recovers unsettled pledged items for one room or globally", async () => {
+    seedItem("a", "hat_cap", "u1", 1_500, false, "pledged");
+    seedItem("b", "hat_cap", "u2", 1_500, false, "pledged");
+    seedItem("owned", "hat_cap", "u1", 1_500, false, "owned");
+    store.items.get("a")!.pledgedRoomId = "room-a";
+    store.items.get("a")!.pledgedHandId = "hand-a";
+    store.items.get("b")!.pledgedRoomId = "room-b";
+    store.items.get("b")!.pledgedHandId = "hand-b";
+
+    expect(await recoverUnsettledPledgedItems("room-a")).toBe(1);
+    expect(store.items.get("a")!.status).toBe("owned");
+    expect(store.items.get("a")!.pledgedRoomId).toBeNull();
+    expect(store.items.get("b")!.status).toBe("pledged");
+
+    expect(await recoverUnsettledPledgedItems()).toBe(1);
+    expect(store.items.get("b")!.status).toBe("owned");
+    expect(store.items.get("b")!.pledgedHandId).toBeNull();
+    expect(store.items.get("owned")!.status).toBe("owned");
   });
 
   it("formats the Beijing date key across UTC day boundaries", () => {
