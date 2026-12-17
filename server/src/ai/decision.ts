@@ -34,6 +34,7 @@ import {
   getHandPlans,
   recordHandPlan,
 } from "./handPlan.js";
+import type { AiMoodView } from "./humanize/mood.js";
 
 export interface AiAction {
   action: PlayerActionType;
@@ -424,7 +425,7 @@ export async function decideAiAction(
   opponentProfiles?: ProfileView[],
   selfReview?: SelfReviewView | null,
   recentHands?: HandRecord[],
-  opts?: { handKey?: string },
+  opts?: { handKey?: string; mood?: AiMoodView | null },
 ): Promise<AiAction> {
   const fallback = fallbackAction(availableActions);
   const me = state.players.find((p) => p.userId === userId);
@@ -530,6 +531,7 @@ export async function decideAiAction(
       recentHands,
       equityHint,
       previousPlans,
+      opts?.mood,
     );
     if (bluffBias) context.bluffBias = BLUFF_BIAS_HINT;
 
@@ -541,7 +543,7 @@ export async function decideAiAction(
     });
     const raw = await Promise.race([
       callLlm(buildSystemPrompt(persona, lessons), JSON.stringify(context), {
-        temperature: config.aiDecisionTemperature,
+        temperature: persona?.temperature ?? config.aiDecisionTemperature,
         maxTokens: config.aiDecisionMaxTokens,
       }),
       timeout,

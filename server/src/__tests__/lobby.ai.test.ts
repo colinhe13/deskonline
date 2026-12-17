@@ -1845,22 +1845,28 @@ describe("lobby AI lifecycle", () => {
       expect(records[0].revealedHandNames).toEqual({ h1: "一对 A" });
     });
 
-    it("profiles AI players but never attaches a reveal to them", async () => {
+    it("profiles AI players with hidden cards by default and never attaches a reveal to them", async () => {
       await joinAndConfirm("h1", "alice");
       await addAiAs("h1");
       room.status = "playing";
       handler["startEngine"](room);
       const engine = handler["engines"].get(room.id)!;
 
-      // Human folds preflop → AI wins by fold and auto-reveals.
-      engine.handleAction("h1", "fold");
-      await vi.waitFor(() => {
-        expect(engine.getState().phase).toBe("settled");
-      });
+      // Human folds preflop → AI wins by fold. AI winners hide like humans
+      // unless the humanization roll chooses to reveal voluntarily.
+      const randomSpy = vi.spyOn(Math, "random").mockReturnValue(0.999);
+      try {
+        engine.handleAction("h1", "fold");
+        await vi.waitFor(() => {
+          expect(engine.getState().phase).toBe("settled");
+        });
+      } finally {
+        randomSpy.mockRestore();
+      }
       const aiId = room.aiSeats()[0]!.userId!;
       expect(
         engine.getState().players.find((p) => p.userId === aiId)?.cardsRevealed,
-      ).toBe(true);
+      ).toBe(false);
 
       // AI hands are profiled now (AI-vs-AI mutual reading), but the reveal
       // flow must never attach a hand name to an AI record.

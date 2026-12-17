@@ -33,6 +33,13 @@ import {
   pickFreeAi,
 } from "../ai/accounts.js";
 import { decideAiAction } from "../ai/decision.js";
+import { computeThinkDelayMs } from "../ai/humanize/timing.js";
+import { shouldAiRevealOnFoldWin } from "../ai/humanize/reveal.js";
+import { moodStore } from "../ai/humanize/mood.js";
+import {
+  tableTalkManager,
+  type TableTalkEvent,
+} from "../ai/humanize/tableTalk.js";
 import { selectAiPledgeItems } from "../ai/pledge.js";
 import { analyzeHand } from "../ai/handAnalyzer.js";
 import { clearHandPlan } from "../ai/handPlan.js";
@@ -710,9 +717,63 @@ export class LobbyHandler {
           // Self-review must never disturb settlement or the next hand.
           console.error("[selfreview] hand collection failed", err);
         }
+        let foldWinReveal: { userId: string; wasBluff: boolean } | null =
+          null;
+        try {
+          if (
+            record &&
+            handResult.reason === "fold" &&
+            handResult.winners.length === 1 &&
+            isAiUserId(handResult.winners[0].userId)
+          ) {
+            const winnerId = handResult.winners[0].userId;
+            const winnerPlayer = state.players.find(
+              (p) => p.userId === winnerId,
+            );
+            if (winnerPlayer && winnerPlayer.cards.length === 2) {
+              const analysis = analyzeHand(
+                winnerPlayer.cards,
+                state.communityCards,
+              );
+              const evaluation = evaluateHandForUser(
+                record,
+                winnerId,
+                winnerPlayer.cards,
+                state.communityCards,
+              );
+              const wasBluff = evaluation.bluff === "success";
+              const potBB = state.pot / Math.max(1, state.bigBlind);
+              const shouldReveal = shouldAiRevealOnFoldWin({
+                personaSlug: personaOfUser(winnerId)?.slug ?? null,
+                strengthTier: analysis?.strengthTier,
+                wasBluff,
+                potBB,
+              });
+              if (shouldReveal && engine.revealCards(winnerId)) {
+                foldWinReveal = { userId: winnerId, wasBluff };
+              }
+            }
+          }
+        } catch (err) {
+          // Voluntary reveal is cosmetic and must never disturb settlement.
+          console.error("[ai][reveal] fold win reveal failed", err);
+        }
         if (record) {
           const count = (this.roomHandCounts.get(room.id) ?? 0) + 1;
           this.roomHandCounts.set(room.id, count);
+          try {
+            this.maybeAiTableTalk(
+              room,
+              state,
+              record,
+              payload as HandResult,
+              foldWinReveal,
+              count,
+            );
+          } catch (err) {
+            // Table talk must never disturb settlement or the next hand.
+            console.error("[ai][tabletalk] failed", err);
+          }
           if (count % config.aiProfileFlushEveryHands === 0) {
             void flushLongTermProfiles(room.id).catch((err) =>
               console.error("[profiling] periodic flush failed", err),
@@ -859,6 +920,7 @@ export class LobbyHandler {
       });
     }, config.aiTimeoutMs + 5000);
 
+    const startedAt = Date.now();
     const seatedIds = new Set(state.players.map((p) => p.userId));
     const opponentProfiles = profileStore
       .getViews(roomId)
@@ -870,10 +932,41 @@ export class LobbyHandler {
       opponentProfiles,
       selfReviewStore.getSelfReview(roomId, userId),
       selfReviewStore.getRecentHands(roomId),
-      { handKey: this.roomHandIds.get(roomId) },
+      {
+        handKey: this.roomHandIds.get(roomId),
+        mood: moodStore.getMood(roomId, userId),
+      },
     )
-      .then(({ action, amount }) => {
+      .then(async ({ action, amount }) => {
         clearTimeout(watchdog);
+        if (config.aiHumanizeDelayEnabled) {
+          const delayState = engine.getState();
+          const cur = delayState.players.find((p) => p.userId === userId);
+          if (
+            cur &&
+            delayState.phase !== "showdown" &&
+            delayState.phase !== "settled"
+          ) {
+            const toCall = Math.max(0, delayState.currentBet - cur.bet);
+            const extraDelayMs = computeThinkDelayMs({
+              phase: delayState.phase,
+              action,
+              toCall,
+              pot: delayState.pot,
+              chips: cur.chips,
+              bigBlind: delayState.bigBlind,
+              strengthTier: analyzeHand(cur.cards, delayState.communityCards)
+                ?.strengthTier,
+              personaSlug: personaOfUser(userId)?.slug ?? null,
+              elapsedMs: Date.now() - startedAt,
+            });
+            if (extraDelayMs > 0) {
+              await new Promise((resolve) =>
+                setTimeout(resolve, extraDelayMs),
+              );
+            }
+          }
+        }
         void this.withRoomCommandLock(roomId, async () => {
           const eng = this.engines.get(roomId);
           // The table may have changed while the LLM was thinking; a rebuilt
@@ -1084,6 +1177,7 @@ export class LobbyHandler {
     // Forget players who already left so views stay bounded and current.
     const keep = this.seatedKeepSet(room);
     profileStore.pruneTo(room.id, keep);
+    moodStore.pruneTo(room.id, keep);
     this.broadcastProfiles(room);
     void this.runProfileSummaries(room);
   }
@@ -1121,8 +1215,143 @@ export class LobbyHandler {
         evaluation,
       );
       if (draft) accumulateSummary(room.id, draft);
+      const winAmount = result.winners
+        .filter((w) => w.userId === p.userId)
+        .reduce((sum, w) => sum + w.amount, 0);
+      const wonHand = result.winners.some((w) => w.userId === p.userId);
+      const opponentWinner = result.winners.find((w) => w.userId !== p.userId);
+      const rivalName = opponentWinner
+        ? state.players.find((pl) => pl.userId === opponentWinner.userId)
+            ?.username
+        : undefined;
+      moodStore.recordHandOutcome(room.id, p.userId, {
+        netBB: (winAmount - p.totalBet) / Math.max(1, state.bigBlind),
+        wonHand,
+        lostShowdown:
+          !wonHand && record.showdownParticipantIds.includes(p.userId),
+        rivalName,
+        personaSlug: personaOfUser(p.userId)?.slug ?? null,
+      });
     }
-    selfReviewStore.pruneTo(room.id, this.seatedKeepSet(room));
+    const keep = this.seatedKeepSet(room);
+    selfReviewStore.pruneTo(room.id, keep);
+    moodStore.pruneTo(room.id, keep);
+  }
+
+  // Low-frequency, persona-flavoured table talk after settlement: at most one
+  // line per hand, ordered by event priority across all participating AIs.
+  private maybeAiTableTalk(
+    room: Room,
+    state: GameState,
+    record: HandRecord,
+    result: HandResult,
+    foldWinReveal: { userId: string; wasBluff: boolean } | null,
+    handNo: number,
+  ) {
+    const bb = Math.max(1, state.bigBlind);
+    const potBB = state.pot / bb;
+    const priority: Record<TableTalkEvent, number> = {
+      bluff_revealed: 0,
+      hero_call_win: 1,
+      bad_beat_loss: 2,
+      monster_win: 3,
+      big_fold_win: 4,
+    };
+    const candidates: {
+      priority: number;
+      userId: string;
+      event: TableTalkEvent;
+      rivalName?: string;
+    }[] = [];
+    for (const p of state.players) {
+      if (!isAiUserId(p.userId)) continue;
+      if (p.cards.length !== 2) continue;
+      const strengthTier = analyzeHand(
+        p.cards,
+        state.communityCards,
+      )?.strengthTier;
+      const wonHand = result.winners.some((w) => w.userId === p.userId);
+      const atShowdown = record.showdownParticipantIds.includes(p.userId);
+      const opponentWinner = result.winners.find((w) => w.userId !== p.userId);
+      const rivalName = opponentWinner
+        ? state.players.find((pl) => pl.userId === opponentWinner.userId)
+            ?.username
+        : undefined;
+      let event: TableTalkEvent | null = null;
+      if (
+        foldWinReveal &&
+        foldWinReveal.userId === p.userId &&
+        foldWinReveal.wasBluff
+      ) {
+        event = "bluff_revealed";
+      } else if (
+        wonHand &&
+        atShowdown &&
+        record.actions.some(
+          (a) =>
+            a.userId === p.userId &&
+            a.action === "call" &&
+            (a.street === "flop" ||
+              a.street === "turn" ||
+              a.street === "river") &&
+            a.amount >= bb,
+        )
+      ) {
+        event = "hero_call_win";
+      } else if (
+        !wonHand &&
+        atShowdown &&
+        (strengthTier === "monster" || strengthTier === "strong")
+      ) {
+        event = "bad_beat_loss";
+      } else if (wonHand && strengthTier === "monster") {
+        event = "monster_win";
+      } else if (
+        wonHand &&
+        result.reason === "fold" &&
+        potBB >= 8
+      ) {
+        event = "big_fold_win";
+      }
+      if (!event) continue;
+      let talkRival = rivalName;
+      if (wonHand) {
+        const other =
+          state.players.find(
+            (pl) => pl.userId !== p.userId && !pl.folded,
+          ) ?? state.players.find((pl) => pl.userId !== p.userId);
+        talkRival = other?.username;
+      }
+      candidates.push({
+        priority: priority[event],
+        userId: p.userId,
+        event,
+        rivalName: talkRival,
+      });
+    }
+    candidates.sort((a, b) => a.priority - b.priority);
+    for (const c of candidates) {
+      const ai = state.players.find((p) => p.userId === c.userId);
+      if (!ai) continue;
+      const text = tableTalkManager.maybeSpeak({
+        roomId: room.id,
+        userId: c.userId,
+        personaSlug: personaOfUser(c.userId)?.slug ?? null,
+        event: c.event,
+        rivalName: c.rivalName,
+        handNo,
+      });
+      if (!text) continue;
+      const message: ChatMessage = {
+        id: randomUUID(),
+        userId: ai.userId,
+        username: ai.username,
+        text,
+        sentAt: Date.now(),
+      };
+      room.broadcast(this.gateway, "room:chat:message", { message });
+      break;
+    }
   }
 
   private seatedKeepSet(room: Room): Set<string> {
@@ -1586,6 +1815,8 @@ export class LobbyHandler {
     profileStore.clearRoom(room.id);
     selfReviewStore.clearRoom(room.id);
     adviceStore.clearRoom(room.id);
+    moodStore.clearRoom(room.id);
+    tableTalkManager.clearRoom(room.id);
   }
 
   // ------------------------------------------------------------------

@@ -49,6 +49,13 @@ export const config = {
     process.env.AI_DECISION_MAX_TOKENS || "480",
     10,
   ),
+  // Human-like pacing delay for AI actions: enabled in production, off by
+  // default under Vitest/test so unit tests run at full speed.
+  aiHumanizeDelayEnabled:
+    (process.env.AI_HUMANIZE_DELAY_ENABLED ??
+      (process.env.VITEST || process.env.NODE_ENV === "test"
+        ? "false"
+        : "true")) !== "false",
   // Kill switch: false restores the legacy single-action output format.
   aiPolicyEnabled: (process.env.AI_POLICY_ENABLED ?? "true") !== "false",
   // Equity anchor Monte-Carlo iterations on the decision hot path.

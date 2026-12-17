@@ -7,6 +7,7 @@ import type { SelfReviewView } from "./selfreview/store.js";
 import type { EquityHint } from "./equityRanges.js";
 import { analyzeHand } from "./handAnalyzer.js";
 import type { HandStreetPlan } from "./handPlan.js";
+import type { AiMoodView } from "./humanize/mood.js";
 
 // Strategy framework shared by both output modes. The output contract lives
 // in mode-specific sections below (mixed policy vs legacy single action).
@@ -100,6 +101,7 @@ const STRATEGY_FRAMEWORK = `你是一名顶级无限注德州扑克策略引擎�
   - 近期诈唬屡屡得手 → 形象偏紧可信，本手诈唬线路可信度高，可适当延续；
   - c-bet 得手率低（cbets.successRate < 35% 且 attempts ≥ 3）→ 降低对同一批对手的持续下注频率，弱面多过牌控池；
   - tableImage 标签若存在，优先级高于上述数值推断。
+- myMood 若存在，代表你当前的牌桌心理波动（如微上头、手风顺、谨慎稳节奏），可在边缘局面适度微调权重体现真人情绪起伏，但不得违背明显底池赔率与基本牌力底线。
 - 与人格/剥削章节的仲裁：形象管理的收敛指令只压制诈唬类频率，不覆盖人格的价值下注风格；剥削章节对"对手漏洞"的指令优先于形象保守倾向。`;
 
 // Mixed-policy output contract: the model emits an option distribution and
@@ -403,6 +405,7 @@ export function buildDecisionContext(
   recentHands?: HandRecord[],
   equityHint?: EquityHint,
   previousPlans?: HandStreetPlan[],
+  mood?: AiMoodView | null,
 ): Record<string, unknown> {
   const myIndex = state.players.findIndex((p) => p.userId === userId);
   const me = state.players[myIndex];
@@ -520,6 +523,9 @@ export function buildDecisionContext(
   }
   if (previousPlans && previousPlans.length > 0) {
     extras.myPreviousPlans = previousPlans;
+  }
+  if (mood) {
+    extras.myMood = mood;
   }
   if (selfReview) {
     const view: Record<string, unknown> = {

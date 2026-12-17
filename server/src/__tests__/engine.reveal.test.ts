@@ -164,7 +164,7 @@ describe("reveal edge cases", () => {
 });
 
 describe("AI fold win reveal", () => {
-  it("AI fold winner's cards are auto-revealed to everyone", () => {
+  it("AI fold winner stays hidden by default until an explicit reveal", () => {
     const { engine, broadcasts } = makeEngine(3, 0, 1000, [true, false, false]);
     engine.startHand();
     expect(engine.handleAction("u0", "allin", 1000)).toBe(true);
@@ -172,13 +172,13 @@ describe("AI fold win reveal", () => {
     expect(engine.handleAction("u2", "fold")).toBe(true);
     expect(engine.getState().phase).toBe("settled");
 
-    // Visible to every other player and to spectators
-    expect(cardCountFor(engine, "u1", "u0")).toBe(2);
-    expect(cardCountFor(engine, "u2", "u0")).toBe(2);
-    const spectatorView = engine.getStateForSpectator();
+    // Hidden like a human fold winner by default
+    expect(cardCountFor(engine, "u1", "u0")).toBe(0);
+    expect(cardCountFor(engine, "u2", "u0")).toBe(0);
     expect(
-      spectatorView.players.find((p) => p.userId === "u0")!.cards,
-    ).toHaveLength(2);
+      engine.getStateForSpectator().players.find((p) => p.userId === "u0")!
+        .cards,
+    ).toHaveLength(0);
 
     // A settled snapshot is broadcast after hand_result so clients render the cards
     const resultIdx = broadcasts.findIndex(
@@ -189,7 +189,16 @@ describe("AI fold win reveal", () => {
       broadcasts.slice(resultIdx + 1).some((b) => b.type === "poker:update"),
     ).toBe(true);
 
-    // Already revealed, so an explicit reveal is a no-op
+    // Explicit reveal (the strategy chose to show) makes the cards public
+    expect(engine.revealCards("u0")).toBe(true);
+    expect(cardCountFor(engine, "u1", "u0")).toBe(2);
+    expect(cardCountFor(engine, "u2", "u0")).toBe(2);
+    const spectatorView = engine.getStateForSpectator();
+    expect(
+      spectatorView.players.find((p) => p.userId === "u0")!.cards,
+    ).toHaveLength(2);
+
+    // Already revealed, so a second explicit reveal is a no-op
     expect(engine.revealCards("u0")).toBe(false);
   });
 

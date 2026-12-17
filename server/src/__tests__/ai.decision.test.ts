@@ -1064,7 +1064,7 @@ describe("decideAiAction policy path", () => {
     }
   });
 
-  it("uses the unified temperature and 480 max tokens", async () => {
+  it("uses the fallback decision temperature and 480 max tokens", async () => {
     setAiDecisionRngForTests(() => 0.999);
     vi.mocked(callLlm).mockResolvedValue({
       options: [
@@ -1140,14 +1140,14 @@ describe("decideAiAction persona injection", () => {
     resetPersonasForTests();
   });
 
-  it("uses the persona system prompt but the unified temperature", async () => {
+  it("uses the persona system prompt and persona temperature", async () => {
     setAiDecisionRngForTests(() => 0.999); // no bluff bias
     vi.mocked(callLlm).mockResolvedValue({ action: "check", amount: 0 });
     await decideAiAction(state(), "ai1", withCheck);
     const [systemPrompt, , opts] = vi.mocked(callLlm).mock.calls[0];
     expect(systemPrompt).toContain("PERSONA_MARKER");
     expect(systemPrompt).toContain("你的人格设定");
-    expect(opts).toMatchObject({ temperature: 0.8 });
+    expect(opts).toMatchObject({ temperature: 1.0 });
   });
 
   it("injects the soft bluff bias when the roll lands under bluffHintRate", async () => {
@@ -1177,7 +1177,7 @@ describe("decideAiAction persona injection", () => {
     expect(systemPrompt).not.toContain("## 你的人格设定");
     expect(systemPrompt).not.toContain("PERSONA_MARKER");
     expect(userContent).not.toContain("bluffBias");
-    // Unified temperature applies regardless of persona binding.
+    // Unbound users fall back to config.aiDecisionTemperature (0.8).
     expect(opts).toMatchObject({ temperature: 0.8 });
   });
 });
