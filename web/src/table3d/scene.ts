@@ -1,11 +1,29 @@
 import * as THREE from "three";
-import { SUIT_SYMBOLS } from "../utils/cards";
+import { CAMERA_FOV, CAMERA_PITCH_BASE } from "./layout";
+import { yawScale } from "./camera";
+import { heroSeat } from "./model";
+import { cardBackTexture, cardFaceTexture, plateTexture } from "./artwork";
+import { mesh, oval, finish, cylinder, buildLounge } from "./lounge";
+import { playerHand, bendCard } from "./hero";
+import { createStacks } from "./stacks";
 import {
-  CAMERA_DISTANCE,
-  CAMERA_FOV,
-  TABLE_HALF_A,
-  TABLE_HALF_B,
-} from "./layout";
+  smooth,
+  cashLayout,
+  continuous,
+  payoutRoutes,
+  cashPushed,
+  checked,
+} from "./motion";
+import {
+  coatColor,
+  skinColor,
+  tableItem,
+  wearable,
+  disposeProps,
+  dress,
+  animateAvatar,
+  type AvatarMotion,
+} from "./wardrobe";
 import {
   avatarAssetUrl,
   avatarPresetById,
@@ -17,17 +35,10 @@ import {
   subscribeAvatar,
   type AvatarLease,
 } from "./avatarAssets";
-import { CHIP_TIERS, decomposeChips, type ChipTierKey } from "./chips";
-import {
-  BROKE_OUTFIT_STYLE,
-  createItemPropMesh,
-  outerwearStyleForItem,
-} from "./props";
 import type {
   SeatAnchor,
   Table3DAvatarStats,
   Table3DCameraState,
-  Table3DEconomyStats,
   Table3DCard,
   Table3DLabelStats,
   Table3DModel,
@@ -40,253 +51,15 @@ import type {
 // 环境贴图（黄昏天际线 / 桌面印字）运行时用 Canvas 烘焙并只创建一次。
 // 本模块只负责“按快照显示”，不持有房间状态，也不发送任何消息。
 
-const FELT_COLOR = 0x136458;
-const FELT_EDGE = 0x042a2b;
-const RAIL_COLOR = 0x2b1d16;
-const RAIL_TRIM = 0xd8b678;
-const TABLE_TOP_Y = 0.06;
-const CARD_W = 0.21;
-const CARD_H = 0.292;
-const CHIP_RADIUS = 0.058;
-const HERO_OUTWARD_OFFSET = 0.14;
-
-function createCanvas(width: number, height: number) {
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  return canvas;
-}
-
-function toTexture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.needsUpdate = true;
-  return texture;
-}
-
-function cardFaceTexture(card: Table3DCard): THREE.CanvasTexture {
-  const canvas = createCanvas(168, 240);
-  const ctx = canvas.getContext("2d");
-  if (ctx) {
-    ctx.fillStyle = "#f7f3ea";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.strokeStyle = "#d7cdb9";
-    ctx.lineWidth = 6;
-    ctx.strokeRect(3, 3, canvas.width - 6, canvas.height - 6);
-    const red = card.suit === "hearts" || card.suit === "diamonds";
-    ctx.fillStyle = red ? "#c8382f" : "#22201c";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = "bold 78px system-ui, sans-serif";
-    ctx.fillText(card.rank, canvas.width / 2, canvas.height / 2 - 18);
-    ctx.font = "64px system-ui, sans-serif";
-    ctx.fillText(
-      SUIT_SYMBOLS[card.suit] ?? "?",
-      canvas.width / 2,
-      canvas.height / 2 + 58,
-    );
-  }
-  return toTexture(canvas);
-}
-
-function cardBackTexture(): THREE.CanvasTexture {
-  const canvas = createCanvas(168, 240);
-  const ctx = canvas.getContext("2d");
-  if (ctx) {
-    ctx.fillStyle = "#2b3550";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.strokeStyle = "#7f93bd";
-    ctx.lineWidth = 3;
-    for (let i = -canvas.height; i < canvas.width; i += 18) {
-      ctx.beginPath();
-      ctx.moveTo(i, 0);
-      ctx.lineTo(i + canvas.height, canvas.height);
-      ctx.stroke();
-    }
-    ctx.strokeStyle = "#e8dcc2";
-    ctx.lineWidth = 8;
-    ctx.strokeRect(6, 6, canvas.width - 12, canvas.height - 12);
-  }
-  return toTexture(canvas);
-}
-
-function plateTexture(seat: Table3DSeat): THREE.CanvasTexture {
-  const canvas = createCanvas(512, 192);
-  const ctx = canvas.getContext("2d");
-  if (ctx) {
-    // 名牌只为在座玩家生成（空位/预约位不会调用这里，见 renderSeats 的 F2 分支）。
-    ctx.fillStyle = "rgba(16, 20, 34, 0.86)";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.strokeStyle = seat.isCurrent
-      ? "#74efd1"
-      : seat.isBroke
-        ? "#e09f5a"
-        : "#4b5570";
-    ctx.lineWidth = 6;
-    ctx.strokeRect(3, 3, canvas.width - 6, canvas.height - 6);
-    ctx.textBaseline = "middle";
-    ctx.textAlign = "left";
-    ctx.fillStyle = seat.isMe ? "#ffcf74" : "#f4efe4";
-    ctx.font = "bold 54px system-ui, sans-serif";
-    ctx.fillText((seat.username ?? "玩家").slice(0, 8), 24, 60);
-    ctx.fillStyle = "#d7dfef";
-    ctx.font = "44px system-ui, sans-serif";
-    ctx.fillText(seat.chips.toLocaleString("en-US"), 24, 130);
-    const badges: string[] = [];
-    if (seat.isDealer) badges.push("D");
-    if (seat.folded) badges.push("弃牌");
-    if (seat.allIn) badges.push("全下");
-    if (seat.isWinner) badges.push("赢家");
-    if (seat.isCurrent) badges.push("思考中");
-    if (seat.reserved) badges.push("待入座");
-    if (seat.pendingLeave) badges.push("本手后离场");
-    if (seat.autoManaged) badges.push("托管");
-    if (seat.isBroke) badges.push("吃土中");
-    const firstOwner = seat.equippedItems?.find(
-      (item) => !!item.originalOwnerName,
-    )?.originalOwnerName;
-    if (firstOwner) badges.push(`夺自${firstOwner.slice(0, 4)}`);
-    if (badges.length) {
-      ctx.textAlign = "right";
-      ctx.fillStyle = "#74efd1";
-      ctx.font = "38px system-ui, sans-serif";
-      ctx.fillText(badges.join(" · "), canvas.width - 24, 60);
-    }
-    if (seat.bet > 0) {
-      ctx.textAlign = "right";
-      ctx.fillStyle = "#ffcf74";
-      ctx.font = "44px system-ui, sans-serif";
-      ctx.fillText(
-        `下注 ${seat.bet.toLocaleString("en-US")}`,
-        canvas.width - 24,
-        130,
-      );
-    }
-  }
-  return toTexture(canvas);
-}
-
-/** 确定性伪随机（环境贴图每次结果一致，便于复现与测试）。 */
-function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/** 烘焙黄昏天际线（紫橙渐变 + 三层楼群剪影 + 亮窗）。固定背景只建一次。 */
-function skylineTexture(): THREE.CanvasTexture {
-  const canvas = createCanvas(2048, 512);
-  const ctx = canvas.getContext("2d");
-  if (ctx) {
-    const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
-    grad.addColorStop(0, "#1a1436");
-    grad.addColorStop(0.32, "#3a2149");
-    grad.addColorStop(0.56, "#7c3a55");
-    grad.addColorStop(0.78, "#c96858");
-    grad.addColorStop(1, "#f0a35f");
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    const stars = mulberry32(20261215);
-    for (let i = 0; i < 70; i++) {
-      ctx.fillStyle = `rgba(255, 240, 220, ${(0.12 + stars() * 0.38).toFixed(2)})`;
-      const sx = Math.floor(stars() * canvas.width);
-      const sy = Math.floor(stars() * canvas.height * 0.4);
-      ctx.fillRect(sx, sy, 2, 2);
-    }
-    const layers = [
-      {
-        color: "#3a2c5b",
-        base: 0.74,
-        minH: 50,
-        maxH: 140,
-        gapMin: 8,
-        gapMax: 26,
-        seed: 11,
-        alpha: 0.32,
-      },
-      {
-        color: "#2a2046",
-        base: 0.84,
-        minH: 80,
-        maxH: 220,
-        gapMin: 10,
-        gapMax: 32,
-        seed: 23,
-        alpha: 0.5,
-      },
-      {
-        color: "#1b1630",
-        base: 0.97,
-        minH: 130,
-        maxH: 330,
-        gapMin: 14,
-        gapMax: 40,
-        seed: 37,
-        alpha: 0.78,
-      },
-    ];
-    for (const layer of layers) {
-      const rand = mulberry32(layer.seed);
-      let x = -16;
-      while (x < canvas.width) {
-        const w = 40 + Math.floor(rand() * 54);
-        const h = layer.minH + rand() * (layer.maxH - layer.minH);
-        const top = canvas.height * layer.base - h;
-        ctx.fillStyle = layer.color;
-        ctx.fillRect(x, top, w, canvas.height - top);
-        const cols = Math.max(1, Math.floor((w - 8) / 13));
-        const rows = Math.max(1, Math.floor((h - 10) / 17));
-        for (let c = 0; c < cols; c++) {
-          for (let r = 0; r < rows; r++) {
-            if (rand() > 0.44) continue;
-            const cool = rand() > 0.82;
-            const alpha = (layer.alpha * (0.55 + rand() * 0.45)).toFixed(2);
-            ctx.fillStyle = cool
-              ? `rgba(160, 210, 255, ${alpha})`
-              : `rgba(255, 206, 120, ${alpha})`;
-            ctx.fillRect(x + 5 + c * 13, top + 7 + r * 17, 6, 8);
-          }
-        }
-        x +=
-          w + layer.gapMin + Math.floor(rand() * (layer.gapMax - layer.gapMin));
-      }
-    }
-  }
-  return toTexture(canvas);
-}
-
-/** 桌面毡面印字：对比度刻意低于牌面与筹码（方案 §3.2）。 */
-function feltPrintTexture(): THREE.CanvasTexture {
-  const canvas = createCanvas(1024, 512);
-  const ctx = canvas.getContext("2d");
-  if (ctx) {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = "rgba(255, 246, 232, 0.11)";
-    ctx.font = "bold 132px Georgia, 'Times New Roman', serif";
-    ctx.fillText("DeskOnline", canvas.width / 2, 205);
-    ctx.fillStyle = "rgba(255, 246, 232, 0.085)";
-    ctx.font = "500 34px Georgia, 'Times New Roman', serif";
-    ctx.fillText("T E X A S   H O L D ' E M", canvas.width / 2, 325);
-  }
-  return toTexture(canvas);
-}
-
+const CARD_W = 0.21,
+  CARD_H = 0.292;
 /**
  * 只释放几何与材质；贴图按生命周期分组释放：
  * 每轮重建的贴图由 `releaseRoundTextures()` 回收，跨轮共享的牌背/环境贴图只在整体 dispose 时释放。
  */
-function disposeNode(
-  node: THREE.Object3D,
-  skipMaterials?: ReadonlySet<THREE.Material>,
-): void {
+function disposeNode(node: THREE.Object3D): void {
   node.traverse((child) => {
+    if (child.userData.sharedStack) return;
     const mesh = child as THREE.Mesh;
     mesh.geometry?.dispose();
     const material = mesh.material;
@@ -295,31 +68,15 @@ function disposeNode(
       : material
         ? [material]
         : [];
-    for (const item of list) {
-      if (skipMaterials?.has(item)) continue;
-      item.dispose();
-    }
+    for (const item of list) item.dispose();
   });
 }
 
-interface MaterialBase {
-  color: number;
-  roughness: number;
-  metalness: number;
-}
-
-interface AvatarSlot {
+interface AvatarSlot extends AvatarMotion {
   seatIndex: number;
   presetId: string;
   group: THREE.Group;
-  wearableGroup: THREE.Group;
-  baseMaterialColors: Map<THREE.Material, MaterialBase>;
-  seatAnchorGroup: THREE.Group | null;
-  cardGuardGroup: THREE.Group | null;
-  lastSeat: Table3DSeat | null;
   placeholder: THREE.Group | null;
-  placeholderMaterials: THREE.MeshStandardMaterial[];
-  folded: boolean;
   state: "loading" | "ready" | "failed";
   cancel: (() => void) | null;
   lease: AvatarLease | null;
@@ -342,449 +99,163 @@ export function createTable3DScene(
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x19182b);
-  scene.fog = new THREE.Fog(0x1a1430, 10, 26);
-
-  const camera = new THREE.PerspectiveCamera(CAMERA_FOV, 16 / 9, 0.1, 40);
-
-  scene.add(new THREE.HemisphereLight(0xfff1d6, 0x1a2036, 1.15));
-  const keyLight = new THREE.DirectionalLight(0xffd9a8, 1.35);
-  keyLight.position.set(1.4, 3.2, 2.2);
-  scene.add(keyLight);
-  const rimLight = new THREE.DirectionalLight(0x8fb6ff, 0.5);
-  rimLight.position.set(-2.4, 1.6, -2.2);
-  scene.add(rimLight);
-  const lamp = new THREE.PointLight(0xffcf74, 12, 7);
-  lamp.position.set(0, 2.1, 0.2);
-  scene.add(lamp);
-  const sideLamp = new THREE.PointLight(0xffb877, 8, 9);
-  sideLamp.position.set(-2.2, 2.4, -1.5);
-  scene.add(sideLamp);
-
+  const camera = new THREE.PerspectiveCamera(CAMERA_FOV, 16 / 9, 0.025, 40);
+  camera.rotation.order = "YXZ";
+  scene.add(new THREE.HemisphereLight(0xfff3ff, 0xffb1aa, 1.37));
+  function sun(
+    color: number,
+    intensity: number,
+    x: number,
+    y: number,
+    z: number,
+  ) {
+    const light = new THREE.DirectionalLight(color, intensity);
+    light.position.set(x, y, z);
+    scene.add(light);
+    return light;
+  }
+  const key = sun(0xffe4c5, 2.06, -2.8, 5, 2);
+  sun(0x9cafff, 2.4, 3, 2, -4);
+  sun(0xff8154, 1.68, -2, 1, -4);
+  if (renderer.shadowMap && window.innerWidth >= 900) {
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    key.castShadow = true;
+    Object.assign(key.shadow.camera, {
+      left: -3,
+      right: 3,
+      bottom: -3,
+      top: 3,
+      near: 0.2,
+      far: 12,
+    });
+    key.shadow.camera.updateProjectionMatrix();
+    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.bias = -0.00028;
+    key.shadow.normalBias = 0.004;
+  }
   const root = new THREE.Group();
   scene.add(root);
-  // 共享材质（backMaterial / chipMaterials / chipTierMaterials）不随 rebuild
-  // 释放，只在场景整体 dispose() 时统一 dispose。
-  const sharedMaterials = new Set<THREE.Material>();
-
-  // 贴图分两组：每轮重建创建的（卡面/名牌）与跨轮共享的（牌背/环境）。
   const roundTextures: THREE.Texture[] = [];
   const sharedTextures: THREE.Texture[] = [];
-  let roundCreated = 0;
-  let roundDisposed = 0;
-  let sharedDisposed = 0;
-
-  function trackRound(texture: THREE.CanvasTexture): THREE.CanvasTexture {
+  let roundCreated = 0,
+    roundDisposed = 0,
+    sharedDisposed = 0;
+  function trackRound(texture: THREE.CanvasTexture) {
     roundTextures.push(texture);
-    roundCreated += 1;
+    roundCreated++;
     return texture;
   }
-
-  /**
-   * 释放「本轮创建」的贴图（卡面 / 座位名牌）。
-   * 跨轮共享的牌背/环境贴图与 chipMaterials 不在这里处理，避免每次重建抖动。
-   */
-  function releaseRoundTextures(): void {
-    for (const texture of roundTextures) {
-      texture.dispose();
-      roundDisposed += 1;
+  function releaseRoundTextures() {
+    for (const map of roundTextures) {
+      map.dispose();
+      roundDisposed++;
     }
     roundTextures.length = 0;
   }
-
-  // ---- 黄昏包间环境（静态，只建一次；方案 §3.2） ----
-  const envGroup = new THREE.Group();
-  root.add(envGroup);
-  const skylineMap = skylineTexture();
-  const feltPrintMap = feltPrintTexture();
-  sharedTextures.push(skylineMap, feltPrintMap);
-
-  const backdrop = new THREE.Mesh(
-    new THREE.CylinderGeometry(7.8, 7.8, 4.8, 48, 1, true),
-    new THREE.MeshBasicMaterial({
-      map: skylineMap,
-      side: THREE.BackSide,
-      fog: false,
-    }),
-  );
-  backdrop.position.y = 1.5;
-  envGroup.add(backdrop);
-
-  const floor = new THREE.Mesh(
-    new THREE.CircleGeometry(7.7, 48),
-    new THREE.MeshStandardMaterial({ color: 0x1b1626, roughness: 1 }),
-  );
-  floor.rotation.x = -Math.PI / 2;
-  envGroup.add(floor);
-
-  // 下半墙深色护墙板 + 墙沿细金线
-  const wall = new THREE.Mesh(
-    new THREE.CylinderGeometry(7.5, 7.5, 1.05, 48, 1, true),
-    new THREE.MeshStandardMaterial({
-      color: 0x241a2c,
-      roughness: 0.9,
-      side: THREE.BackSide,
-    }),
-  );
-  wall.position.y = 0.525;
-  envGroup.add(wall);
-  const wallTrimMat = new THREE.MeshStandardMaterial({
-    color: RAIL_TRIM,
-    metalness: 0.6,
-    roughness: 0.4,
-  });
-  const wallTrim = new THREE.Mesh(
-    new THREE.TorusGeometry(7.48, 0.035, 6, 64),
-    wallTrimMat,
-  );
-  wallTrim.rotation.x = Math.PI / 2;
-  wallTrim.position.y = 1.07;
-  envGroup.add(wallTrim);
-  const wallTrimLow = new THREE.Mesh(
-    new THREE.TorusGeometry(7.48, 0.02, 5, 64),
-    wallTrimMat,
-  );
-  wallTrimLow.rotation.x = Math.PI / 2;
-  wallTrimLow.position.y = 0.14;
-  envGroup.add(wallTrimLow);
-
-  // 窗框：竖向窗棂 + 横档（位于天际线之前）
-  const mullionMat = new THREE.MeshStandardMaterial({
-    color: 0x120f1c,
-    roughness: 0.8,
-  });
-  const mullionGeo = new THREE.BoxGeometry(0.16, 2.9, 0.12);
-  for (let i = 0; i < 12; i++) {
-    const angle = (i / 12) * Math.PI * 2;
-    const mullion = new THREE.Mesh(mullionGeo, mullionMat);
-    mullion.position.set(
-      Math.sin(angle) * 7.34,
-      1.07 + 1.45,
-      Math.cos(angle) * 7.34,
-    );
-    mullion.rotation.y = angle;
-    envGroup.add(mullion);
-  }
-  const transom = new THREE.Mesh(
-    new THREE.TorusGeometry(7.34, 0.045, 6, 64),
-    mullionMat,
-  );
-  transom.rotation.x = Math.PI / 2;
-  transom.position.y = 1.95;
-  envGroup.add(transom);
-  const cornice = new THREE.Mesh(
-    new THREE.TorusGeometry(7.34, 0.07, 6, 64),
-    mullionMat,
-  );
-  cornice.rotation.x = Math.PI / 2;
-  cornice.position.y = 3.8;
-  envGroup.add(cornice);
-
-  // 暖色吊灯（灯罩 + 灯泡；暖主光/冷轮廓光沿用现有配置）
-  const lampCordMat = new THREE.MeshStandardMaterial({
-    color: 0x120f1c,
-    roughness: 0.9,
-  });
-  const shadeMat = new THREE.MeshStandardMaterial({
-    color: 0xe8d5b0,
-    roughness: 0.6,
-    emissive: 0x3a2612,
-    emissiveIntensity: 0.6,
-    side: THREE.DoubleSide,
-  });
-  const bulbMat = new THREE.MeshStandardMaterial({
-    color: 0xffe2ad,
-    emissive: 0xffc36b,
-    emissiveIntensity: 1.8,
-    roughness: 0.4,
-  });
-  // 吊灯挂在窗墙前（相机默认俯视 24°，放低到 1.8 左右才能进入画面）
-  const pendantPositions: [number, number, number][] = [
-    [-2.5, 1.78, -4.2],
-    [0.15, 1.82, -4.8],
-    [2.6, 1.78, -4.2],
-  ];
-  for (const [px, py, pz] of pendantPositions) {
-    const cord = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.012, 0.012, 4.2 - py, 6),
-      lampCordMat,
-    );
-    cord.position.set(px, py + (4.2 - py) / 2 + 0.12, pz);
-    envGroup.add(cord);
-    const shade = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.09, 0.34, 0.26, 18, 1, true),
-      shadeMat,
-    );
-    shade.position.set(px, py, pz);
-    envGroup.add(shade);
-    const bulb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.075, 12, 10),
-      bulbMat,
-    );
-    bulb.position.set(px, py - 0.09, pz);
-    envGroup.add(bulb);
-  }
-
-  // 少量绿植（盆 + 叶片），放在桌侧
-  const potMat = new THREE.MeshStandardMaterial({
-    color: 0x3b2a3d,
-    roughness: 0.85,
-  });
-  const leafMats = [
-    new THREE.MeshStandardMaterial({ color: 0x1f5e46, roughness: 0.8 }),
-    new THREE.MeshStandardMaterial({ color: 0x2a7355, roughness: 0.8 }),
-  ];
-  const leafGeo = new THREE.SphereGeometry(1, 8, 6);
-  const potGeo = new THREE.CylinderGeometry(0.3, 0.22, 0.5, 16);
-  const potRimGeo = new THREE.TorusGeometry(0.3, 0.035, 6, 20);
-  const plants: { x: number; z: number; scale: number }[] = [
-    { x: 2.95, z: 0.35, scale: 1.15 },
-    { x: -3.05, z: -0.75, scale: 0.85 },
-  ];
-  const zAxis = new THREE.Vector3(0, 0, 1);
-  const yAxis = new THREE.Vector3(0, 1, 0);
-  for (const plant of plants) {
-    const pot = new THREE.Mesh(potGeo, potMat);
-    pot.position.set(plant.x, 0.25 * plant.scale, plant.z);
-    pot.scale.setScalar(plant.scale);
-    envGroup.add(pot);
-    const rim = new THREE.Mesh(potRimGeo, potMat);
-    rim.rotation.x = Math.PI / 2;
-    rim.position.set(plant.x, 0.5 * plant.scale, plant.z);
-    rim.scale.setScalar(plant.scale);
-    envGroup.add(rim);
-    const leafRand = mulberry32(101 + Math.round((plant.x + 10) * 10));
-    for (let i = 0; i < 9; i++) {
-      const azimuth = (i / 9) * Math.PI * 2 + leafRand() * 0.5;
-      const tilt = 0.32 + leafRand() * 0.5;
-      const length = (0.34 + leafRand() * 0.2) * plant.scale;
-      const leaf = new THREE.Mesh(leafGeo, leafMats[i % leafMats.length]);
-      leaf.scale.set(0.085 * plant.scale, length, 0.03 * plant.scale);
-      const tiltQ = new THREE.Quaternion().setFromAxisAngle(zAxis, tilt);
-      const turnQ = new THREE.Quaternion().setFromAxisAngle(yAxis, -azimuth);
-      leaf.quaternion.copy(turnQ).multiply(tiltQ);
-      const ax = Math.sin(tilt) * Math.cos(azimuth);
-      const ay = Math.cos(tilt);
-      const az = Math.sin(tilt) * Math.sin(azimuth);
-      leaf.position.set(
-        plant.x + ax * length * 0.85,
-        0.45 * plant.scale + ay * length * 0.85,
-        plant.z + az * length * 0.85,
-      );
-      envGroup.add(leaf);
-    }
-  }
-
-  // 桌面毡面印字：低对比，不抢牌面与筹码
-  const feltPrint = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.5, 0.75),
-    new THREE.MeshBasicMaterial({
-      map: feltPrintMap,
-      transparent: true,
-      depthWrite: false,
-      fog: false,
-    }),
-  );
-  feltPrint.rotation.x = -Math.PI / 2;
-  feltPrint.position.set(0, TABLE_TOP_Y + 0.0025, 0.44);
-  envGroup.add(feltPrint);
-
-  // 桌面竖向分层：毡面在 TABLE_TOP_Y，桌沿是更低的椭圆环，卡牌/筹码浮在毡面之上。
-  const felt = new THREE.Mesh(
-    new THREE.CylinderGeometry(1, 1, 0.08, 72),
-    new THREE.MeshStandardMaterial({ color: FELT_COLOR, roughness: 0.95 }),
-  );
-  felt.scale.set(TABLE_HALF_A, 1, TABLE_HALF_B);
-  felt.position.y = TABLE_TOP_Y - 0.04;
-  root.add(felt);
-
-  const railMaterial = new THREE.MeshStandardMaterial({
-    color: RAIL_COLOR,
-    roughness: 0.75,
-  });
-  const rail = new THREE.Mesh(
-    new THREE.TorusGeometry(1, 0.09, 10, 96),
-    railMaterial,
-  );
-  rail.scale.set(TABLE_HALF_A, TABLE_HALF_B, 1);
-  rail.rotation.x = Math.PI / 2;
-  rail.position.y = TABLE_TOP_Y - 0.04;
-  root.add(rail);
-
-  // 桌沿上的一条细金线（保留）
-  const trim = new THREE.Mesh(
-    new THREE.TorusGeometry(1, 0.008, 6, 96),
-    new THREE.MeshStandardMaterial({
-      color: RAIL_TRIM,
-      metalness: 0.6,
-      roughness: 0.4,
-    }),
-  );
-  trim.scale.set(TABLE_HALF_A - 0.05, TABLE_HALF_B - 0.05, 1);
-  trim.rotation.x = Math.PI / 2;
-  trim.position.y = TABLE_TOP_Y + 0.002;
-  root.add(trim);
-
-  // 下注线：一圈更暗的内环，帮助区分“本轮下注”和公共牌区。
-  const betLine = new THREE.Mesh(
-    new THREE.TorusGeometry(1, 0.006, 4, 96),
-    new THREE.MeshStandardMaterial({ color: FELT_EDGE, roughness: 1 }),
-  );
-  betLine.scale.set(TABLE_HALF_A * 0.62, TABLE_HALF_B * 0.62, 1);
-  betLine.rotation.x = Math.PI / 2;
-  betLine.position.y = TABLE_TOP_Y + 0.001;
-  root.add(betLine);
-
+  buildLounge(root, sharedTextures);
+  const stacks = createStacks(sharedTextures);
   const backTexture = cardBackTexture();
   sharedTextures.push(backTexture);
-  // 他人牌背共用一份材质（只表达“有几张”，不表达牌值）。
-  const backMaterial = new THREE.MeshStandardMaterial({
-    map: backTexture,
-    roughness: 0.7,
-  });
-  sharedMaterials.add(backMaterial);
-
-  const community = new THREE.Group();
-  community.position.set(0, TABLE_TOP_Y + 0.004, 0.06);
-  root.add(community);
-  const heroGroup = new THREE.Group();
-  // 本人底牌放在靠内一侧，避免被页底操作条压住（看牌时仍可完整读到）。
-  // 本人底牌与手挂在「跟随视角偏航」的架子上：转头时仍在画面下方，不会甩到侧面。
-  const heroRig = new THREE.Group();
-  root.add(heroRig);
-  heroGroup.position.set(0, TABLE_TOP_Y + 0.004, TABLE_HALF_B - 0.78);
-  heroRig.add(heroGroup);
-  const heroPropGroup = new THREE.Group();
-  heroRig.add(heroPropGroup);
-  const seatGroup = new THREE.Group();
-  root.add(seatGroup);
-  const plateGroup = new THREE.Group();
-  root.add(plateGroup);
-  const pledgeGroup = new THREE.Group();
-  root.add(pledgeGroup);
-  const chipGroup = new THREE.Group();
-  root.add(chipGroup);
-
-  // 本人第一人称手部（圆润卡通手，参考帧 f_10.5：肤色手掌、手指并拢、袖口）。
-  // 肤色与袖口在 rebuild() 里按本人座位预设同步（与第三人称同套外观）。
-  const handSkinMaterial = new THREE.MeshStandardMaterial({
-    color: 0xf4cba4,
-    roughness: 0.78,
-  });
-  const handCuffMaterial = new THREE.MeshStandardMaterial({
-    color: 0x167565,
-    roughness: 0.85,
-  });
-  const hand = new THREE.Group();
-  const palm = new THREE.Mesh(
-    new THREE.SphereGeometry(1, 16, 12),
-    handSkinMaterial,
+  const community = new THREE.Group(),
+    heroGroup = new THREE.Group(),
+    seatGroup = new THREE.Group(),
+    plateGroup = new THREE.Group(),
+    chipGroup = new THREE.Group();
+  const watchBand = new THREE.Group();
+  const left = playerHand(-1),
+    right = playerHand(1);
+  left.root.add(watchBand);
+  root.add(
+    community,
+    heroGroup,
+    seatGroup,
+    plateGroup,
+    chipGroup,
+    left.root,
+    right.root,
   );
-  palm.scale.set(0.155, 0.05, 0.118);
-  palm.position.set(0, TABLE_TOP_Y + 0.083, 0);
-  hand.add(palm);
-  const fingerLengths = [0.86, 1, 0.96, 0.82];
-  for (let i = 0; i < 4; i++) {
-    const finger = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.024, 0.078, 4, 8),
-      handSkinMaterial,
+  // 试穿沿用这张桌的灯光、模型缓存与渲染器，独立机位不改动玩家视角。
+  const portrait = new THREE.PerspectiveCamera(46, 1, 0.025, 40);
+  const fittingProps = new THREE.Group();
+  root.add(fittingProps);
+  let fitting: AvatarSlot | undefined;
+  function preview(seat: Table3DSeat | null) {
+    clearGroup(fittingProps);
+    if (!seat || !seat.isMe || seat.userId !== heroSeat(model)?.userId) {
+      if (fitting) {
+        disposeAvatarSlot(fitting);
+        avatarSlots.delete(fitting.seatIndex);
+        fitting = undefined;
+      }
+      return;
+    }
+    fitting = getAvatarSlot(seat);
+    fitting.group.position.set(0, 0, -1.717);
+    fitting.seat = { ...seat, pose: { x: 0, z: -1.53, rotationY: 0 } };
+    dress(fitting);
+    const guard = seat.equippedItems?.find((i) => i.slot === "card_guard");
+    if (guard) {
+      const prop = tableItem(guard);
+      prop.position.set(0, 0.012, -1.038);
+      fittingProps.add(prop);
+    }
+    const back = cardMesh();
+    back.position.set(0, 0.008, -1.038);
+    fittingProps.add(back);
+  }
+  function framePortrait() {
+    const stacked = window.matchMedia?.(
+      "(max-width:740px) and (orientation:portrait)",
+    )?.matches;
+    const area = stacked ? 0.53 : 1;
+    portrait.position.set(
+      0,
+      0.95,
+      -1.717 +
+        Math.max(2.48 / area, 1.65 / (camera.aspect * (stacked ? 1 : 0.57))),
     );
-    finger.rotation.x = Math.PI / 2;
-    finger.scale.set(1, fingerLengths[i], 1);
-    finger.position.set(-0.108 + i * 0.072, TABLE_TOP_Y + 0.079, -0.12);
-    hand.add(finger);
+    portrait.lookAt(0, 0.55, -1.717);
+    portrait.setViewOffset(
+      width,
+      height,
+      stacked ? 0 : width * 0.192,
+      stacked ? height * 0.235 : 0,
+      width,
+      height,
+    );
   }
-  const thumb = new THREE.Mesh(
-    new THREE.CapsuleGeometry(0.024, 0.05, 4, 8),
-    handSkinMaterial,
-  );
-  thumb.rotation.set(Math.PI / 2, 0, 0.55);
-  thumb.position.set(0.142, TABLE_TOP_Y + 0.076, -0.03);
-  hand.add(thumb);
-  const wristCuff = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.112, 0.128, 0.085, 18),
-    handCuffMaterial,
-  );
-  wristCuff.rotation.x = Math.PI / 2;
-  wristCuff.position.set(0, TABLE_TOP_Y + 0.082, 0.155);
-  hand.add(wristCuff);
-  // 手放在牌的左外侧（参考帧 f_10.5 的构图）：默认视角在左下、看牌下俯时仍留在画面内，
-  // 且与底牌不重叠（x 方向错开），不会遮住牌面。
-  hand.position.set(-0.36, 0, 1.02);
-  heroRig.add(hand);
-
-  const chipMaterials = [0xd64b3f, 0xe8c46a, 0x4c7fbf, 0xdfe3ea].map(
-    (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.5 }),
-  );
-  for (const material of chipMaterials) sharedMaterials.add(material);
-
-  const chipTierMaterials = new Map<
-    ChipTierKey,
-    { main: THREE.MeshStandardMaterial; trim: THREE.MeshStandardMaterial }
-  >();
-  for (const tier of CHIP_TIERS) {
-    const main = new THREE.MeshStandardMaterial({
-      color: tier.color,
-      roughness: tier.isPlaque ? 0.35 : 0.45,
-      metalness: tier.isPlaque ? 0.5 : 0.15,
-    });
-    const trim = new THREE.MeshStandardMaterial({
-      color: tier.trimColor,
-      roughness: tier.isPlaque ? 0.28 : 0.4,
-      metalness: tier.isPlaque ? 0.8 : 0.55,
-    });
-    sharedMaterials.add(main);
-    sharedMaterials.add(trim);
-    chipTierMaterials.set(tier.key, { main, trim });
-  }
-
-  let plaqueCount = 0;
-  let chipMeshCount = 0;
-  let potPledgedPropCount = 0;
-  let reclaimablePotCount = 0;
-
-  // F2：所有座位（含空位/预约/本人）都有不可见锚点用于点击投影；
-  // 可见名牌只挂在有人的非本人座位上。
+  const heroSurfaces: THREE.Mesh<THREE.PlaneGeometry>[] = [];
   const seatAnchors: { seatIndex: number; anchor: THREE.Object3D }[] = [];
   const visiblePlates: { seatIndex: number; plate: THREE.Mesh }[] = [];
   let renderedReservedRings = 0;
-
-  let disposed = false;
-  let model: Table3DModel = options.model;
-  let cameraState: Table3DCameraState = { yaw: 0, pitch: 0.36 };
-
+  let disposed = false,
+    model = options.model;
+  let cameraState: Table3DCameraState = { yaw: 0, pitch: CAMERA_PITCH_BASE };
+  const reduced =
+    window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
+  let dip = 0;
+  let peek = 0,
+    previousFrame = performance.now(),
+    height = 720,
+    width = 1280;
+  const motions: ((elapsed: number) => void)[] = [];
+  let changedAt = 0;
   // ---- 角色挂载槽：按座号固定预设，加载中/失败用占位人偶兜底 ----
   const avatarGroup = new THREE.Group();
   root.add(avatarGroup);
   const avatarSlots = new Map<number, AvatarSlot>();
   let avatarTokenSeq = 0;
 
-  function applySlotOpacity(slot: AvatarSlot): void {
-    const opacity = slot.folded ? 0.42 : 1;
-    if (slot.lease) {
-      slot.lease.setOpacity(opacity);
-      return;
-    }
-    for (const material of slot.placeholderMaterials) {
-      material.opacity = opacity;
-      material.transparent = slot.folded;
-    }
-  }
-
   function disposePlaceholder(slot: AvatarSlot): void {
     if (!slot.placeholder) return;
     const placeholder = slot.placeholder;
     slot.placeholder = null;
-    for (const material of slot.placeholderMaterials) {
-      slot.baseMaterialColors.delete(material);
-    }
     placeholder.removeFromParent();
     disposeNode(placeholder);
   }
 
-  function createPlaceholder(preset: AvatarPresetDef): {
-    group: THREE.Group;
-    materials: THREE.MeshStandardMaterial[];
-  } {
+  function createPlaceholder(preset: AvatarPresetDef) {
     const group = new THREE.Group();
     const bodyMaterial = new THREE.MeshStandardMaterial({
       color: new THREE.Color(preset.palette.top),
@@ -806,24 +277,13 @@ export function createTable3DScene(
     );
     head.position.y = 0.66;
     group.add(head);
-    return { group, materials: [bodyMaterial, headMaterial] };
-  }
-
-  function disposeSeatCardGuard(slot: AvatarSlot): void {
-    if (!slot.cardGuardGroup) return;
-    const guard = slot.cardGuardGroup;
-    slot.cardGuardGroup = null;
-    guard.removeFromParent();
-    disposeNode(guard);
+    return group;
   }
 
   function disposeAvatarSlot(slot: AvatarSlot): void {
     slot.cancel?.();
     slot.cancel = null;
-    disposeSeatCardGuard(slot);
-    clearGroup(slot.wearableGroup);
-    slot.wearableGroup.removeFromParent();
-    slot.baseMaterialColors.clear();
+    slot.undoDress?.();
     slot.lease?.release();
     slot.lease = null;
     slot.group.removeFromParent();
@@ -842,24 +302,18 @@ export function createTable3DScene(
     const url = avatarAssetUrl(preset);
     const placeholder = createPlaceholder(preset);
     const group = new THREE.Group();
-    group.add(placeholder.group);
-    const wearableGroup = new THREE.Group();
-    wearableGroup.name = "wearable-group";
-    group.add(wearableGroup);
+    group.add(placeholder);
     const token = ++avatarTokenSeq;
     const seatIndex = seat.seatIndex;
     const created: AvatarSlot = {
       seatIndex,
+      seat,
+      reach: 0,
+      tap: 0,
+      foldProgress: 1,
       presetId: preset.id,
       group,
-      wearableGroup,
-      baseMaterialColors: new Map(),
-      seatAnchorGroup: null,
-      cardGuardGroup: null,
-      lastSeat: seat,
-      placeholder: placeholder.group,
-      placeholderMaterials: placeholder.materials,
-      folded: false,
+      placeholder: placeholder,
       state: "loading",
       cancel: null,
       lease: null,
@@ -889,8 +343,7 @@ export function createTable3DScene(
       current.lease = lease;
       current.group.add(lease.root);
       disposePlaceholder(current);
-      applySlotOpacity(current);
-      applySlotAppearance(current, current.lastSeat ?? seat);
+      dress(current);
     });
     if (!settled) created.cancel = cancel;
     return created;
@@ -899,227 +352,87 @@ export function createTable3DScene(
   function clearGroup(group: THREE.Group): void {
     for (const child of [...group.children]) {
       group.remove(child);
-      disposeNode(child, sharedMaterials);
+      disposeNode(child);
     }
   }
 
-  const BUILTIN_ACCESSORY_NAMES = [
-    "part_glasses",
-    "part_sunglasses",
-    "part_headphones",
-    "part_earring_L",
-    "part_earring_R",
-    "part_hairpin",
-  ] as const;
-
-  function accessoryNameOf(name: string): string | null {
-    for (const target of BUILTIN_ACCESSORY_NAMES) {
-      if (name === target || name.startsWith(`${target}_`)) return target;
-    }
-    return null;
-  }
-
-  function cacheMaterialBase(
-    slot: AvatarSlot,
-    material: THREE.MeshStandardMaterial,
-  ): void {
-    if (slot.baseMaterialColors.has(material)) return;
-    slot.baseMaterialColors.set(material, {
-      color: material.color.getHex(),
-      roughness: material.roughness,
-      metalness: material.metalness,
-    });
-  }
-
-  function restoreMaterialBase(
-    slot: AvatarSlot,
-    material: THREE.MeshStandardMaterial,
-  ): void {
-    const base = slot.baseMaterialColors.get(material);
-    if (!base) return;
-    material.color.setHex(base.color);
-    material.roughness = base.roughness;
-    material.metalness = base.metalness;
-  }
-
-  function applySlotAppearance(slot: AvatarSlot, seat: Table3DSeat): void {
-    slot.lastSeat = seat;
-    const equipped = seat.equippedItems ?? [];
-    const isBroke = seat.isBroke === true;
-    const hasEyewear = equipped.some((item) => item.slot === "eyewear");
-    const hasHeadwear = equipped.some((item) => item.slot === "headwear");
-
-    if (slot.lease) {
-      slot.lease.root.traverse((obj) => {
-        const target = accessoryNameOf(obj.name);
-        if (!target) return;
-        let hide = false;
-        if (isBroke) {
-          hide = true;
-        } else {
-          if (
-            hasEyewear &&
-            (target === "part_glasses" || target === "part_sunglasses")
-          ) {
-            hide = true;
-          }
-          if (
-            hasHeadwear &&
-            (target === "part_hairpin" || target === "part_headphones")
-          ) {
-            hide = true;
-          }
-        }
-        obj.visible = !hide;
-      });
-    }
-
-    const topMaterials: THREE.MeshStandardMaterial[] = [];
-    const cuffMaterials: THREE.MeshStandardMaterial[] = [];
-    if (slot.lease) {
-      slot.lease.root.traverse((obj) => {
-        const mesh = obj as THREE.Mesh;
-        if (!mesh.isMesh) return;
-        const material = mesh.material;
-        const list = Array.isArray(material)
-          ? material
-          : material
-            ? [material]
-            : [];
-        for (const raw of list) {
-          const mat = raw as THREE.MeshStandardMaterial;
-          if (!mat || !mat.isMeshStandardMaterial) continue;
-          if (mat.name === "top") {
-            cacheMaterialBase(slot, mat);
-            topMaterials.push(mat);
-          } else if (mat.name === "cuff") {
-            cacheMaterialBase(slot, mat);
-            cuffMaterials.push(mat);
-          }
-        }
-      });
-    } else if (slot.placeholder) {
-      const top = slot.placeholderMaterials[0];
-      if (top) {
-        cacheMaterialBase(slot, top);
-        topMaterials.push(top);
-      }
-    }
-
-    const outerItem = equipped.find((item) => item.slot === "outerwear");
-    const outerStyle = outerItem
-      ? outerwearStyleForItem(outerItem.itemId)
-      : null;
-    if (isBroke) {
-      for (const mat of topMaterials) {
-        mat.color.setHex(BROKE_OUTFIT_STYLE.top);
-        mat.roughness = BROKE_OUTFIT_STYLE.roughness;
-        mat.metalness = BROKE_OUTFIT_STYLE.metalness;
-      }
-      for (const mat of cuffMaterials) {
-        mat.color.setHex(BROKE_OUTFIT_STYLE.cuff);
-        mat.roughness = BROKE_OUTFIT_STYLE.roughness;
-        mat.metalness = BROKE_OUTFIT_STYLE.metalness;
-      }
-    } else if (outerStyle) {
-      for (const mat of topMaterials) {
-        mat.color.setHex(outerStyle.top);
-        mat.roughness = outerStyle.roughness;
-        mat.metalness = outerStyle.metalness;
-      }
-      for (const mat of cuffMaterials) {
-        mat.color.setHex(outerStyle.cuff);
-        mat.roughness = outerStyle.roughness;
-        mat.metalness = outerStyle.metalness;
-      }
+  // 第一人称转头只绕眼睛偏航。牌与人物始终锁定在桌面坐标。
+  function refreshCamera() {
+    const narrow = Math.max(0, 1.46 - camera.aspect);
+    const yaw =
+      cameraState.yaw *
+      yawScale(model.maxPlayers, model.mySeatIndex === null) *
+      (1 - peek);
+    if (model.mySeatIndex === null) {
+      camera.position.set(0, 2.96, 3.16 + narrow * 1.9);
+      camera.lookAt(0, 0.15, 0);
+      camera.rotateY(-yaw);
     } else {
-      for (const mat of topMaterials) restoreMaterialBase(slot, mat);
-      for (const mat of cuffMaterials) restoreMaterialBase(slot, mat);
+      camera.position.set(
+        0.19 * Math.sin(yaw),
+        1.15 - 0.055 * peek,
+        1.82 + 0.48 * narrow * (1 - peek),
+      );
+      camera.rotation.set(
+        -0.355 -
+          0.466 * peek -
+          dip * 0.31 * (1 - peek) * Math.max(0, 1 - 2 * Math.abs(yaw)),
+        -yaw,
+        0,
+      );
     }
-
-    slot.group.position.y = isBroke ? -0.045 : 0;
-    slot.group.rotation.x = isBroke ? 0.12 : 0;
-
-    clearGroup(slot.wearableGroup);
-    disposeSeatCardGuard(slot);
-    if (isBroke) return;
-
-    for (const item of equipped) {
-      if (item.slot === "card_guard") continue;
-      let prop: THREE.Group;
-      if (item.slot === "headwear") {
-        prop = createItemPropMesh(item.itemId, "worn");
-        prop.position.set(0, 0.99, 0.01);
-        prop.rotation.x = -0.06;
-      } else if (item.slot === "eyewear") {
-        prop = createItemPropMesh(item.itemId, "worn");
-        prop.position.set(0, 0.815, 0.238);
-      } else if (item.slot === "outerwear") {
-        prop = createItemPropMesh(item.itemId, "worn");
-        prop.position.set(0, 0.56, 0.04);
-      } else if (item.slot === "wrist") {
-        prop = createItemPropMesh(item.itemId, "worn");
-        prop.position.set(-0.2, 0.145, 0.285);
-      } else {
-        continue;
-      }
-      slot.wearableGroup.add(prop);
-    }
-
-    const guards = equipped.filter((item) => item.slot === "card_guard");
-    if (guards.length > 0 && slot.seatAnchorGroup) {
-      const holder = new THREE.Group();
-      holder.name = "seat-card-guard";
-      holder.position.set(0, TABLE_TOP_Y + 0.012, 0.34);
-      for (const item of guards) {
-        holder.add(createItemPropMesh(item.itemId, "worn"));
-      }
-      slot.seatAnchorGroup.add(holder);
-      slot.cardGuardGroup = holder;
-    }
-  }
-
-  function refreshCamera(): void {
-    const { pitch, yaw } = cameraState;
-    const horizontal = Math.cos(pitch) * CAMERA_DISTANCE;
-    camera.position.set(
-      Math.sin(yaw) * horizontal,
-      Math.sin(pitch) * CAMERA_DISTANCE + 0.32,
-      Math.cos(yaw) * horizontal,
-    );
-    camera.lookAt(0, 0.2, 0);
     camera.updateMatrixWorld();
-    heroRig.rotation.y = yaw;
-    hand.visible = true;
   }
 
-  function cardMesh(card: Table3DCard | undefined): THREE.Mesh {
-    let material: THREE.MeshStandardMaterial;
-    if (card) {
-      const texture = trackRound(cardFaceTexture(card));
-      material = new THREE.MeshStandardMaterial({
-        map: texture,
-        roughness: 0.65,
-      });
-    } else {
-      material = new THREE.MeshStandardMaterial({
-        map: backTexture,
-        roughness: 0.7,
-      });
-    }
-    const mesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(CARD_W, CARD_H),
-      material,
+  function cardMesh(card?: Table3DCard, back = false) {
+    const mat = new THREE.MeshBasicMaterial({
+      map: card ? trackRound(cardFaceTexture(card)) : backTexture,
+      side: back ? THREE.BackSide : THREE.FrontSide,
+    });
+    const obj = new THREE.Mesh(new THREE.PlaneGeometry(CARD_W, CARD_H), mat);
+    obj.rotation.x = -Math.PI / 2;
+    return obj;
+  }
+
+  // 只在原桌连续开出下一手时发牌。两圈依座次从小盲开始，不向前端补造任何牌值。
+  function deal() {
+    const seats = model.seats.filter(
+      (s) =>
+        s.userId && (s.cardBacks === 2 || (s.isMe && s.cards.length === 2)),
     );
-    mesh.rotation.x = -Math.PI / 2;
-    return mesh;
+    const first = seats.findIndex((s) => s.isSmallBlind);
+    const dealer = seats.find((s) => s.isDealer);
+    if (first < 0 || !dealer || seats.length < 2) return;
+    const origin = new THREE.Vector3(
+      dealer.pose.x * 0.54,
+      0.043,
+      dealer.pose.z * 0.54,
+    );
+    const step = Math.min(104, 1030 / (seats.length * 2));
+    for (const [i, seat] of seats.entries()) {
+      const cards = seat.isMe ? heroGroup : seatGroup.children[seat.seatIndex];
+      if (!cards) continue;
+      const local = cards.worldToLocal(origin.clone());
+      const order = (i - first + seats.length) % seats.length;
+      for (const obj of cards.children) {
+        if (obj.userData.dealIndex === undefined) continue;
+        const start = step * (order + seats.length * obj.userData.dealIndex);
+        const end = obj.position.clone();
+        motions.push((ms) => {
+          const t = smooth((ms - start) / 240);
+          if (seat.isMe && peek > 0) {
+            obj.position.copy(end);
+            return;
+          }
+          obj.position.lerpVectors(local, end, t);
+          if (ms < start) obj.position.y = -1;
+          else obj.position.y += 0.064 * Math.sin(t * Math.PI);
+        });
+      }
+    }
   }
 
-  function renderSeats(): void {
-    for (const slot of avatarSlots.values()) {
-      disposeSeatCardGuard(slot);
-      slot.seatAnchorGroup = null;
-    }
+  function renderSeats(prev?: Table3DModel) {
     clearGroup(seatGroup);
     clearGroup(plateGroup);
     seatAnchors.length = 0;
@@ -1127,345 +440,581 @@ export function createTable3DScene(
     renderedReservedRings = 0;
     const activeSeats = new Set<number>();
     for (const seat of model.seats) {
-      // 每个座位都保留不可见锚点：空位不画牌子后，原名牌位置仍可点击选座。
-      const anchor = new THREE.Object3D();
-      anchor.name = `seat-anchor-${seat.seatIndex}`;
-      anchor.position.set(seat.pose.x, 0.56, seat.pose.z);
-      plateGroup.add(anchor);
-      seatAnchors.push({ seatIndex: seat.seatIndex, anchor });
-      // 本人座位不画模型与名牌：相机就在这个位置，避免自己挡住视野。
-      if (seat.isMe) continue;
+      const { x, z, rotationY } = seat.pose;
       const group = new THREE.Group();
-      group.position.set(seat.pose.x, 0, seat.pose.z);
-      group.rotation.y = seat.pose.rotationY;
-      if (seat.userId) {
-        // 角色模型（坐姿 chibi，GLB 骨骼资产）：按座号固定预设，加载中/失败用占位人偶。
-        activeSeats.add(seat.seatIndex);
-        const slot = getAvatarSlot(seat);
-        slot.seatAnchorGroup = group;
-        slot.lastSeat = seat;
-        slot.group.position.set(
-          seat.pose.x - Math.sin(seat.pose.rotationY) * HERO_OUTWARD_OFFSET,
-          0,
-          seat.pose.z - Math.cos(seat.pose.rotationY) * HERO_OUTWARD_OFFSET,
-        );
-        slot.group.rotation.y = seat.pose.rotationY;
-        slot.folded = seat.folded;
-        applySlotOpacity(slot);
-        applySlotAppearance(slot, seat);
-        // 他人牌背：只用计数，不含任何牌值（未授权的牌不下发到客户端）。
-        if (seat.cardBacks > 0) {
-          for (let i = 0; i < seat.cardBacks; i++) {
-            const back = new THREE.Mesh(
-              new THREE.PlaneGeometry(CARD_W * 0.82, CARD_H * 0.82),
-              backMaterial,
-            );
-            back.rotation.x = -Math.PI / 2;
-            back.position.set(
-              (i - (seat.cardBacks - 1) / 2) * CARD_W * 0.9,
-              TABLE_TOP_Y + 0.004,
-              -0.42,
-            );
-            group.add(back);
-          }
-        }
-      } else {
-        // 空位照样占位：只画一圈淡环，不按在线人数重排。
-        if (seat.reserved) renderedReservedRings += 1;
-        const ring = new THREE.Mesh(
-          new THREE.TorusGeometry(0.16, 0.008, 6, 28),
-          new THREE.MeshStandardMaterial({
+      group.position.set(x, 0, z);
+      group.rotation.y = rotationY;
+      seatGroup.add(group);
+      // 投影锚点即点击区域，空座用实际圆环中心。
+      const anchor = new THREE.Object3D();
+      anchor.name = "seat-anchor-" + seat.seatIndex;
+      anchor.position.set(
+        0,
+        seat.userId ? 0.294 : 0.01,
+        seat.userId ? 0.16 : 0.26,
+      );
+      group.add(anchor);
+      seatAnchors.push({ seatIndex: seat.seatIndex, anchor });
+      if (seat.isMe) continue;
+      if (!seat.userId) {
+        if (seat.reserved) renderedReservedRings++;
+        const ring = mesh(
+          group,
+          new THREE.TorusGeometry(0.134, 0.008, 6, 32),
+          new THREE.MeshBasicMaterial({
             color: seat.reserved ? 0x74efd1 : 0x4b5570,
             transparent: true,
-            opacity: 0.8,
+            opacity: seat.reserved ? 1 : 0.53,
           }),
+          0,
+          0.008,
+          0.26,
         );
         ring.rotation.x = Math.PI / 2;
-        ring.position.y = TABLE_TOP_Y;
-        group.add(ring);
       }
-      seatGroup.add(group);
-
-      // 空位 / 预约位：不画文字名牌（F2），只保留上面的淡环（预约位 0x74efd1）。
       if (!seat.userId) continue;
-
-      const texture = trackRound(plateTexture(seat));
-      const plate = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.52, 0.2),
-        new THREE.MeshStandardMaterial({
-          map: texture,
-          transparent: true,
-          roughness: 0.9,
-        }),
+      activeSeats.add(seat.seatIndex);
+      const slot = getAvatarSlot(seat);
+      slot.group.position.set(
+        x - Math.sin(rotationY) * 0.187,
+        0,
+        z - Math.cos(rotationY) * 0.187,
       );
-      // 名牌放在胸口高度（低于脸部与眼睛，不挡表情）
-      plate.position.set(seat.pose.x, 0.56, seat.pose.z);
-      plateGroup.add(plate);
+      slot.group.rotation.y = rotationY;
+      slot.seat = seat;
+      dress(slot);
+      oval(group, finish(0x231a2a), 0, 0.15, -0.455, 0.51, 0.59, 0.14);
+      stacks.shadow(group, 0, 0.17, 0.97, 0.55);
+      const old = prev?.seats.find(
+        (s) => s.userId === seat.userId && s.seatIndex === seat.seatIndex,
+      );
+      const folding = !!old?.cardBacks && seat.folded && !old.folded;
+      const revealed =
+        model.phase === "showdown" || model.phase === "settled"
+          ? seat.cards
+          : [];
+      const count = revealed.length || seat.cardBacks || (folding ? 2 : 0);
+      for (let i = 0; i < count; i++) {
+        const obj = cardMesh(revealed[i]);
+        const sign = i === 0 ? -1 : 1;
+        obj.position.set(sign * 0.068, 0.007 + i * 0.004, 0.56);
+        obj.rotation.z = -sign * 0.138;
+        obj.scale.setScalar(0.88);
+        obj.userData.dealIndex = i;
+        group.add(obj);
+        if (revealed[i]) {
+          obj.rotation.z = 0;
+          // 翻开后朝向观看者，两张牌的横向间距也转换至观察方向。
+          obj.position.x = sign * 0.103 * Math.cos(rotationY);
+          obj.position.z += sign * 0.103 * Math.sin(rotationY);
+          obj.rotation.order = "YXZ";
+          obj.rotation.y = -rotationY;
+          if (old?.cardBacks) {
+            const back = cardMesh(undefined, true);
+            back.scale.copy(obj.scale);
+            group.add(back);
+            motions.push((ms) => {
+              const t = smooth((ms - i * 68) / 365);
+              obj.rotation.x = -Math.PI / 2 + Math.PI * (1 - t);
+              obj.position.y = 0.009 + 0.15 * Math.sin(t * Math.PI);
+              back.position.copy(obj.position);
+              back.quaternion.copy(obj.quaternion);
+            });
+          }
+        }
+        if (folding)
+          motions.push((elapsed) => {
+            const t = smooth(elapsed / 420);
+            obj.position.z = 0.56 + t * 0.42;
+            obj.rotation.z = -sign * 0.138 - t * 0.47;
+            obj.visible = t < 1;
+            slot.foldProgress = t;
+          });
+      }
+      const plate = mesh(
+        plateGroup,
+        new THREE.PlaneGeometry(),
+        new THREE.MeshBasicMaterial({
+          map: trackRound(plateTexture(seat)),
+          transparent: true,
+          depthTest: false,
+          depthWrite: false,
+        }),
+        0,
+        0,
+        0,
+      );
+      plate.name = "nameplate";
+      plate.renderOrder = 10;
+      anchor.getWorldPosition(plate.position);
       visiblePlates.push({ seatIndex: seat.seatIndex, plate });
     }
-    // 空位/本人座位/换人后不再需要的角色槽：释放克隆并回收缓存
-    for (const [seatIndex, slot] of [...avatarSlots]) {
-      if (!activeSeats.has(seatIndex)) {
+    for (const [seatIndex, slot] of avatarSlots)
+      if (slot !== fitting && !activeSeats.has(seatIndex)) {
         disposeAvatarSlot(slot);
         avatarSlots.delete(seatIndex);
       }
+  }
+
+  // 同手结算可能先收到结果，再收到 settled。仅两者齐备时播放一次。
+  let paidHand: number | undefined;
+  function renderChips(prev?: Table3DModel) {
+    // 底池已经包含本轮投入和押物，只把已收的现金摆在中央。
+    const { potCash, streetCash } = cashLayout(model);
+    const previous = prev && cashLayout(prev);
+    const sweep =
+      prev &&
+      previous &&
+      prev.phase !== model.phase &&
+      model.phase !== "settled" &&
+      potCash > previous.potCash &&
+      prev.seats.every((s) => !s.userId || model.seats[s.seatIndex].bet === 0);
+    if (model.handNumber !== paidHand || model.phase !== "settled")
+      paidHand = undefined;
+    const payout = payoutRoutes(model);
+    const animatePayout = !!payout && !!prev && paidHand === undefined;
+    if (payout) paidHand = model.handNumber;
+    const closed = paidHand !== undefined;
+    const pot = stacks.stack(
+      chipGroup,
+      closed && !animatePayout ? 0 : potCash,
+      0,
+      -0.317,
+    );
+    // 到账数字始终来自新快照。运动中的筹码不参与余额、下注或底池计算。
+    function award(group: THREE.Group, userId: string | undefined) {
+      const recipient = model.seats.find(
+        (s) => s.userId && s.userId === userId,
+      );
+      const start = group.position.clone();
+      const target = recipient
+        ? new THREE.Vector3(
+            recipient.pose.x * 0.75,
+            0.02,
+            recipient.pose.z * 0.75,
+          )
+        : start;
+      motions.push((ms) => {
+        const t = smooth((ms - 610) / 535);
+        group.visible = t < 1;
+        group.position.lerpVectors(start, target, t);
+        group.scale.setScalar(1 - smooth((t - 0.76) / 0.24));
+      });
     }
-  }
-
-  function addPlaqueAt(x: number, z: number, index: number): void {
-    const mats = chipTierMaterials.get("plaque_100k");
-    if (!mats) return;
-    const baseY = TABLE_TOP_Y + 0.009 + index * 0.02;
-    const base = new THREE.Mesh(
-      new THREE.BoxGeometry(0.155, 0.018, 0.092),
-      mats.main,
-    );
-    base.position.set(x, baseY, z);
-    chipGroup.add(base);
-    const band = new THREE.Mesh(
-      new THREE.BoxGeometry(0.16, 0.006, 0.022),
-      mats.trim,
-    );
-    band.position.set(x, baseY + 0.008, z);
-    chipGroup.add(band);
-    plaqueCount += 1;
-  }
-
-  function addRoundChipAt(
-    tierKey: ChipTierKey,
-    x: number,
-    z: number,
-    index: number,
-  ): void {
-    const mats = chipTierMaterials.get(tierKey);
-    if (!mats) return;
-    const chipY = TABLE_TOP_Y + 0.008 + index * 0.018;
-    const chip = new THREE.Mesh(
-      new THREE.CylinderGeometry(CHIP_RADIUS, CHIP_RADIUS, 0.016, 20),
-      mats.main,
-    );
-    chip.position.set(x, chipY, z);
-    chipGroup.add(chip);
-    const rim = new THREE.Mesh(
-      new THREE.TorusGeometry(CHIP_RADIUS * 0.82, 0.007, 6, 20),
-      mats.trim,
-    );
-    rim.rotation.x = Math.PI / 2;
-    rim.position.set(x, chipY + 0.006, z);
-    chipGroup.add(rim);
-    chipMeshCount += 1;
-  }
-
-  function renderChips(): void {
-    clearGroup(chipGroup);
-    plaqueCount = 0;
-    chipMeshCount = 0;
-    const potBuckets = decomposeChips(model.pot, {
-      maxPlaques: 6,
-      maxPerChipStack: 10,
-    });
-    potBuckets.forEach((bucket, col) => {
-      const x = 0.36 + col * 0.145;
-      const z = -0.56;
-      for (let i = 0; i < bucket.count; i++) {
-        if (bucket.tier.isPlaque) addPlaqueAt(x, z, i);
-        else addRoundChipAt(bucket.tier.key, x, z, i);
+    if (animatePayout && payout) {
+      motions.push((ms) => {
+        pot.visible = ms < 610;
+      });
+      for (const [userId, amount] of payout.cash) {
+        if (!amount) continue;
+        const pile = stacks.stack(chipGroup, amount, 0, -0.317);
+        pile.name = "payout-" + userId;
+        award(pile, userId);
+        motions.push((ms) => {
+          if (ms < 610) pile.visible = false;
+        });
       }
-    });
-    for (const seat of model.seats) {
-      if (!seat.userId || seat.bet <= 0) continue;
-      const buckets = decomposeChips(seat.bet, {
-        maxPlaques: 3,
-        maxPerChipStack: 8,
-      });
-      const baseX = seat.pose.x * 0.62;
-      const baseZ = seat.pose.z * 0.62;
-      buckets.forEach((bucket, idx) => {
-        const offset =
-          buckets.length > 1 ? (idx - (buckets.length - 1) / 2) * 0.08 : 0;
-        const x = baseX + offset;
-        for (let i = 0; i < bucket.count; i++) {
-          if (bucket.tier.isPlaque) addPlaqueAt(x, baseZ, i);
-          else addRoundChipAt(bucket.tier.key, x, baseZ, i);
-        }
+    }
+    if (sweep) {
+      const existing = stacks.stack(chipGroup, previous.potCash, 0, -0.317);
+      motions.push((ms) => {
+        existing.visible = ms < 755;
+        pot.visible = !existing.visible;
       });
     }
-  }
-
-  function renderPledgedItems(): void {
-    clearGroup(pledgeGroup);
-    potPledgedPropCount = 0;
-    reclaimablePotCount = 0;
     const items = [...(model.pledgedItems ?? [])]
       .sort((a, b) => b.value - a.value)
       .slice(0, 8);
-    if (items.length === 0) return;
-    const positions: { x: number; z: number }[] = [];
-    if (items.length <= 4) {
-      const n = items.length;
-      for (let i = 0; i < n; i++) {
-        const ratio = n === 1 ? 0.5 : i / (n - 1);
-        const t = n === 1 ? 0 : ratio * 2 - 1;
-        positions.push({
-          x: -0.74 + ratio * 0.76,
-          z: -0.5 + Math.abs(t) * 0.06,
-        });
-      }
-    } else {
-      const placeRow = (count: number, z: number) => {
-        for (let i = 0; i < count; i++) {
-          const ratio = count === 1 ? 0.5 : i / (count - 1);
-          positions.push({ x: -0.78 + ratio * 0.82, z });
-        }
-      };
-      placeRow(4, -0.4);
-      placeRow(items.length - 4, -0.64);
-    }
-
-    items.forEach((item, index) => {
-      const pos = positions[index];
-      const holder = new THREE.Group();
-      holder.position.set(pos.x, 0, pos.z);
-      const base = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.086, 0.092, 0.01, 20),
-        new THREE.MeshStandardMaterial({ color: 0x1e1c2e, roughness: 0.85 }),
-      );
-      base.position.set(0, TABLE_TOP_Y + 0.005, 0);
-      holder.add(base);
-      const isReclaimable =
+    for (const [i, item] of items.entries()) {
+      if (closed && !animatePayout) break;
+      const prop = new THREE.Group();
+      prop.name = "pledge-tray";
+      const reclaim =
         !!item.originalOwnerId &&
         item.originalOwnerId === model.myUserId &&
         item.pledgedByUserId !== model.myUserId;
-      const ringMat = isReclaimable
-        ? new THREE.MeshStandardMaterial({
-            color: 0x74efd1,
-            emissive: 0x2b8f7a,
-            emissiveIntensity: 0.7,
-          })
-        : new THREE.MeshStandardMaterial({
-            color: 0xd8b678,
-            metalness: 0.65,
-            roughness: 0.35,
-          });
-      const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(0.088, 0.005, 8, 24),
-        ringMat,
+      prop.userData.reclaimable = reclaim;
+      cylinder(prop, finish(0x241b2e), 0, 0.006, 0, 0.085, 0.012, 0.091);
+      const trim = finish(reclaim ? 0x74efd1 : 0xe3b667, 0.3, 0.43);
+      if (reclaim) trim.emissive.setHex(0x289879);
+      mesh(
+        prop,
+        new THREE.TorusGeometry(0.086, reclaim ? 0.009 : 0.005, 8, 24),
+        trim,
+        0,
+        0.014,
+        0,
+      ).rotation.x = Math.PI / 2;
+      const itemMesh = tableItem(item);
+      const bounds = new THREE.Box3().setFromObject(itemMesh);
+      const size = bounds.getSize(new THREE.Vector3());
+      const scale = Math.min(
+        1.5,
+        0.158 / size.x,
+        0.13 / size.y,
+        0.158 / size.z,
       );
-      ring.rotation.x = Math.PI / 2;
-      ring.position.set(0, TABLE_TOP_Y + 0.011, 0);
-      holder.add(ring);
-      if (isReclaimable) reclaimablePotCount += 1;
-      const prop = createItemPropMesh(item.itemId, "pot");
-      prop.position.set(0, TABLE_TOP_Y + 0.012, 0);
-      prop.rotation.y = 0.25;
-      holder.add(prop);
-      potPledgedPropCount += 1;
-      pledgeGroup.add(holder);
-    });
-  }
-
-  function renderCards(): void {
-    clearGroup(community);
-    clearGroup(heroGroup);
-    const slotGap = CARD_W + 0.05;
-    for (let i = 0; i < 5; i++) {
-      const mesh = cardMesh(model.communityCards[i]);
-      mesh.position.set((i - 2) * slotGap, 0, 0);
-      community.add(mesh);
-    }
-    const hero =
-      model.mySeatIndex === null
-        ? null
-        : model.seats.find((seat) => seat.seatIndex === model.mySeatIndex);
-    const cards = hero?.cards ?? [];
-    for (let i = 0; i < 2; i++) {
-      const mesh = cardMesh(cards[i]);
-      mesh.rotation.z = (i === 0 ? -1 : 1) * 0.12;
-      mesh.position.set((i - 0.5) * (CARD_W + 0.04), 0, 0);
-      heroGroup.add(mesh);
-    }
-  }
-
-  function renderHeroAppearance(hero: Table3DSeat | null): void {
-    clearGroup(heroPropGroup);
-    handCuffMaterial.roughness = 0.85;
-    handCuffMaterial.metalness = 0;
-    if (!hero) return;
-    if (hero.isBroke) {
-      handCuffMaterial.color.setHex(BROKE_OUTFIT_STYLE.cuff);
-      handCuffMaterial.roughness = BROKE_OUTFIT_STYLE.roughness;
-      return;
-    }
-    const outer = hero.equippedItems?.find(
-      (item) => item.slot === "outerwear",
-    );
-    const outerStyle = outer ? outerwearStyleForItem(outer.itemId) : null;
-    if (outerStyle) {
-      handCuffMaterial.color.setHex(outerStyle.cuff);
-      handCuffMaterial.roughness = outerStyle.roughness;
-    }
-    for (const item of hero.equippedItems ?? []) {
-      if (item.slot === "card_guard") {
-        const guard = createItemPropMesh(item.itemId, "worn");
-        guard.position.set(
-          0.29,
-          TABLE_TOP_Y + 0.008,
-          TABLE_HALF_B - 0.78,
+      itemMesh.scale.multiplyScalar(scale);
+      itemMesh.position.set(
+        0,
+        0.016 - bounds.min.y * scale,
+        -(bounds.min.z + size.z / 2) * scale,
+      );
+      prop.add(itemMesh);
+      // 八个托盘沿底池后方一字弧排，避开中央公共牌和对座下注线。
+      const x = (i - (items.length - 1) / 2) * 0.194;
+      prop.position.set(x, 0, -0.518 + 0.24 * x * x);
+      chipGroup.add(prop);
+      if (animatePayout) {
+        award(prop, payout?.items.get(item.instanceId));
+        continue;
+      }
+      const owner = model.seats.find((s) => s.userId === item.pledgedByUserId);
+      if (
+        prev &&
+        owner &&
+        !prev.pledgedItems?.some((p) => p.instanceId === item.instanceId)
+      ) {
+        const target = prop.position.clone();
+        const start = new THREE.Vector3(
+          owner.pose.x * 0.72,
+          0.018,
+          owner.pose.z * 0.72,
         );
-        heroPropGroup.add(guard);
-      } else if (item.slot === "wrist") {
-        const watch = createItemPropMesh(item.itemId, "worn");
-        watch.position.set(-0.36, TABLE_TOP_Y + 0.088, 1.02 + 0.105);
-        watch.rotation.y = Math.PI / 2;
-        heroPropGroup.add(watch);
+        motions.push((ms) =>
+          prop.position.lerpVectors(start, target, smooth(ms / 525)),
+        );
       }
     }
+    for (const seat of model.seats) {
+      if (!seat.userId) continue;
+      const group = new THREE.Group();
+      group.position.set(seat.pose.x, 0, seat.pose.z);
+      group.rotation.y = seat.pose.rotationY;
+      chipGroup.add(group);
+      const reserve = stacks.stack(
+        group,
+        seat.chips,
+        seat.isMe ? -0.58 : -0.404,
+        seat.isMe ? 0.365 : 0.323,
+      );
+      reserve.scale.setScalar(seat.isMe ? 1 : 0.85);
+      const guard = seat.equippedItems?.find((i) => i.slot === "card_guard");
+      if (guard && !seat.isBroke) {
+        const prop = tableItem(guard);
+        prop.userData.worn = true;
+        const clear = seat.folded || (!!seat.cards.length && !seat.isMe);
+        prop.position.set(
+          seat.isMe ? 0.13 : clear ? 0.24 : 0,
+          0.02,
+          seat.isMe ? 0.65 : 0.56,
+        );
+        group.add(prop);
+      }
+      if (seat.isDealer) {
+        cylinder(group, finish(0xfff4d7), 0.39, 0.017, 0.43, 0.074, 0.033);
+        const d = new THREE.Group();
+        group.add(d);
+        d.position.set(0.39, 0.036, 0.43);
+        d.rotation.y = -seat.pose.rotationY;
+        const ink = finish(0x201731);
+        mesh(d, new THREE.BoxGeometry(0.011, 0.003, 0.07), ink, -0.014, 0, 0);
+        const curve = mesh(
+          d,
+          new THREE.TorusGeometry(0.035, 0.006, 6, 24, Math.PI),
+          ink,
+          -0.014,
+          0,
+          0,
+        );
+        curve.rotation.set(-Math.PI / 2, 0, -Math.PI / 2);
+      }
+      const old = prev?.seats[seat.seatIndex];
+      const slot = avatarSlots.get(seat.seatIndex);
+      if (old && prev?.phase === model.phase && checked(old, seat)) {
+        motions.push((ms) => {
+          const t = smooth(ms / 590);
+          const tap = Math.abs(Math.sin(2 * Math.PI * t));
+          if (slot) slot.tap = tap;
+          if (seat.isMe) {
+            dip = Math.sin(Math.PI * t);
+            right.root.visible = t < 1 && peek < 0.1;
+            right.root.position.set(
+              0.25,
+              0.059 + 0.05 * tap,
+              1.81 - 0.82 * dip,
+            );
+            right.root.rotation.x = -0.18 * tap;
+          }
+        });
+      }
+      const amount = streetCash.get(seat.seatIndex) ?? 0;
+      const paid = old ? cashPushed(old, seat) : 0;
+      const pushed = sweep ? paid : Math.min(amount, paid);
+      const posted = sweep
+        ? (previous.streetCash.get(seat.seatIndex) ?? 0)
+        : amount - pushed;
+      if (!posted && !pushed) continue;
+      const x = seat.isMe ? -0.25 : 0.221;
+      const existing = stacks.stack(group, posted, x, 0.856);
+      existing.scale.setScalar(0.84);
+      const bet = stacks.stack(group, pushed, x, 0.856);
+      bet.scale.setScalar(0.84);
+      if (sweep) {
+        // 同步收回各家的实物，移到桌心时再切换为新底池。
+        const end = group.worldToLocal(new THREE.Vector3(0, 0, -0.317));
+        motions.push((ms) => {
+          if (ms < 500) return;
+          const t = smooth((ms - 500) / 255);
+          for (const pile of [existing, bet]) {
+            pile.position.set(
+              x * (1 - t) + end.x * t,
+              0.018 * Math.sin(t * Math.PI),
+              0.856 * (1 - t) + end.z * t,
+            );
+            pile.visible = t < 1;
+          }
+        });
+      }
+      if (!pushed) continue;
+      const combined =
+        posted && !sweep ? stacks.stack(group, amount, x, 0.856) : null;
+      combined?.scale.setScalar(0.84);
+      motions.push((elapsed) => {
+        const slide = smooth((elapsed - 140) / 360);
+        const reach =
+          smooth(elapsed / 140) * (1 - smooth((elapsed - 500) / 300));
+        if (!sweep || elapsed < 500) bet.position.z = 0.49 + 0.366 * slide;
+        if (combined) {
+          combined.visible = slide === 1;
+          existing.visible = bet.visible = !combined.visible;
+        }
+        if (slot) slot.reach = reach * (0.064 + slide * 0.368);
+        if (seat.isMe) {
+          dip = reach;
+          right.root.visible = elapsed < 800 && peek < 0.1;
+          right.root.position.set(
+            0.232,
+            0.094 + 0.112 * (1 - reach),
+            1.96 - reach * (0.71 + slide * 0.366),
+          );
+        }
+      });
+    }
+    return sweep ? 680 : 0;
   }
 
-  function rebuild(): void {
-    // 全量重建前先回收上一轮的贴图，否则每个快照都会永久留下一批 GPU 贴图。
-    releaseRoundTextures();
-    // 第一人称手部继承本人座位预设的肤色与袖口颜色（与第三人称同套外观）。
-    const heroPreset =
-      model.mySeatIndex === null
-        ? avatarPresetById("generic")
-        : avatarPresetForSeat(model.mySeatIndex);
-    handSkinMaterial.color.set(heroPreset.palette.skin);
-    handCuffMaterial.color.set(heroPreset.palette.cuff);
-    handCuffMaterial.roughness = 0.85;
-    handCuffMaterial.metalness = 0;
-    renderSeats();
-    renderChips();
-    renderPledgedItems();
-    renderCards();
-    const hero =
-      model.mySeatIndex === null
-        ? null
-        : (model.seats.find(
-            (seat) => seat.seatIndex === model.mySeatIndex,
-          ) ?? null);
-    renderHeroAppearance(hero);
-    refreshCamera();
-  }
-
-  function billboardPlates(): void {
-    for (const entry of visiblePlates) {
-      entry.plate.lookAt(camera.position);
+  function renderCards(prev: Table3DModel | undefined, delay: number) {
+    heroSurfaces.length = 0;
+    for (const [i, card] of model.communityCards.entries()) {
+      const obj = cardMesh(card);
+      obj.position.set((i - 2) * 0.253, 0.008, 0.099);
+      community.add(obj);
+      const shadow = stacks.shadow(
+        community,
+        obj.position.x,
+        0.11,
+        0.31,
+        0.405,
+      );
+      if (prev && i >= prev.communityCards.length) {
+        const back = cardMesh(undefined, true);
+        community.add(back);
+        motions.push((elapsed) => {
+          const t = smooth(
+            (elapsed - delay - (i - prev.communityCards.length) * 70) / 340,
+          );
+          obj.visible = back.visible = shadow.visible = elapsed >= delay;
+          obj.rotation.y = Math.PI * (1 - t);
+          obj.rotation.order = "XYZ";
+          obj.position.y = 0.008 + 0.115 * Math.sin(Math.PI * t);
+          back.position.copy(obj.position);
+          back.quaternion.copy(obj.quaternion);
+        });
+      }
+    }
+    const hero = heroSeat(model);
+    if (!hero?.isMe) return;
+    if (
+      hero.folded &&
+      prev &&
+      !heroSeat(prev)?.folded &&
+      heroSeat(prev)?.cards.length
+    ) {
+      for (const sign of [-1, 1]) {
+        const card = cardMesh();
+        heroGroup.add(card);
+        motions.push((ms) => {
+          const t = smooth(ms / 460);
+          card.position.set(
+            -0.1 + sign * 0.068 - t * 0.25,
+            0.009 + sign * 0.003,
+            1.035 - 0.57 * t,
+          );
+          card.rotation.z = t * 0.41;
+          card.visible = t < 1;
+        });
+      }
+    }
+    if (hero.folded || !hero.cards.length) return;
+    for (const [i, card] of hero.cards.entries()) {
+      const geometry = new THREE.PlaneGeometry(CARD_W, CARD_H, 4, 32);
+      bendCard(
+        geometry,
+        cameraState.pitch > CAMERA_PITCH_BASE ? smooth(peek) : 0,
+      );
+      const front = new THREE.Mesh(
+        geometry,
+        new THREE.MeshBasicMaterial({ map: trackRound(cardFaceTexture(card)) }),
+      );
+      const back = new THREE.Mesh(
+        geometry,
+        new THREE.MeshBasicMaterial({ map: backTexture, side: THREE.BackSide }),
+      );
+      front.userData.dealIndex = back.userData.dealIndex = i;
+      front.name = "private-face";
+      back.name = "private-back";
+      front.visible = false;
+      front.position.set(
+        -0.171 + i * 0.13,
+        0.01 + i * 0.012,
+        0.894 + i * 0.012,
+      );
+      front.rotation.y = 0.021 - i * 0.028;
+      back.position.copy(front.position);
+      back.rotation.copy(front.rotation);
+      heroGroup.add(front, back);
+      heroSurfaces.push(front);
     }
   }
-
+  function rebuild(prev?: Table3DModel) {
+    motions.length = 0;
+    dip = 0;
+    changedAt = performance.now();
+    for (const slot of avatarSlots.values()) {
+      slot.reach = 0;
+      slot.tap = 0;
+      slot.foldProgress = 1;
+    }
+    // 实例缓冲按轮回收，筹码的共享几何和材质在整桌销毁时释放。
+    chipGroup.traverse((o) => {
+      if (o instanceof THREE.InstancedMesh) o.dispose();
+    });
+    disposeProps(chipGroup);
+    chipGroup.clear();
+    clearGroup(community);
+    clearGroup(heroGroup);
+    releaseRoundTextures();
+    const hero = heroSeat(model);
+    const palette = hero
+      ? avatarPresetForSeat(hero.seatIndex).palette
+      : avatarPresetById("generic").palette;
+    clearGroup(watchBand);
+    const watch = hero?.equippedItems?.find((i) => i.slot === "wrist");
+    if (watch && !hero?.isBroke) {
+      const prop = wearable(watch);
+      prop.position.set(0, 0.132, 0.211);
+      watchBand.add(prop);
+    }
+    const skin = skinColor(hero, palette.skin);
+    for (const hand of [left, right]) {
+      hand.root.visible = false;
+      hand.skin.color.set(skin);
+      hand.nail.color.set(skin).lerp(new THREE.Color(0xffffff), 0.23);
+      hand.coat.color.set(coatColor(hero, palette.top));
+      hand.cuff.color.set(coatColor(hero, palette.cuff, "cuff"));
+    }
+    renderSeats(prev);
+    right.root.rotation.x = 0;
+    const delay = renderChips(prev);
+    renderCards(prev, delay);
+    refreshCamera();
+  }
+  // 让名牌平行于画面并按 CSS 像素定宽，距离变化不会把文字缩成一条线。
+  function billboardPlates() {
+    const pixel = Math.min(
+      width < 600 ? 116 : 155,
+      width * 0.32,
+      Math.max(90, height * (model.maxPlayers >= 7 ? 0.219 : 0.32)),
+    );
+    const pos = new THREE.Vector3();
+    for (const { plate } of visiblePlates) {
+      pos.copy(plate.position).applyMatrix4(camera.matrixWorldInverse);
+      const w =
+        (pixel * 2 * -pos.z * Math.tan((camera.fov * Math.PI) / 360)) / height;
+      plate.visible = pos.z < -0.1 && peek < 0.36;
+      plate.scale.set(w, (w * 232) / 640, 1);
+      plate.quaternion.copy(camera.quaternion);
+    }
+  }
+  function animate() {
+    const now = performance.now();
+    const hold =
+      cameraState.pitch > CAMERA_PITCH_BASE + 0.1 && heroSurfaces.length > 0;
+    const prior = peek;
+    peek = hold
+      ? reduced
+        ? 1
+        : Math.min(1, peek + (now - previousFrame) / 280)
+      : reduced
+        ? 0
+        : Math.max(0, peek - (now - previousFrame) / 200);
+    previousFrame = now;
+    if (prior !== peek || (hold && !heroSurfaces[0].visible)) {
+      for (const front of heroSurfaces)
+        bendCard(front.geometry, hold ? smooth(peek) : 0);
+      refreshCamera();
+    }
+    for (const front of heroSurfaces) front.visible = hold && peek > 0.28;
+    left.root.visible = hold;
+    left.root.position.set(
+      -0.61 + 0.212 * peek,
+      0.086 + 0.116 * peek,
+      1.745 - 0.78 * smooth(peek),
+    );
+    left.root.rotation.set(0.23 * peek, 0.12 * (1 - peek), -0.34 * peek);
+    const elapsed = now - changedAt;
+    const oldDip = dip;
+    for (const motion of motions) motion(elapsed);
+    if (oldDip !== dip) refreshCamera();
+    if (elapsed > 1400) motions.length = 0;
+    if (!reduced)
+      for (const slot of avatarSlots.values()) animateAvatar(slot, now / 1000);
+  }
   rebuild();
 
   const onContextLost = () => options.onContextLost();
   canvas.addEventListener("webglcontextlost", onContextLost, false);
 
   return {
+    preview,
     update(next: Table3DModel) {
+      if (
+        fitting &&
+        (next.mySeatIndex !== fitting.seatIndex ||
+          heroSeat(next)?.userId !== fitting.seat.userId ||
+          heroSeat(next)?.isCurrent)
+      )
+        preview(null);
+      const newDeal =
+        !reduced &&
+        model.phase === "settled" &&
+        next.phase === "preflop" &&
+        next.handNumber === model.handNumber + 1 &&
+        model.mySeatIndex === next.mySeatIndex &&
+        model.maxPlayers === next.maxPlayers &&
+        model.seats.every((s, i) => s.userId === next.seats[i]?.userId);
+      const prev = !reduced && continuous(model, next) ? model : undefined;
       model = next;
-      rebuild();
+      if (!prev) peek = 0;
+      rebuild(prev);
+      if (newDeal) deal();
     },
     setCamera(next: Table3DCameraState) {
       cameraState = next;
+      if (next.pitch === CAMERA_PITCH_BASE) {
+        for (const front of heroSurfaces) front.visible = false;
+      }
       refreshCamera();
     },
     hitAnchors(): SeatAnchor[] {
@@ -1483,10 +1032,14 @@ export function createTable3DScene(
         };
       });
     },
-    resize(width: number, height: number) {
+    resize(wPixels: number, hPixels: number) {
+      width = Math.max(wPixels, 1);
+      height = Math.max(hPixels, 1);
       const w = Math.max(1, Math.floor(width));
       const h = Math.max(1, Math.floor(height));
-      renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+      renderer.setPixelRatio(
+        Math.min(width < 900 ? 1.5 : 2, window.devicePixelRatio || 1),
+      );
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       // 窄屏（竖屏）加大竖直视角，避免左右玩家被裁出画面。
@@ -1498,8 +1051,25 @@ export function createTable3DScene(
       refreshCamera();
     },
     render() {
-      billboardPlates();
-      renderer.render(scene, camera);
+      animate();
+      for (const group of [
+        community,
+        heroGroup,
+        seatGroup,
+        plateGroup,
+        chipGroup,
+      ])
+        group.visible = !fitting;
+      for (const slot of avatarSlots.values())
+        slot.group.visible = fitting ? slot === fitting : true;
+      if (fitting) {
+        left.root.visible = right.root.visible = false;
+        framePortrait();
+        renderer.render(scene, portrait);
+      } else {
+        billboardPlates();
+        renderer.render(scene, camera);
+      }
     },
     textureStats() {
       return {
@@ -1544,6 +1114,32 @@ export function createTable3DScene(
         disposedSkeletons: store.disposedSkeletons,
       };
     },
+    economy3DStats() {
+      let wornPropCount = 0,
+        potPledgedPropCount = 0,
+        reclaimablePotCount = 0,
+        plaqueCount = 0,
+        chipMeshCount = 0;
+      root.traverse((o) => {
+        if (o.userData.worn) wornPropCount++;
+        if (o.name === "pledge-tray") {
+          potPledgedPropCount++;
+          if (o.userData.reclaimable) reclaimablePotCount++;
+        }
+        if (o instanceof THREE.InstancedMesh && o.parent?.visible) {
+          if (o.name === "plaque-stack") plaqueCount += o.count;
+          if (o.name === "chip-stack") chipMeshCount += o.count;
+        }
+      });
+      return {
+        wornPropCount,
+        potPledgedPropCount,
+        reclaimablePotCount,
+        plaqueCount,
+        chipMeshCount,
+        brokeSeatCount: model.seats.filter((s) => s.userId && s.isBroke).length,
+      };
+    },
     labelStats(): Table3DLabelStats {
       return {
         occupiedSeats: model.seats.filter((seat) => !!seat.userId).length,
@@ -1554,25 +1150,6 @@ export function createTable3DScene(
         anchors: seatAnchors.length,
       };
     },
-    economy3DStats(): Table3DEconomyStats {
-      let wornPropCount = heroPropGroup.children.length;
-      for (const slot of avatarSlots.values()) {
-        wornPropCount += slot.wearableGroup.children.length;
-        if (slot.cardGuardGroup) {
-          wornPropCount += slot.cardGuardGroup.children.length;
-        }
-      }
-      return {
-        wornPropCount,
-        potPledgedPropCount,
-        reclaimablePotCount,
-        brokeSeatCount: model.seats.filter(
-          (seat) => !!seat.userId && seat.isBroke === true,
-        ).length,
-        plaqueCount,
-        chipMeshCount,
-      };
-    },
     dispose() {
       disposed = true;
       canvas.removeEventListener("webglcontextlost", onContextLost, false);
@@ -1580,24 +1157,22 @@ export function createTable3DScene(
       avatarSlots.clear();
       clearGroup(community);
       clearGroup(heroGroup);
-      clearGroup(heroPropGroup);
       clearGroup(seatGroup);
       clearGroup(plateGroup);
-      clearGroup(pledgeGroup);
-      clearGroup(chipGroup);
+      chipGroup.traverse((o) => {
+        if (o instanceof THREE.InstancedMesh) o.dispose();
+      });
+      disposeProps(chipGroup);
+      chipGroup.clear();
+      stacks.dispose();
       releaseRoundTextures();
       for (const texture of sharedTextures) {
         texture.dispose();
         sharedDisposed += 1;
       }
       sharedTextures.length = 0;
-      root.remove(envGroup);
-      disposeNode(envGroup, sharedMaterials);
-      railMaterial.dispose();
-      handSkinMaterial.dispose();
-      handCuffMaterial.dispose();
-      for (const material of sharedMaterials) material.dispose();
-      sharedMaterials.clear();
+      disposeNode(root);
+      key.shadow.dispose();
       scene.clear();
       renderer.dispose();
       renderer.forceContextLoss();

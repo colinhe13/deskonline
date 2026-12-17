@@ -1,0 +1,486 @@
+/* 仅在场景就绪后启用全幅布局。回退时保留原操作栏与经典桌的尺寸和主题。 */
+.table-page:has(.table-3d.is-ready) {
+  height: 100dvh;
+  background: #171526;
+  --desk-edge: clamp(12px, 1.6vw, 28px);
+  --desk-panel: #19182bf2;
+  --desk-line: #ffffff2e;
+  --desk-gold: #ffcf74;
+  --desk-ink: #fff6e8;
+}
+.table-page:has(.table-3d.is-ready)
+  :is(
+    .table-header,
+    .action-bar,
+    .chat-toggle,
+    .hand-result-banner,
+    .reveal-bar,
+    .spectate-banner
+  ) {
+  --success: #74efd1;
+  --surface-glass: #19182bf5;
+  --surface-2: #302d43;
+  --text: #fff6e8;
+  --text-2: #d6d2e5;
+  --text-3: #cec7df;
+  --border: #ffffff26;
+  --border-strong: #ffffff42;
+  --bg-1: #403951;
+  --accent: #ffcf74;
+  --btn-solid: #ffcf74;
+  --on-solid: #201b2c;
+  background: var(--desk-panel);
+  color: var(--desk-ink);
+}
+.table-page:has(.table-3d.is-ready) .table-header {
+  padding: 6px var(--desk-edge);
+  border-bottom: 1px solid var(--desk-line);
+}
+.table-page:has(.table-3d.is-ready) .table-header .room-no {
+  color: #cdc6db;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-right: auto;
+}
+.table-page:has(.table-3d.is-ready) .room-no::before {
+  content: "♠  DeskOnline";
+  font:
+    bold 21px Georgia,
+    serif;
+  letter-spacing: -0.04em;
+  color: var(--desk-gold);
+}
+.table-page:has(.table-3d.is-ready) .table-main {
+  padding: 0;
+  min-width: 0;
+  align-items: stretch;
+}
+.table-page:has(.table-3d.is-ready) .table-surface {
+  height: auto;
+}
+.table-page.has-action-bar:has(.table-3d.is-ready) .table-body {
+  padding-bottom: 0;
+}
+.table-page:has(.table-3d.is-ready) .chat-toggle {
+  border: 1px solid var(--desk-line);
+  right: var(--desk-edge);
+}
+.table-page:has(.table-3d.is-ready) .action-bar {
+  position: relative;
+  flex: none;
+  max-height: 44dvh;
+  overflow: auto;
+  gap: 7px;
+  padding-top: 9px;
+  border-color: var(--desk-line);
+  box-shadow: 0 -8px 30px #100b2330;
+}
+.table-page:has(.table-3d.is-ready) .action-bar .actions .action-btn {
+  background: #353246;
+  color: #fff6e8;
+  border: 1px solid var(--desk-line);
+  border-radius: 14px;
+  font-size: clamp(12px, 1.3vw, 16px);
+  font-weight: 650;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+.table-page:has(.table-3d.is-ready) .action-bar .actions .btn-call {
+  background: var(--desk-gold);
+  color: #201b2c;
+}
+.table-page:has(.table-3d.is-ready) .action-bar .actions .btn-raise {
+  color: #7ce6c7;
+  border-color: #74efd199;
+  background: #184139;
+}
+.table-page:has(.table-3d.is-ready) .action-bar .actions .btn-pledge {
+  color: #dac8ff;
+}
+.table-page:has(.table-3d.is-ready) .actions button:hover:not(:disabled) {
+  filter: brightness(1.18);
+}
+.table-page:has(.table-3d.is-ready) .turn-status {
+  color: var(--desk-gold);
+}
+.table-page:has(.table-3d.is-ready) .action-bar .raise-panel {
+  gap: 6px;
+}
+@media (min-width: 1080px) and (min-height: 501px) {
+  .table-page:has(.table-3d.is-ready)
+    .action-bar:not(:has(.pledge-panel)):has(.raise-panel) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+    align-items: center;
+    column-gap: 2.5vw;
+    padding-inline: 3vw;
+  }
+  .table-page:has(.table-3d.is-ready) .raise-panel {
+    grid-column: 1;
+    grid-row: 1/3;
+  }
+  .table-page:has(.table-3d.is-ready) .action-bar .turn-status {
+    grid-column: 2;
+    align-self: end;
+  }
+  .table-page:has(.table-3d.is-ready) .action-bar .actions {
+    grid-column: 2;
+    align-self: start;
+  }
+  .table-page:has(.table-3d.is-ready) .action-bar .actions .action-btn {
+    padding-inline: 4px;
+    min-height: 50px;
+  }
+}
+.table-3d.is-ready::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(#130d2645, transparent 21%, transparent 75%, #100b238a),
+    radial-gradient(ellipse, transparent 56%, #150c2629);
+}
+.table-3d :is(.hero-info, .desk-info, .roster-trigger, .roster) {
+  color: var(--desk-ink, #fff6e8);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.table-3d :is(.hero-info, .desk-info button, .roster-trigger, .roster) {
+  border-radius: 20px;
+  background: #19182bef;
+  border: 1px solid #ffffff35;
+  box-shadow: 0 6px 16px #0c09211c;
+}
+.table-3d .hero-info,
+.table-3d .desk-info {
+  position: absolute;
+  z-index: 3;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.table-3d .hero-info {
+  left: var(--desk-edge, 12px);
+  padding: 10px 16px;
+  pointer-events: none;
+}
+.table-3d .hero-info small {
+  display: block;
+  color: #ccc6df;
+  font-size: 12px;
+}
+.table-3d .hero-info strong {
+  font-size: 20px;
+}
+.table-3d .dealer {
+  border-radius: 50%;
+  color: #19182b;
+  background: #ffcf74;
+  font-weight: 800;
+  width: 32px;
+  text-align: center;
+  line-height: 32px;
+}
+.table-3d .desk-info {
+  left: 50%;
+  transform: translateX(-50%);
+  justify-content: center;
+  pointer-events: none;
+}
+.table-3d .desk-info button,
+.table-3d .roster-trigger {
+  min-height: 42px;
+  padding: 0 13px;
+  color: #fff6e8;
+  pointer-events: auto;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.table-3d .desk-info button {
+  max-width: 200px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  color: #74efd1;
+}
+.table-3d .mini-board {
+  display: flex;
+  gap: 3px;
+}
+.table-3d .mini-board span {
+  display: grid;
+  place-items: center;
+  padding: 0 4px;
+  min-width: 30px;
+  height: 41px;
+  color: #141221;
+  background: #fff9e9;
+  border-radius: 5px;
+  font-weight: 800;
+}
+.table-3d .mini-board span.red {
+  color: #bd1633;
+}
+.table-3d .roster {
+  position: absolute;
+  top: 62px;
+  left: 12px;
+  z-index: 35;
+  width: min(360px, calc(100% - 24px));
+  max-height: calc(100% - 75px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 8px 14px;
+}
+.table-3d .roster button {
+  color: inherit;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  min-height: 44px;
+}
+.table-3d .roster header,
+.table-3d .seat-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  border-bottom: 1px solid #ffffff20;
+}
+.table-3d .seat-row button:first-child {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.table-3d .seat-row small {
+  color: #ffcf74;
+}
+.table-3d .roster button:disabled {
+  cursor: default;
+}
+.table-3d .seat-row.acting,
+.table-3d .roster button:hover:not(:disabled) {
+  color: #74efd1;
+}
+@media (max-width: 768px) {
+  .table-page:has(.table-3d.is-ready) .room-no::before {
+    font-size: 16px;
+  }
+  .table-page:has(.table-3d.is-ready) .table-header .room-no {
+    gap: 6px;
+    font-size: 11px;
+  }
+  .table-3d .roster-trigger {
+    padding: 0 9px;
+    font-size: 12px;
+  }
+  .table-3d .hero-info {
+    gap: 6px;
+    padding: 7px 11px;
+    bottom: 10px;
+    font-size: 12px;
+  }
+  .table-3d .hero-info strong {
+    font-size: 15px;
+  }
+  .table-3d .desk-info {
+    bottom: 70px;
+    gap: 4px;
+    max-width: 96%;
+    flex-wrap: wrap;
+  }
+  .table-3d .desk-info button {
+    font-size: 12px;
+    min-height: 34px;
+  }
+  .table-3d .mini-board {
+    order: -1;
+    flex-basis: 100%;
+    justify-content: center;
+  }
+  .table-3d .mini-board span {
+    height: 30px;
+    font-size: 12px;
+  }
+  .table-page:has(.table-3d.is-ready) .action-bar .actions {
+    gap: 5px;
+  }
+  .table-page:has(.table-3d.is-ready) .actions .btn-pledge,
+  .table-page:has(.table-3d.is-ready) .actions .btn-fold {
+    flex: 0.65;
+  }
+}
+@media (max-width: 440px) {
+  .table-page:has(.table-3d.is-ready) .room-no::before {
+    content: "♠";
+  }
+}
+
+.table-page.has-action-bar:has(.table-3d.is-ready) {
+  --chat-offset: calc(var(--actionbar-h, 145px) + 36px);
+}
+.table-page:has(.table-3d.is-ready) .shop-btn .btn-label {
+  display: inline;
+  font-size: 12px;
+}
+/* 横屏时将操作区留在右手侧，避免把牌桌和动作按钮挤出视口。 */
+@media (max-height: 500px) and (min-width: 560px) {
+  .table-page:has(.table-3d.is-ready) .table-header {
+    padding-block: 2px;
+  }
+  .table-page.has-action-bar:has(.table-3d.is-ready) {
+    --side: clamp(212px, 34vw, 316px);
+    --chat-offset: 7px;
+  }
+  .table-page.has-action-bar:has(.table-3d.is-ready) .table-body {
+    padding-right: var(--side);
+  }
+  .table-page.has-action-bar:has(.table-3d.is-ready)
+    :is(.chat-toggle, .chat-container) {
+    right: calc(var(--side) + 8px);
+    max-width: calc(100vw - var(--side) - 12px);
+  }
+  .table-page:has(.table-3d.is-ready) .action-bar {
+    position: fixed;
+    top: 49px;
+    left: auto;
+    width: var(--side);
+    max-height: none;
+    gap: 7px;
+    padding: 10px 8px max(6px, env(safe-area-inset-bottom));
+    border-left: 1px solid var(--desk-line);
+  }
+  .table-page:has(.table-3d.is-ready) .action-bar .presets {
+    flex-wrap: nowrap;
+    overflow: auto;
+    justify-content: start;
+  }
+  .table-page:has(.table-3d.is-ready) .presets .action-btn {
+    flex: none;
+    padding-inline: 7px;
+  }
+  .table-page:has(.table-3d.is-ready) .raise-control input[type="number"] {
+    width: 86px;
+    padding-inline: 3px;
+  }
+  .table-page:has(.table-3d.is-ready) .action-bar .actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .table-page:has(.table-3d.is-ready) .actions .action-btn {
+    padding: 4px;
+  }
+  .table-3d .hero-info {
+    padding: 4px 8px;
+    font-size: 11px;
+    bottom: 6px;
+    left: 8px;
+  }
+  .table-3d .hero-info strong {
+    font-size: 14px;
+  }
+  .table-3d .desk-info {
+    bottom: 8px;
+    flex-wrap: nowrap;
+    gap: 3px;
+  }
+  .table-3d .desk-info button {
+    display: none;
+  }
+  .table-3d .mini-board span {
+    height: 30px;
+    min-width: 23px;
+    font-size: 12px;
+  }
+  .table-3d.is-ready .table-3d-hud {
+    top: 5px;
+    left: 6px;
+    right: auto;
+    gap: 4px;
+  }
+  .table-3d.is-ready .hud-hint {
+    display: none;
+  }
+  .table-3d.is-ready :is(.hud-btn, .roster-trigger) {
+    min-height: 36px;
+    padding: 0 6px;
+    font-size: 12px;
+  }
+  .table-3d.is-ready .table-3d-status {
+    top: 8px;
+    left: auto;
+    right: 6px;
+    font-size: 11px;
+    padding: 6px 7px;
+    gap: 5px;
+  }
+  .table-3d.is-ready .t3d-status-item {
+    gap: 3px;
+    padding-left: 2px;
+  }
+  .table-3d.is-ready .t3d-status-label {
+    display: none;
+  }
+}
+@media (max-height: 500px) and (min-width: 560px) and (max-width: 730px) {
+  .table-page.has-action-bar .table-3d.is-ready .table-3d-status {
+    top: 44px;
+    left: 6px;
+    right: auto;
+  }
+  .table-page.has-action-bar .table-3d .desk-info {
+    bottom: 62px;
+  }
+}
+.table-3d .try-on {
+  background: transparent;
+  color: #ffcf74;
+  border: 1px solid #ffcf7480;
+  border-radius: 14px;
+  min-height: 36px;
+  padding: 4px 10px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.table-page:has(.table-3d .fitting) .chat-toggle {
+  visibility: hidden;
+}
+.table-3d .hero-info {
+  max-width: calc(100% - 118px);
+  flex-wrap: wrap;
+}
+
+/* 将分奖结果放进页头和牌桌之间，保留全桌、看牌及主动亮牌入口。 */
+.table-page:has(.table-3d.is-ready) .hand-result-banner {
+  position: relative;
+  top: auto;
+  flex: none;
+  width: 100%;
+  max-height: 20dvh;
+  padding-block: 6px;
+  border-radius: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.table-page:has(.table-3d.is-ready) .table-body {
+  order: 1;
+}
+.table-page:has(.table-3d.is-ready) :is(.reveal-bar, .action-bar) {
+  order: 2;
+}
+.table-page:has(.table-3d.is-ready) .reveal-bar {
+  position: relative;
+  flex: none;
+}
+.table-page:has(.table-3d.is-ready) :is(.banner-main, .banner-comparison) {
+  gap: 4px 12px;
+}

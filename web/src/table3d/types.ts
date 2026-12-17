@@ -1,6 +1,10 @@
 import type { WebGLRenderer } from "three";
-import type { PokerCard, PledgedItemInPot } from "../stores/game";
 import type { EquippedItemView } from "../stores/economy";
+import type {
+  PokerCard,
+  PledgedItemInPot,
+  HandResultInfo,
+} from "../stores/game";
 
 /** 座位朝向与位置（桌心为原点，Y 向上，本人位于正 Z）。 */
 export interface SeatPose {
@@ -28,6 +32,12 @@ export interface Table3DSeat {
   folded: boolean;
   allIn: boolean;
   isDealer: boolean;
+  isSmallBlind?: boolean;
+  isBigBlind?: boolean;
+  connected?: boolean;
+  totalBet?: number;
+  pledgedValue?: number;
+  hasActed?: boolean;
   isCurrent: boolean;
   isWinner: boolean;
   isMe: boolean;
@@ -58,6 +68,8 @@ export interface Table3DModel {
   totalChipsPlusPot: number;
   myUserId?: string | null;
   pledgedItems?: PledgedItemInPot[];
+  /** 仅接收公开分配结果，牌值仍来自按身份过滤的座位。 */
+  settlement?: Pick<HandResultInfo, "winners" | "refunds" | "itemSettlements">;
 }
 
 /** 画面命中区（CSS 像素，相对画布左上角）。 */
@@ -136,6 +148,7 @@ export interface Table3DEconomyStats {
 
 export interface Table3DSceneHandle {
   update(model: Table3DModel): void;
+  preview?(seat: Table3DSeat | null): void;
   setCamera(state: Table3DCameraState): void;
   /** 每次渲染后可供点击命中的座位投影坐标。 */
   hitAnchors(): SeatAnchor[];

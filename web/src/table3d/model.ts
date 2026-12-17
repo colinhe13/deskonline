@@ -12,10 +12,17 @@ export interface Table3DModelInput {
   myUserId: string | null;
   mySeatIndex: number | null;
   pot: number;
+  players?: ReadonlyArray<{
+    userId: string;
+    totalBet: number;
+    pledgedValue?: number;
+    hasActed?: boolean;
+  }>;
   phase: string;
   handNumber: number;
   communityCards: Table3DCard[];
   pledgedItems?: PledgedItemInPot[];
+  settlement?: Table3DModel["settlement"] | null;
   isSeatSelectable(seat: {
     userId: string | null;
     pendingReservation?: unknown;
@@ -74,8 +81,15 @@ export function buildTable3DModel(input: Table3DModelInput): Table3DModel {
       continue;
     }
     const isMe = !!seat.userId && seat.userId === input.myUserId;
+    const player = input.players?.find((p) => p.userId === seat.userId);
     seats.push({
       seatIndex,
+      connected: seat.connected,
+      isSmallBlind: seat.isSmallBlind,
+      isBigBlind: seat.isBigBlind,
+      totalBet: player?.totalBet,
+      pledgedValue: player?.pledgedValue,
+      hasActed: player?.hasActed,
       relativeIndex,
       pose,
       userId: seat.userId,
@@ -118,6 +132,14 @@ export function buildTable3DModel(input: Table3DModelInput): Table3DModel {
     })),
     seats,
     totalChipsPlusPot,
+    settlement:
+      input.phase === "settled" && input.settlement
+        ? {
+            winners: input.settlement.winners,
+            refunds: input.settlement.refunds,
+            itemSettlements: input.settlement.itemSettlements,
+          }
+        : undefined,
     myUserId: input.myUserId,
     pledgedItems: (input.pledgedItems ?? []).map((item) => ({ ...item })),
   };

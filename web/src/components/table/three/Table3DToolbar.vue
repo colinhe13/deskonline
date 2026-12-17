@@ -13,8 +13,12 @@
         type="button"
         class="hud-btn hud-peek"
         :class="{ 'is-active': peeking }"
-        :disabled="!ready"
+        :disabled="!ready || !canPeek"
         :aria-pressed="peeking"
+        @keydown.space.prevent="$emit('peek-start')"
+        @keyup.space.prevent="$emit('peek-end')"
+        @blur="$emit('peek-end')"
+        @contextmenu.prevent
         @pointerdown.prevent="$emit('peek-start')"
         @pointerup="$emit('peek-end')"
         @pointercancel="$emit('peek-end')"
@@ -24,6 +28,7 @@
       </button>
     </div>
     <div class="hud-group">
+      <slot />
       <button
         type="button"
         class="hud-btn hud-classic"
@@ -32,7 +37,7 @@
         经典桌
       </button>
     </div>
-    <p class="hud-hint">拖动画面转头 · Home 回正</p>
+    <p class="hud-hint">按住拖动转头 · Home 回正</p>
   </div>
 </template>
 
@@ -40,6 +45,7 @@
 defineProps<{
   ready: boolean;
   peeking: boolean;
+  canPeek: boolean;
 }>();
 
 defineEmits<{
@@ -69,13 +75,13 @@ defineEmits<{
   pointer-events: auto;
 }
 .hud-btn {
-  min-height: 40px;
+  min-height: 42px;
   min-width: 44px;
   padding: 0 12px;
-  border-radius: var(--radius-md, 10px);
-  border: 1px solid var(--border, #3a4258);
-  background: var(--surface-glass, rgba(20, 24, 38, 0.82));
-  color: var(--text, #f7f3ea);
+  border-radius: 22px;
+  border: 1px solid #ffffff38;
+  background: #19182be8;
+  color: #fff6e8;
   font-size: var(--fs-sm, 0.8125rem);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
@@ -88,7 +94,7 @@ defineEmits<{
   border-color: var(--border-strong, #6b7899);
 }
 .hud-btn:disabled {
-  opacity: 0.45;
+  color: #b6acbd;
   cursor: default;
 }
 .hud-btn.is-active {
@@ -107,14 +113,45 @@ defineEmits<{
 }
 @media (max-width: 768px) {
   .table-3d-hud {
+    justify-content: space-between;
     left: 8px;
     bottom: auto;
     top: 8px;
     right: 8px;
     gap: 6px;
   }
+  .hud-btn {
+    padding: 0 10px;
+    font-size: 12px;
+  }
   .hud-hint {
     display: none;
+  }
+}
+.hud-peek {
+  user-select: none;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+.hud-peek:not(:disabled) {
+  background: #ffcf74;
+  color: #19182b;
+  font-weight: 700;
+}
+.hud-peek.is-active:not(:disabled) {
+  background: #74efd1;
+}
+@media (max-width: 980px) {
+  .hud-hint {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  .hud-btn {
+    padding: 0 6px;
+  }
+  .hud-group {
+    gap: 3px;
   }
 }
 </style>
