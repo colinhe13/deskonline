@@ -34,8 +34,6 @@ export interface AiAccountOption {
   displayName: string;
   styleLabel: string;
   available: boolean;
-  minTotalAssets?: number;
-  unlocked?: boolean;
 }
 
 export interface RoomDetail {

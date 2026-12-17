@@ -103,7 +103,7 @@ function mountSurface(overrides: { bet?: number; room?: RoomDetail } = {}) {
       pokerState: pokerState(overrides.bet ?? 0),
       myUserId: "host",
       handResult: null,
-      isViewerHost: true,
+      canManageAi: true,
     },
   });
 }

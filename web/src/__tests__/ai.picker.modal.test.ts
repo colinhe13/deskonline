@@ -42,33 +42,30 @@ describe("AiPickerModal", () => {
     expect(wrapper.findAll(".ai-option")[1].attributes("disabled")).toBe("");
   });
 
-  it("disables locked accounts and shows their asset threshold", () => {
-    const withThresholds: AiAccountOption[] = [
+  it("shows no asset threshold and keeps every unseated AI selectable", () => {
+    const mixed: AiAccountOption[] = [
       {
         username: "AI_XiaoMei",
         displayName: "疯狂型",
         styleLabel: "MANIAC",
         available: true,
-        minTotalAssets: 0,
-        unlocked: true,
       },
       {
         username: "AI_AQiang",
         displayName: "均衡型",
         styleLabel: "BALANCED",
-        available: true,
-        minTotalAssets: 2_000_000,
-        unlocked: false,
+        available: false,
       },
     ];
-    const wrapper = mount(AiPickerModal, { props: { options: withThresholds } });
+    const wrapper = mount(AiPickerModal, { props: { options: mixed } });
     const buttons = wrapper.findAll(".ai-option");
 
     expect(buttons[0].attributes("disabled")).toBeUndefined();
-    expect(buttons[0].text()).toContain("无门槛");
+    expect(buttons[0].text()).toContain("可添加");
+    expect(buttons[0].text()).not.toContain("门槛");
     expect(buttons[1].attributes("disabled")).toBe("");
-    expect(buttons[1].text()).toContain("门槛 2,000,000");
-    expect(buttons[1].text()).toContain("需总资产 2,000,000");
+    expect(buttons[1].text()).toContain("已在本桌");
+    expect(wrapper.text()).not.toContain("总资产");
   });
 
   it("emits the selected account name and close event", async () => {

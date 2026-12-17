@@ -306,6 +306,45 @@ describe("A3 房间页真实容器：空位菜单与移座", () => {
     ]);
     wrapper.unmount();
   });
+  it("非房主在座玩家也能打开添加 AI、点空位加 AI 和移除 AI", async () => {
+    const room = roomWith(
+      {
+        0: { userId: "host", username: "房主", chips: 750 },
+        1: { userId: "bob", username: "Bob", chips: 750 },
+        3: { userId: "ai1", username: "小智", chips: 500, isAi: true },
+      },
+      { status: "waiting" },
+    );
+    const { wrapper, sock, mark } = await openTable({ room, myUserId: "bob" });
+
+    expect(wrapper.find(".add-ai-btn").exists()).toBe(true);
+
+    await seatAt(wrapper, 5).trigger("click");
+    await nextTick();
+    expect(wrapper.text()).toContain("6 号座位");
+    const addAiMenuItem = wrapper
+      .findAll(".modal-overlay button")
+      .find((candidate) => candidate.text().includes("添加 AI"));
+    expect(addAiMenuItem).toBeTruthy();
+    await addAiMenuItem!.trigger("click");
+    await nextTick();
+    const beforeAdd = mark();
+    await wrapper.findAll(".ai-option")[0].trigger("click");
+    await nextTick();
+    expect(sentAfter(sock, beforeAdd)).toEqual([
+      { type: "ai:add", payload: { aiUsername: "AI_XiaoZhi", seatIndex: 5 } },
+    ]);
+
+    await seatAt(wrapper, 3).find(".avatar").trigger("click");
+    await nextTick();
+    expect(wrapper.text()).toContain("移除 AI");
+    const beforeRemove = mark();
+    await clickText(wrapper, "移除 AI");
+    expect(sentAfter(sock, beforeRemove)).toEqual([
+      { type: "ai:remove", payload: { targetUserId: "ai1" } },
+    ]);
+    wrapper.unmount();
+  });
 });
 
 describe("A3 观战者：入座、预约与取消", () => {

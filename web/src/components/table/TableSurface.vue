@@ -10,7 +10,7 @@
         :poker-state="pokerState"
         :my-user-id="myUserId"
         :hand-result="handResult"
-        :is-viewer-host="isViewerHost"
+        :can-manage-ai="canManageAi"
         @sit="(seatIndex) => emit('sit', seatIndex)"
         @show-profile="(userId) => emit('show-profile', userId)"
       />
@@ -77,7 +77,7 @@ const props = defineProps<{
   pokerState: PokerState | null;
   myUserId: string | null;
   handResult: HandResultInfo | null;
-  isViewerHost?: boolean;
+  canManageAi?: boolean;
   /** 抽屉/建议/弹窗打开：3D 侧据此释放指针捕获，避免抢焦点。 */
   overlayOpen?: boolean;
 }>();

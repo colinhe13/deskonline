@@ -7,15 +7,12 @@ import {
   addPoints,
   createBuyInHold,
   deductPoints,
-  getPoints,
   refundBuyInHold,
   settleBuyInHold,
   updateBuyInHoldAmount,
 } from "../points/points.service.js";
-import { getAiMinTotalAssets } from "../economy/catalog.js";
 import { getSeatEconomy } from "../economy/economy.cache.js";
 import {
-  getUserAssetSummary,
   listAiOwnedItemsForPledge,
   pledgeItemsForHand,
   recoverUnsettledPledgedItems,
@@ -1470,14 +1467,11 @@ export class LobbyHandler {
         isBroke: cached?.isBroke ?? false,
       };
     });
-    const hostCached = room.hostId
-      ? getSeatEconomy(room.hostId)
-      : undefined;
     return {
       room: { ...detail, seats },
       // Same human-only filter as broadcastProfiles.
       profiles: profileStore.getViews(room.id).filter((v) => !v.isAi),
-      aiOptions: listAiAccountOptions(room, hostCached?.totalAssets),
+      aiOptions: listAiAccountOptions(room),
     };
   }
 
@@ -2707,27 +2701,13 @@ export class LobbyHandler {
   }
 
   // ------------------------------------------------------------------
-  // AI management (host-only)
+  // AI management (any seated player)
   // ------------------------------------------------------------------
 
   private async handleAddAi(userId: string, payload: unknown) {
     const room = roomManager.findRoomByPlayer(userId);
     if (!room) return;
 
-    if (room.hostId !== userId) {
-      this.gateway.sendToUser(userId, "room:error", {
-        code: "NOT_HOST",
-        message: "只有房主可以添加 AI",
-      });
-      return;
-    }
-    if (room.aiSeats().length >= config.aiMaxPerRoom) {
-      this.gateway.sendToUser(userId, "room:error", {
-        code: "AI_LIMIT_REACHED",
-        message: `每桌最多只能添加 ${config.aiMaxPerRoom} 名 AI 玩家`,
-      });
-      return;
-    }
     if (room.isFull) {
       this.gateway.sendToUser(userId, "room:error", {
         code: "ROOM_FULL",
@@ -2780,29 +2760,6 @@ export class LobbyHandler {
       return;
     }
 
-    const minAssets = getAiMinTotalAssets(configuredAccount.username);
-    if (minAssets > 0) {
-      const tableChips = this.getTableChipsByUserId().get(userId) ?? 0;
-      let hostTotalAssets: number;
-      try {
-        const summary = await getUserAssetSummary(userId, tableChips);
-        hostTotalAssets = summary.totalAssets;
-      } catch {
-        try {
-          hostTotalAssets = (await getPoints(userId)) + tableChips;
-        } catch {
-          hostTotalAssets = tableChips;
-        }
-      }
-      if (hostTotalAssets < minAssets) {
-        this.gateway.sendToUser(userId, "room:error", {
-          code: "AI_LOCKED",
-          message: `总资产需达到 ${minAssets.toLocaleString("en-US")} 才可添加 ${configuredAccount.username}`,
-        });
-        return;
-      }
-    }
-
     room.addPlayer(account.id, account.username, true, parsed.data.seatIndex);
     try {
       await deductPoints(account.id, room.settings.minBuyIn);
@@ -2826,14 +2783,6 @@ export class LobbyHandler {
   private async handleRemoveAi(userId: string, payload: unknown) {
     const room = roomManager.findRoomByPlayer(userId);
     if (!room) return;
-
-    if (room.hostId !== userId) {
-      this.gateway.sendToUser(userId, "room:error", {
-        code: "NOT_HOST",
-        message: "只有房主可以移除 AI",
-      });
-      return;
-    }
 
     const p = payload as { targetUserId?: string };
     const targetId = p?.targetUserId;

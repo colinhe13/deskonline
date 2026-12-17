@@ -18,7 +18,6 @@ export const config = {
   aiSummaryTimeoutMs: parseInt(process.env.AI_SUMMARY_TIMEOUT_MS || "4000", 10),
   aiAccounts:
     process.env.AI_ACCOUNTS || "AI_XiaoZhi,AI_LaoWang,AI_XiaoMei,AI_AQiang",
-  aiMaxPerRoom: parseInt(process.env.AI_MAX_PER_ROOM || "2", 10),
   aiProfileMinHands: parseInt(process.env.AI_PROFILE_MIN_HANDS || "5", 10),
   aiProfileSummaryWindow: parseInt(
     process.env.AI_PROFILE_SUMMARY_WINDOW || "10",

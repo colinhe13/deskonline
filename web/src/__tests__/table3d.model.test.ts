@@ -101,7 +101,7 @@ function modelFor(input: StepInput): Table3DModel {
     pokerState,
     myUserId: "me",
     handResult: null,
-    isViewerHost: false,
+    canManageAi: false,
   }) as TablePresentationSource;
   const { mergedSeats, isSeatSelectable } = useTablePresentation(source);
   return buildTable3DModel({
@@ -338,7 +338,7 @@ describe("B 九座稀疏快照与空位占位", () => {
       pokerState: null,
       myUserId: "me",
       handResult: null,
-      isViewerHost: false,
+      canManageAi: false,
     }) as TablePresentationSource;
     const { mergedSeats, isSeatSelectable } = useTablePresentation(source);
     const model = buildTable3DModel({

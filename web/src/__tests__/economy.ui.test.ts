@@ -4,14 +4,12 @@ import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import ShopInventoryModal from "../components/economy/ShopInventoryModal.vue";
 import PlayerSeat from "../components/table/PlayerSeat.vue";
-import AiPickerModal from "../components/table/AiPickerModal.vue";
 import {
   useEconomyStore,
   type AssetSummary,
   type CatalogItem,
   type InventoryItem,
 } from "../stores/economy";
-import type { AiAccountOption } from "../stores/game";
 import { useAuthStore } from "../stores/auth";
 
 const CATALOG: CatalogItem[] = [
@@ -279,38 +277,5 @@ describe("PlayerSeat economy presentation", () => {
 
     expect(wrapper.find(".player-seat").classes()).toContain("broke");
     expect(wrapper.find(".broke-badge").text()).toBe("吃土中");
-  });
-});
-
-describe("AiPickerModal asset thresholds", () => {
-  it("disables locked AI options and shows their required total assets", () => {
-    const options: AiAccountOption[] = [
-      {
-        username: "AI_XiaoMei",
-        displayName: "疯狂型",
-        styleLabel: "MANIAC",
-        available: true,
-        minTotalAssets: 0,
-        unlocked: true,
-      },
-      {
-        username: "AI_LaoWang",
-        displayName: "松凶",
-        styleLabel: "LAG",
-        available: true,
-        minTotalAssets: 600_000,
-        unlocked: false,
-      },
-    ];
-    const wrapper = mount(AiPickerModal, { props: { options } });
-    const buttons = wrapper.findAll(".ai-option");
-
-    expect(buttons[0].attributes("disabled")).toBeUndefined();
-    expect(buttons[0].text()).toContain("无门槛");
-    expect(buttons[0].text()).toContain("可添加");
-
-    expect(buttons[1].attributes("disabled")).toBe("");
-    expect(buttons[1].text()).toContain("门槛 600,000");
-    expect(buttons[1].text()).toContain("需总资产 600,000");
   });
 });

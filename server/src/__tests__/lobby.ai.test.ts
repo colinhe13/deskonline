@@ -323,11 +323,13 @@ describe("lobby AI lifecycle", () => {
       ).toBe(true);
     });
 
-    it("rejects non-host", async () => {
+    it("allows any seated player (not only the host) to add an AI", async () => {
       await joinAndConfirm("h1", "alice");
       await joinAndConfirm("h2", "bob");
-      await handler.handleMessage("h2", "bob", "ai:add", {});
-      expect(room.aiSeats()).toHaveLength(0);
+      await handler.handleMessage("h2", "bob", "ai:add", {
+        aiUsername: "AI_XiaoZhi",
+      });
+      expect(room.aiSeats().map((s) => s.username)).toEqual(["AI_XiaoZhi"]);
       expect(
         gateway.sent.some(
           (m) =>
@@ -335,7 +337,7 @@ describe("lobby AI lifecycle", () => {
             m.type === "room:error" &&
             (m.payload as { code: string }).code === "NOT_HOST",
         ),
-      ).toBe(true);
+      ).toBe(false);
     });
 
     it("publishes only active accounts and marks occupied choices", async () => {
@@ -349,9 +351,9 @@ describe("lobby AI lifecycle", () => {
         }
       ).aiOptions;
       expect(beforeOptions.map((option) => option.username)).toEqual([
-        "AI_XiaoMei",
-        "AI_LaoWang",
         "AI_XiaoZhi",
+        "AI_LaoWang",
+        "AI_XiaoMei",
         "AI_AQiang",
       ]);
       expect(beforeOptions).not.toEqual(
@@ -375,8 +377,6 @@ describe("lobby AI lifecycle", () => {
         displayName: "松凶",
         styleLabel: "LAG",
         available: false,
-        minTotalAssets: 600000,
-        unlocked: true,
       });
     });
 
@@ -461,25 +461,23 @@ describe("lobby AI lifecycle", () => {
       room.settings.maxPlayers = 9;
     });
 
-    it("rejects a third AI once the per-room limit is reached", async () => {
+    it("has no per-room AI cap: fills seats with AI until only the table capacity limits it", async () => {
       await joinAndConfirm("h1", "alice");
-      await addAiAs("h1");
-      await addAiAs("h1");
-      expect(room.aiSeats()).toHaveLength(2);
-      vi.mocked(deductPoints).mockClear();
-      gateway.sent.length = 0;
+      for (const username of TEST_AI_ACCOUNTS) {
+        await addAiAs("h1", username);
+      }
 
-      await addAiAs("h1");
-
-      expect(room.aiSeats()).toHaveLength(2);
-      expect(deductPoints).not.toHaveBeenCalled();
+      expect(room.aiSeats()).toHaveLength(4);
+      expect(room.aiSeats().map((s) => s.username).sort()).toEqual(
+        [...TEST_AI_ACCOUNTS].sort(),
+      );
       expect(
         gateway.sent.some(
           (m) =>
             m.type === "room:error" &&
             (m.payload as { code: string }).code === "AI_LIMIT_REACHED",
         ),
-      ).toBe(true);
+      ).toBe(false);
     });
 
     it("frees a slot when an AI is removed, allowing a new one", async () => {
@@ -534,7 +532,7 @@ describe("lobby AI lifecycle", () => {
     });
   });
 
-  describe("AI total-asset gating", () => {
+  describe("AI 添加不设资产门槛", () => {
     function mockHostAssets(points: number) {
       vi.mocked(prisma.user.findUnique).mockResolvedValue({
         id: "h1",
@@ -549,8 +547,8 @@ describe("lobby AI lifecycle", () => {
       } as never);
     }
 
-    it("locks higher-tier AI below threshold, advertises sorted options, and permits AI_XiaoMei", async () => {
-      mockHostAssets(500_000);
+    it("advertises all pool AI without lock state or thresholds", async () => {
+      mockHostAssets(0);
       await joinAndConfirm("h1", "alice");
 
       const stateMsg = gateway.sent
@@ -558,96 +556,30 @@ describe("lobby AI lifecycle", () => {
         .slice(-1)[0];
       const options = (
         stateMsg!.payload as {
-          aiOptions: {
-            username: string;
-            minTotalAssets: number;
-            unlocked: boolean;
-          }[];
+          aiOptions: Record<string, unknown>[];
         }
       ).aiOptions;
 
-      expect(options.map((o) => o.username)).toEqual([
-        "AI_XiaoMei",
-        "AI_LaoWang",
-        "AI_XiaoZhi",
-        "AI_AQiang",
-      ]);
-      expect(options).toEqual([
-        expect.objectContaining({
-          username: "AI_XiaoMei",
-          minTotalAssets: 0,
-          unlocked: true,
-        }),
-        expect.objectContaining({
-          username: "AI_LaoWang",
-          minTotalAssets: 600_000,
-          unlocked: false,
-        }),
-        expect.objectContaining({
-          username: "AI_XiaoZhi",
-          minTotalAssets: 1_000_000,
-          unlocked: false,
-        }),
-        expect.objectContaining({
-          username: "AI_AQiang",
-          minTotalAssets: 2_000_000,
-          unlocked: false,
-        }),
-      ]);
-
-      await addAiAs("h1", "AI_XiaoMei");
-      expect(room.aiSeats().map((s) => s.username)).toContain("AI_XiaoMei");
-
-      vi.mocked(deductPoints).mockClear();
-      gateway.sent.length = 0;
-      await addAiAs("h1", "AI_LaoWang");
-
-      expect(
-        room.aiSeats().some((s) => s.username === "AI_LaoWang"),
-      ).toBe(false);
-      expect(deductPoints).not.toHaveBeenCalled();
-      expect(
-        gateway.sent.find(
-          (m) => m.type === "room:error" && m.userId === "h1",
-        )?.payload,
-      ).toEqual({
-        code: "AI_LOCKED",
-        message: "总资产需达到 600,000 才可添加 AI_LaoWang",
-      });
+      expect(options.map((o) => o.username)).toEqual(TEST_AI_ACCOUNTS);
+      for (const option of options) {
+        expect(option).not.toHaveProperty("unlocked");
+        expect(option).not.toHaveProperty("minTotalAssets");
+      }
     });
 
-    it("unlocks and allows adding all four AI options at 2,000,000 total assets", async () => {
-      mockHostAssets(2_000_000);
+    it("lets a low-asset player add the previously locked high-tier AI", async () => {
+      mockHostAssets(0);
       await joinAndConfirm("h1", "alice");
 
-      const stateMsg = gateway.sent
-        .filter((m) => m.type === "room:state")
-        .slice(-1)[0];
-      const options = (
-        stateMsg!.payload as {
-          aiOptions: { username: string; unlocked: boolean }[];
-        }
-      ).aiOptions;
-      expect(options.every((o) => o.unlocked)).toBe(true);
-
-      const originalLimit = config.aiMaxPerRoom;
-      config.aiMaxPerRoom = 4;
-      try {
-        for (const username of [
-          "AI_XiaoMei",
-          "AI_LaoWang",
-          "AI_XiaoZhi",
-          "AI_AQiang",
-        ]) {
-          await addAiAs("h1", username);
-        }
-      } finally {
-        config.aiMaxPerRoom = originalLimit;
-      }
-
-      expect(room.aiSeats().map((s) => s.username).sort()).toEqual(
-        ["AI_XiaoMei", "AI_LaoWang", "AI_XiaoZhi", "AI_AQiang"].sort(),
-      );
+      await addAiAs("h1", "AI_AQiang");
+      expect(room.aiSeats().map((s) => s.username)).toEqual(["AI_AQiang"]);
+      expect(
+        gateway.sent.some(
+          (m) =>
+            m.type === "room:error" &&
+            (m.payload as { code: string }).code === "AI_LOCKED",
+        ),
+      ).toBe(false);
     });
   });
 
@@ -690,6 +622,27 @@ describe("lobby AI lifecycle", () => {
   });
 
   describe("ai:remove", () => {
+    it("allows any seated player (not only the host) to remove an AI", async () => {
+      await joinAndConfirm("h1", "alice");
+      await joinAndConfirm("h2", "bob");
+      await addAiAs("h1");
+      const aiId = room.aiSeats()[0]!.userId!;
+
+      await handler.handleMessage("h2", "bob", "ai:remove", {
+        targetUserId: aiId,
+      });
+
+      expect(room.aiSeats()).toHaveLength(0);
+      expect(
+        gateway.sent.some(
+          (m) =>
+            m.userId === "h2" &&
+            m.type === "room:error" &&
+            (m.payload as { code: string }).code === "NOT_HOST",
+        ),
+      ).toBe(false);
+    });
+
     it("removes immediately during waiting and refunds chips", async () => {
       await joinAndConfirm("h1", "alice");
       await addAiAs("h1");

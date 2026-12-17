@@ -15,7 +15,7 @@
           :is-me="seat.isMe"
           :is-current="seat.isCurrent"
           :is-winner="seat.isWinner"
-          :can-remove-ai="!!isViewerHost && !!seat.isAi"
+          :can-remove-ai="!!canManageAi && !!seat.isAi"
           :selectable="isSeatSelectable(seat)"
           @show-profile="onShowProfile(seat)"
         />
@@ -51,7 +51,7 @@ const props = defineProps<{
   pokerState: PokerState | null;
   myUserId: string | null;
   handResult: HandResultInfo | null;
-  isViewerHost?: boolean;
+  canManageAi?: boolean;
 }>();
 
 const emit = defineEmits<{

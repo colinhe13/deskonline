@@ -388,20 +388,20 @@ describe("economy service", () => {
 
     const result = await buyItem("u1", "card_guard_brass", 50_000);
 
-    expect(store.users.get("u1")!.points).toBe(499_000);
+    expect(store.users.get("u1")!.points).toBe(495_000);
     expect(result.item).toMatchObject({
       itemId: "card_guard_brass",
-      purchasePrice: 1_000,
+      purchasePrice: 5_000,
       equipped: true,
       status: "owned",
     });
-    expect(result.summary.points).toBe(499_000);
-    expect(result.summary.itemsValue).toBe(1_000);
+    expect(result.summary.points).toBe(495_000);
+    expect(result.summary.itemsValue).toBe(5_000);
     expect(result.summary.totalAssets).toBe(550_000);
     expect(store.transactions).toContainEqual({
       userId: "u1",
-      delta: -1_000,
-      balanceAfter: 499_000,
+      delta: -5_000,
+      balanceAfter: 495_000,
       type: "item_buy",
     });
   });
@@ -448,17 +448,17 @@ describe("economy service", () => {
   it("selling an owned item removes it, refunds 100% of the purchase price, and logs item_sell", async () => {
     seedUser("u1", 500_000);
     const bought = await buyItem("u1", "eyewear_aviator", 0);
-    expect(store.users.get("u1")!.points).toBe(497_500);
+    expect(store.users.get("u1")!.points).toBe(488_000);
 
     const result = await sellItem("u1", bought.item!.instanceId, 0);
 
-    expect(result.refunded).toBe(2_500);
+    expect(result.refunded).toBe(12_000);
     expect(store.users.get("u1")!.points).toBe(500_000);
     expect(store.items.has(bought.item!.instanceId)).toBe(false);
     expect(await listUserInventory("u1")).toHaveLength(0);
     expect(store.transactions).toContainEqual({
       userId: "u1",
-      delta: 2_500,
+      delta: 12_000,
       balanceAfter: 500_000,
       type: "item_sell",
     });

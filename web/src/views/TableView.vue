@@ -80,12 +80,12 @@
           <span class="btn-label">AI 建议</span>
         </button>
         <button
-          v-if="isHost"
+          v-if="!!mySeat"
           type="button"
           class="header-btn add-ai-btn header-secondary"
           title="添加 AI"
           aria-label="添加 AI"
-          :disabled="isRoomFull || aiLimitReached"
+          :disabled="isRoomFull"
           @click="addAi"
         >
           <svg
@@ -231,11 +231,11 @@
           商店
         </button>
         <button
-          v-if="isHost"
+          v-if="!!mySeat"
           type="button"
           class="more-item"
           role="menuitem"
-          :disabled="isRoomFull || aiLimitReached"
+          :disabled="isRoomFull"
           @click="addAiFromMenu"
         >
           添加 AI
@@ -322,7 +322,7 @@
           :poker-state="game.pokerState"
           :my-user-id="game.myUserId"
           :hand-result="game.handResult"
-          :is-viewer-host="isHost"
+          :can-manage-ai="!!mySeat"
           :overlay-open="tableOverlayOpen"
           @sit="handleSitDown"
           @show-profile="(uid) => (profileUserId = uid)"
@@ -443,7 +443,7 @@
         v-if="emptySeatMenuIndex !== null"
         :seat-index="emptySeatMenuIndex"
         :can-sit="!isSpectator"
-        :can-add-ai="!isRoomFull && !aiLimitReached"
+        :can-add-ai="!isRoomFull"
         @close="emptySeatMenuIndex = null"
         @sit="sitAtMenuSeat"
         @add-ai="addAiAtMenuSeat"
@@ -479,7 +479,7 @@
         :username="profileSeat.username ?? profileUserId"
         :is-ai="!!profileSeat.isAi"
         :profile="profileView"
-        :can-remove="isHost && !!profileSeat.isAi"
+        :can-remove="!!mySeat && !!profileSeat.isAi"
         :pending-leave="!!profileSeat.pendingLeave"
         @close="profileUserId = null"
         @remove="removeAiFromProfile"
@@ -722,12 +722,6 @@ const isRoomFull = computed(
     !!game.room &&
     game.room.playerCount + (game.room.pendingSeatReservationCount ?? 0) >=
       game.room.maxPlayers,
-);
-const AI_LIMIT_PER_TABLE = 2;
-const aiLimitReached = computed(
-  () =>
-    (game.room?.seats ?? []).filter((s) => s.isAi && s.userId).length >=
-    AI_LIMIT_PER_TABLE,
 );
 const canSitFromSpectate = computed(
   () =>
@@ -1150,8 +1144,8 @@ function transferHost(targetUserId: string) {
 
 function handleSitDown(seatIndex: number) {
   if (!game.room) return;
-  if (isHost.value) {
-    // 房主点击空位：等待中提供入座/加 AI 选择，对局中直接加 AI 到该座位。
+  if (mySeat.value) {
+    // 在座玩家点击空位：等待中提供移座/加 AI 选择，对局中直接加 AI 到该座位。
     if (game.room.status === "playing") {
       aiPickerSeatIndex.value = seatIndex;
       showAiPicker.value = true;

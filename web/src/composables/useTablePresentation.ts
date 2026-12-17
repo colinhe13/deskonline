@@ -18,7 +18,8 @@ export interface TablePresentationSource {
   pokerState: PokerState | null;
   myUserId: string | null;
   handResult: HandResultInfo | null;
-  isViewerHost?: boolean;
+  /** 在座玩家（可添加/移除 AI、等待中可移座）——空位可点性用。 */
+  canManageAi?: boolean;
 }
 
 /** 座位合并后的展示模型：房间名单（座位）与本手名单（players）只做读时合并。 */
@@ -129,7 +130,7 @@ export function useTablePresentation(source: TablePresentationSource) {
     });
   });
 
-  /** 空位是否可点：无人在座、无待入座预约，且本人有移座/入座权限或为房主。 */
+  /** 空位是否可点：无人在座、无待入座预约，且本人有移座/入座权限或在座可添加 AI。 */
   function isSeatSelectable(seat: {
     userId: string | null;
     pendingReservation?: PendingSeatReservationInfo;
@@ -137,7 +138,7 @@ export function useTablePresentation(source: TablePresentationSource) {
     return (
       !seat.userId &&
       !seat.pendingReservation &&
-      (canMoveSeats.value || !!source.isViewerHost)
+      (canMoveSeats.value || !!source.canManageAi)
     );
   }
 

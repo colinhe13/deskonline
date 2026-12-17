@@ -302,7 +302,7 @@ describe("A1 座位合并：九座/换人/换座/旧包", () => {
         pokerState: makeState(players),
         handResult,
         myUserId: "host",
-        isViewerHost: true,
+        canManageAi: true,
       }),
     );
 
@@ -333,7 +333,7 @@ describe("A1 空位可点性（与经典桌点击判断同源）", () => {
     options: {
       room?: RoomDetail;
       myUserId: string | null;
-      isViewerHost?: boolean;
+      canManageAi?: boolean;
     },
     seatIndex: number,
   ): boolean {
@@ -341,17 +341,17 @@ describe("A1 空位可点性（与经典桌点击判断同源）", () => {
       source({
         room: options.room ?? reservedRoom,
         myUserId: options.myUserId,
-        isViewerHost: options.isViewerHost,
+        canManageAi: options.canManageAi,
       }),
     );
     return isSeatSelectable(seatBy(mergedSeats.value, seatIndex));
   }
 
   it("房主可点空位，但在座与已预约的座位不可点", () => {
-    expect(selectable({ myUserId: "host", isViewerHost: true }, 4)).toBe(true);
-    expect(selectable({ myUserId: "host", isViewerHost: true }, 0)).toBe(false);
+    expect(selectable({ myUserId: "host", canManageAi: true }, 4)).toBe(true);
+    expect(selectable({ myUserId: "host", canManageAi: true }, 0)).toBe(false);
     // 别人已预约的座位：不可重复抢位。
-    expect(selectable({ myUserId: "host", isViewerHost: true }, 5)).toBe(false);
+    expect(selectable({ myUserId: "host", canManageAi: true }, 5)).toBe(false);
   });
 
   it("等待中在座玩家可移座；已有预约后不可再点", () => {
@@ -365,7 +365,7 @@ describe("A1 空位可点性（与经典桌点击判断同源）", () => {
     expect(selectable({ room: reservedByMe, myUserId: "host" }, 4)).toBe(false);
   });
 
-  it("进行中只有观战者可点空位（预约下一手）", () => {
+  it("进行中：观战者可点空位（预约下一手），在座玩家也可点空位（添加 AI），无管理权限则不可点", () => {
     const playingRoom = roomWith(
       9,
       { 0: { userId: "host" } },
@@ -377,6 +377,10 @@ describe("A1 空位可点性（与经典桌点击判断同源）", () => {
     expect(selectable({ room: playingRoom, myUserId: "watcher" }, 4)).toBe(
       true,
     );
+    // 在座玩家（canManageAi）对局中也能点空位加 AI。
+    expect(
+      selectable({ room: playingRoom, myUserId: "host", canManageAi: true }, 4),
+    ).toBe(true);
     expect(selectable({ room: playingRoom, myUserId: "host" }, 4)).toBe(false);
   });
 });

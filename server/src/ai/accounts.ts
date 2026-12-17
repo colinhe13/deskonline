@@ -9,11 +9,7 @@ import {
   personaViewBySlug,
 } from "./personas.js";
 import { preloadLessonCache } from "./reflection/store.js";
-import {
-  DEFAULT_MIN_BUY_IN,
-  INITIAL_AI_POINTS,
-  getAiMinTotalAssets,
-} from "../economy/catalog.js";
+import { DEFAULT_MIN_BUY_IN, INITIAL_AI_POINTS } from "../economy/catalog.js";
 
 export interface AiAccount {
   id: string;
@@ -25,8 +21,6 @@ export interface AiAccountOption {
   displayName: string;
   styleLabel: string;
   available: boolean;
-  minTotalAssets: number;
-  unlocked: boolean;
 }
 
 export const RETIRED_AI_ACCOUNT_NAMES: ReadonlySet<string> = new Set([
@@ -109,30 +103,19 @@ export function findAiAccount(username: string): AiAccount | null {
   return pool.find((account) => account.username === username) ?? null;
 }
 
-export function listAiAccountOptions(
-  room: {
-    findSeatByUserId(userId: string): unknown;
-  },
-  hostTotalAssets?: number,
-): AiAccountOption[] {
-  return pool
-    .map((account, index) => {
-      const seed = personaForAccount(account.username, index);
-      const persona = personaViewBySlug(seed.slug);
-      const minTotalAssets = getAiMinTotalAssets(account.username);
-      return {
-        username: account.username,
-        displayName: persona?.displayName ?? seed.displayName,
-        styleLabel: persona?.styleLabel ?? seed.styleLabel,
-        available: !room.findSeatByUserId(account.id),
-        minTotalAssets,
-        unlocked:
-          hostTotalAssets === undefined
-            ? true
-            : hostTotalAssets >= minTotalAssets,
-      };
-    })
-    .sort((a, b) => a.minTotalAssets - b.minTotalAssets);
+export function listAiAccountOptions(room: {
+  findSeatByUserId(userId: string): unknown;
+}): AiAccountOption[] {
+  return pool.map((account, index) => {
+    const seed = personaForAccount(account.username, index);
+    const persona = personaViewBySlug(seed.slug);
+    return {
+      username: account.username,
+      displayName: persona?.displayName ?? seed.displayName,
+      styleLabel: persona?.styleLabel ?? seed.styleLabel,
+      available: !room.findSeatByUserId(account.id),
+    };
+  });
 }
 
 export function isAiUserId(userId: string): boolean {
