@@ -1469,11 +1469,12 @@ describe("lobby AI lifecycle", () => {
         const engine = handler["engines"].get(room.id)!;
         engine.handleAction("h1", "raise", 4);
         // Watchdog fires at aiTimeoutMs + 5000 even though decide never
-        // resolves; the fallback calls the raise and the hand advances.
+        // resolves; the fallback order is check -> fold -> call -> allin, so
+        // facing the raise the AI folds and the hand settles.
         await vi.advanceTimersByTimeAsync(16000);
-        expect(engine.getState().phase).toBe("flop");
+        expect(engine.getState().phase).toBe("settled");
         expect(
-          engine.getState().actionLog.some((l) => l.includes("call")),
+          engine.getState().actionLog.some((l) => l.includes("fold")),
         ).toBe(true);
       } finally {
         vi.useRealTimers();
@@ -1806,16 +1807,24 @@ describe("lobby AI lifecycle", () => {
       deckRig.cards = null;
       const engine = handler["engines"].get(room.id)!;
 
-      // Queue both AI decisions up front: the mocked LLM resolves instantly,
+      // Queue all AI decisions up front: the mocked LLM resolves instantly,
       // so the flop phase is too short-lived to observe deterministically.
       vi.mocked(callLlm).mockClear();
       vi.mocked(callLlm)
         .mockResolvedValueOnce({ action: "check" }) // preflop BB option
-        .mockResolvedValueOnce({ action: "fold" }); // flop BB folds
+        .mockResolvedValueOnce({ action: "check" }) // flop BB checks
+        .mockResolvedValueOnce({ action: "fold" }); // flop BB folds to a bet
 
-      // Human (dealer/SB) completes; the AI folds the flop → human fold win
-      // with the flop dealt, so the revealed hand is evaluable.
+      // Human (dealer/SB) completes; the AI checks the flop, then folds to
+      // the human's flop bet → human fold win with the flop dealt, so the
+      // revealed hand is evaluable.
       engine.handleAction("h1", "call", 1);
+      await vi.waitFor(() => {
+        const st = engine.getState();
+        expect(st.phase).toBe("flop");
+        expect(st.players.find((p) => p.isAi)?.hasActed).toBe(true);
+      });
+      engine.handleAction("h1", "raise", 2);
       await vi.waitFor(() => {
         expect(engine.getState().phase).toBe("settled");
       });

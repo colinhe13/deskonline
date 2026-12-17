@@ -4,6 +4,7 @@ import {
   buildSystemPrompt,
   deriveBettingMath,
   GTO_SYSTEM_PROMPT,
+  positionOf,
 } from "../ai/prompt.js";
 import { config } from "../config.js";
 import type { AiPersonaView } from "../ai/personas.js";
@@ -365,10 +366,224 @@ describe("GTO_SYSTEM_PROMPT", () => {
     expect(GTO_SYSTEM_PROMPT).not.toContain('"amount":60');
   });
 
-  it("enforces anti-degenerate distribution constraints", () => {
-    expect(GTO_SYSTEM_PROMPT).toContain("至少 2 个选项");
-    expect(GTO_SYSTEM_PROMPT).toContain("85%");
-    expect(GTO_SYSTEM_PROMPT).toContain("90/10 伪分布");
+  it("forbids folding a free check and allows pure strategies", () => {
+    expect(GTO_SYSTEM_PROMPT).not.toContain("至少 2 个选项");
+    expect(GTO_SYSTEM_PROMPT).not.toContain("85%");
+    expect(GTO_SYSTEM_PROMPT).not.toContain("90/10 伪分布");
+    expect(GTO_SYSTEM_PROMPT).not.toContain("check\",\"weight\":85");
+    expect(GTO_SYSTEM_PROMPT).toContain(
+      "当 toCall === 0（可免费过牌）时，严禁将 fold 放入选项",
+    );
+    // Pure-strategy output is explicitly allowed.
+    expect(GTO_SYSTEM_PROMPT).toContain("允许纯策略输出");
+    expect(GTO_SYSTEM_PROMPT).toContain("weight: 100");
+  });
+
+  it("requires thought and plan before the options", () => {
+    expect(GTO_SYSTEM_PROMPT).toContain("先分析再决策");
+    expect(GTO_SYSTEM_PROMPT).toContain("thought");
+    expect(GTO_SYSTEM_PROMPT).toContain("plan");
+    expect(GTO_SYSTEM_PROMPT).toContain("handAnalysis");
+    expect(GTO_SYSTEM_PROMPT).toContain("myPreviousPlans");
+  });
+});
+
+describe("positionOf", () => {
+  it("maps every table size from the button backwards", () => {
+    expect([0, 1].map((i) => positionOf(i, 0, 2))).toEqual(["BTN", "BB"]);
+    expect([0, 1, 2].map((i) => positionOf(i, 0, 3))).toEqual([
+      "BTN",
+      "SB",
+      "BB",
+    ]);
+    expect([0, 1, 2, 3].map((i) => positionOf(i, 0, 4))).toEqual([
+      "BTN",
+      "SB",
+      "BB",
+      "CO",
+    ]);
+    expect([0, 1, 2, 3, 4].map((i) => positionOf(i, 0, 5))).toEqual([
+      "BTN",
+      "SB",
+      "BB",
+      "UTG",
+      "CO",
+    ]);
+    // 6-max must include HJ and CO.
+    const sixMax = [0, 1, 2, 3, 4, 5].map((i) => positionOf(i, 0, 6));
+    expect(sixMax).toEqual(["BTN", "SB", "BB", "UTG", "HJ", "CO"]);
+    expect(sixMax).toContain("HJ");
+    expect(sixMax).toContain("CO");
+    expect([0, 1, 2, 3, 4, 5, 6].map((i) => positionOf(i, 0, 7))).toEqual([
+      "BTN",
+      "SB",
+      "BB",
+      "UTG",
+      "MP",
+      "HJ",
+      "CO",
+    ]);
+    expect([0, 1, 2, 3, 4, 5, 6, 7].map((i) => positionOf(i, 0, 8))).toEqual([
+      "BTN",
+      "SB",
+      "BB",
+      "UTG",
+      "UTG+1",
+      "MP",
+      "HJ",
+      "CO",
+    ]);
+    expect([0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => positionOf(i, 0, 9))).toEqual(
+      [
+        "BTN",
+        "SB",
+        "BB",
+        "UTG",
+        "UTG+1",
+        "MP",
+        "LJ",
+        "HJ",
+        "CO",
+      ],
+    );
+  });
+
+  it("rotates with the dealer button", () => {
+    // 6-max, dealer at index 2 → index 3 is SB, index 1 is CO.
+    expect(positionOf(2, 2, 6)).toBe("BTN");
+    expect(positionOf(3, 2, 6)).toBe("SB");
+    expect(positionOf(1, 2, 6)).toBe("CO");
+  });
+});
+
+describe("buildDecisionContext new situation fields", () => {
+  it("includes opponent names/flags and never hole cards", () => {
+    const s = state();
+    s.players[1].isAi = false;
+    s.players[1].hasActed = true;
+    s.players[1].pledgedValue = 500;
+    const ctx = buildDecisionContext(s, "ai1") as {
+      opponents: Record<string, unknown>[];
+    };
+    const opp = ctx.opponents.find((o) => o.seat === 0)!;
+    expect(opp.name).toBe("human2");
+    expect(opp.isAi).toBe(false);
+    expect(opp.hasActed).toBe(true);
+    expect(opp.pledgedValue).toBe(500);
+    expect(opp).not.toHaveProperty("cards");
+    expect(opp).not.toHaveProperty("holeCards");
+    // Folded opponent without a pledge omits pledgedValue entirely.
+    const folded = ctx.opponents.find((o) => o.seat === 1)!;
+    expect(folded.pledgedValue).toBeUndefined();
+  });
+
+  it("exposes multiway / active count / positions to act", () => {
+    const ctx = buildDecisionContext(state(), "ai1") as {
+      activePlayersCount: number;
+      isMultiway: boolean;
+      playersLeftToAct: number;
+      inPosition?: boolean;
+    };
+    // human3 is folded → 2 active players (ai1 + human2).
+    expect(ctx.activePlayersCount).toBe(2);
+    expect(ctx.isMultiway).toBe(false);
+    // Only human2 is live, non-allin and hasn't acted yet.
+    expect(ctx.playersLeftToAct).toBe(1);
+    // Flop, dealer idx 0 = ai1 on the button → postflop order: idx1 (human2)
+    // acts first, ai1 acts last → ai1 is in position.
+    expect(ctx.inPosition).toBe(true);
+    // With the button on idx1 (human2), ai1 acts first → out of position.
+    const oop = state({ dealerIndex: 1 });
+    expect(
+      (buildDecisionContext(oop, "ai1") as { inPosition?: boolean })
+        .inPosition,
+    ).toBe(false);
+
+    const multi = state();
+    multi.players[2].folded = false;
+    const ctxMulti = buildDecisionContext(multi, "ai1") as {
+      isMultiway: boolean;
+      activePlayersCount: number;
+    };
+    expect(ctxMulti.activePlayersCount).toBe(3);
+    expect(ctxMulti.isMultiway).toBe(true);
+  });
+
+  it("marks inPosition when every live opponent acts before me postflop", () => {
+    // Default fixture: dealer idx0 = ai1 button → every live opponent acts
+    // before ai1 postflop → in position.
+    const ctx = buildDecisionContext(state(), "ai1") as {
+      inPosition?: boolean;
+    };
+    expect(ctx.inPosition).toBe(true);
+    // Button at idx2 (folded human3) → order idx0 ai1 first, idx1 human2
+    // second → ai1 out of position.
+    const oop = buildDecisionContext(state({ dealerIndex: 2 }), "ai1") as {
+      inPosition?: boolean;
+    };
+    expect(oop.inPosition).toBe(false);
+    // Preflop omits inPosition entirely.
+    const pf = state({ phase: "preflop", communityCards: [] });
+    expect(buildDecisionContext(pf, "ai1")).not.toHaveProperty("inPosition");
+  });
+
+  it("injects deterministic handAnalysis when the hero has two cards", () => {
+    const ctx = buildDecisionContext(state(), "ai1") as {
+      handAnalysis?: { street: string; madeHand?: string; strengthTier: string };
+    };
+    expect(ctx.handAnalysis).toBeDefined();
+    expect(ctx.handAnalysis!.street).toBe("postflop");
+    // Ah Kd on Qs 7d 2c = overcards air.
+    expect(ctx.handAnalysis!.madeHand).toBe("高牌(双高张Overcards)");
+    expect(ctx.handAnalysis!.strengthTier).toBe("air");
+
+    const noCards = state();
+    noCards.players[0].cards = [];
+    expect(buildDecisionContext(noCards, "ai1")).not.toHaveProperty(
+      "handAnalysis",
+    );
+  });
+
+  it("injects pledged items in the pot", () => {
+    const s = state({
+      pledgedItems: [
+        {
+          instanceId: "i1",
+          itemId: "it1",
+          name: "金表",
+          icon: "⌚",
+          slot: "wrist",
+          value: 1000,
+          pledgedByUserId: "u2",
+          pledgedByUsername: "human2",
+          street: "flop",
+        },
+      ],
+    });
+    const ctx = buildDecisionContext(s, "ai1") as {
+      pledgedItemsInPot?: Record<string, unknown>[];
+    };
+    expect(ctx.pledgedItemsInPot).toEqual([
+      { owner: "human2", name: "金表", value: 1000, street: "flop" },
+    ]);
+  });
+
+  it("recognizes pledge aggression for initiative and facingBetFrom", () => {
+    const s = state({
+      actionLog: [
+        "SB (h) posts 1",
+        "BB (h) posts 2",
+        "AI_XiaoZhi pledge 金表 (6)",
+        "--- flop ---",
+        "human2 pledge 金表 (4)",
+      ],
+    });
+    const ctx = buildDecisionContext(s, "ai1") as {
+      initiative?: boolean;
+      facingBetFrom?: { name: string };
+    };
+    expect(ctx.initiative).toBe(true);
+    expect(ctx.facingBetFrom?.name).toBe("human2");
   });
 });
 

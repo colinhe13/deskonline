@@ -92,8 +92,14 @@ export function estimateEquity(input: EquityInput): EquityResult {
     if (remaining.length < toDeal) continue;
     const runout = board.slice();
     for (let k = 0; k < toDeal; k++) {
-      runout.push(remaining[Math.floor(rng() * remaining.length)]);
-      unavailable.add(cardKey(runout[runout.length - 1]));
+      const pickIdx = Math.floor(rng() * remaining.length);
+      const picked = remaining[pickIdx];
+      // swap-and-pop: draw without replacement in O(1) so a runout can never
+      // contain the same card twice.
+      remaining[pickIdx] = remaining[remaining.length - 1];
+      remaining.pop();
+      runout.push(picked);
+      unavailable.add(cardKey(picked));
     }
 
     const hero = evaluateHand([...input.holeCards, ...runout]);

@@ -5,7 +5,7 @@ vi.mock("../config.js", () => ({
     aiTimeoutMs: 10,
     aiPolicyEnabled: true,
     aiDecisionTemperature: 0.8,
-    aiDecisionMaxTokens: 350,
+    aiDecisionMaxTokens: 480,
     aiEquityDecisionIterations: 10,
   },
 }));
@@ -30,6 +30,10 @@ import {
 import { callLlm } from "../ai/llm.client.js";
 import { config } from "../config.js";
 import { bindUserPersona, resetPersonasForTests } from "../ai/personas.js";
+import {
+  clearAllHandPlansForTests,
+  getHandPlans,
+} from "../ai/handPlan.js";
 import type { GameState, ActionOption } from "../poker/types.js";
 import type { SizingContext } from "../ai/sizing.js";
 import type { BettingMath } from "../ai/prompt.js";
@@ -111,24 +115,24 @@ describe("normalizePolicyOptions", () => {
   it("normalizes weights into probabilities", () => {
     const opts = normalizePolicyOptions(
       [
-        { action: "check", weight: 3 },
+        { action: "call", weight: 3 },
         { action: "fold", weight: 1 },
       ],
-      withCheck,
+      noCheck,
       sizingCtxOf(),
     );
     expect(opts).not.toBeNull();
-    expect(opts![0]).toMatchObject({ action: "check", weight: 0.75 });
+    expect(opts![0]).toMatchObject({ action: "call", weight: 0.75 });
     expect(opts![1]).toMatchObject({ action: "fold", weight: 0.25 });
   });
 
   it("normalizes odd weight scales (not summing to 100)", () => {
     const opts = normalizePolicyOptions(
       [
-        { action: "check", weight: 3 },
+        { action: "call", weight: 3 },
         { action: "fold", weight: 7 },
       ],
-      withCheck,
+      noCheck,
       sizingCtxOf(),
     );
     expect(opts).not.toBeNull();
@@ -136,42 +140,38 @@ describe("normalizePolicyOptions", () => {
     expect(opts![1].weight).toBeCloseTo(0.7, 6);
   });
 
-  it("caps a near-certain option at 85% even with a microscopic rival", () => {
+  it("filters fold out of a free-check spot (toCall === 0)", () => {
     const opts = normalizePolicyOptions(
       [
-        { action: "check", weight: 1 },
-        { action: "fold", weight: 1e-9 },
+        { action: "fold", weight: 40 },
+        { action: "check", weight: 60 },
       ],
       withCheck,
       sizingCtxOf(),
     );
-    expect(opts).not.toBeNull();
-    expect(opts![0].weight).toBeCloseTo(POLICY_MAX_SINGLE_WEIGHT, 6);
-    expect(opts![1].weight).toBeCloseTo(1 - POLICY_MAX_SINGLE_WEIGHT, 6);
+    // fold is filtered; check survives alone and is rescued.
+    expect(opts).toEqual([
+      { action: "check", weight: 1, amount: undefined, size: undefined },
+    ]);
   });
 
-  it("caps a dominant option at 85% and redistributes proportionally", () => {
-    // call is not available in withCheck, so it is dropped before capping;
-    // check (90/96) and fold (6/96) survive, then check is capped at 85%.
+  it("keeps a pure-strategy weight intact (no 85% cap)", () => {
     const opts = normalizePolicyOptions(
       [
-        { action: "check", weight: 90 },
-        { action: "fold", weight: 6 },
-        { action: "call", weight: 4 },
+        { action: "check", weight: 1 },
+        { action: "raise", weight: 1e-9, size: "2.5x" },
       ],
       withCheck,
       sizingCtxOf(),
     );
     expect(opts).not.toBeNull();
     const byAction = Object.fromEntries(opts!.map((o) => [o.action, o.weight]));
-    expect(byAction.check).toBeCloseTo(POLICY_MAX_SINGLE_WEIGHT, 6);
-    // check's excess goes entirely to the only survivor (fold).
-    expect(byAction.fold).toBeCloseTo(1 - POLICY_MAX_SINGLE_WEIGHT, 6);
-    const total = opts!.reduce((s, o) => s + o.weight, 0);
-    expect(total).toBeCloseTo(1, 6);
+    expect(byAction.check).toBeCloseTo(1, 6);
+    expect(byAction.raise).toBeGreaterThan(0);
+    expect(POLICY_MAX_SINGLE_WEIGHT).toBe(1);
   });
 
-  it("redistributes cap excess proportionally across multiple survivors", () => {
+  it("normalizes a dominant option without capping (90/6/4 intent preserved)", () => {
     const opts = normalizePolicyOptions(
       [
         { action: "fold", weight: 90 },
@@ -183,17 +183,15 @@ describe("normalizePolicyOptions", () => {
     );
     expect(opts).not.toBeNull();
     const byAction = Object.fromEntries(opts!.map((o) => [o.action, o.weight]));
-    expect(byAction.fold).toBeCloseTo(POLICY_MAX_SINGLE_WEIGHT, 6);
-    // 5% excess redistributed 6:4 → +3% / +2%.
-    expect(byAction.call).toBeCloseTo(0.06 + 0.03, 6);
-    expect(byAction.raise).toBeCloseTo(0.04 + 0.02, 6);
-    const total = opts!.reduce((s, o) => s + o.weight, 0);
-    expect(total).toBeCloseTo(1, 6);
+    expect(byAction.fold).toBeCloseTo(0.9, 6);
+    expect(byAction.call).toBeCloseTo(0.06, 6);
+    expect(byAction.raise).toBeCloseTo(0.04, 6);
+    expect(opts!.reduce((s, o) => s + o.weight, 0)).toBeCloseTo(1, 6);
     const raise = opts!.find((o) => o.action === "raise");
     expect(raise).toMatchObject({ amount: 8, size: "4x" });
   });
 
-  it("keeps every option at or below the cap", () => {
+  it("preserves extreme imbalance (95/5) instead of redistributing", () => {
     const opts = normalizePolicyOptions(
       [
         { action: "fold", weight: 95 },
@@ -203,8 +201,8 @@ describe("normalizePolicyOptions", () => {
       sizingCtxOf(),
     );
     expect(opts).not.toBeNull();
-    for (const o of opts!)
-      expect(o.weight).toBeLessThanOrEqual(POLICY_MAX_SINGLE_WEIGHT + 1e-9);
+    expect(opts![0].weight).toBeCloseTo(0.95, 6);
+    expect(opts![1].weight).toBeCloseTo(0.05, 6);
     expect(opts!.reduce((s, o) => s + o.weight, 0)).toBeCloseTo(1, 6);
   });
 
@@ -299,14 +297,16 @@ describe("normalizePolicyOptions", () => {
     const opts = normalizePolicyOptions(
       [
         { action: "raise", weight: 60, size: "1/2" },
-        { action: "check", weight: 25 },
+        { action: "call", weight: 25 },
         { action: "fold", weight: 15 },
       ],
-      withCheck,
+      noCheck,
       sizingCtxOf(),
     );
     expect(opts).not.toBeNull();
-    expect(opts!.map((o) => o.action)).toEqual(["check", "fold"]);
+    expect(opts!.map((o) => o.action)).toEqual(["call", "fold"]);
+    expect(opts![0].weight).toBeCloseTo(25 / 40, 6);
+    expect(opts![1].weight).toBeCloseTo(15 / 40, 6);
   });
 
   it("drops a raise option missing both size and amount, rescuing the rest", () => {
@@ -317,7 +317,7 @@ describe("normalizePolicyOptions", () => {
           { action: "raise", weight: 60 },
           { action: "fold", weight: 40 },
         ],
-        withCheck,
+        noCheck,
         sizingCtxOf(),
       ),
     ).toEqual([
@@ -432,10 +432,10 @@ describe("normalizePolicyOptions", () => {
     expect(
       normalizePolicyOptions(
         [
-          { action: "check", weight: -1 },
+          { action: "call", weight: -1 },
           { action: "fold", weight: -2 },
         ],
-        withCheck,
+        noCheck,
         sizingCtxOf(),
       ),
     ).toBeNull();
@@ -570,12 +570,14 @@ describe("hasEquityAdvantage", () => {
   };
   const hint = { equityPct: 25, basis: "uniform" as const, opponents: 1 };
 
-  it("is true when the anchor clears the break-even threshold", () => {
-    expect(hasEquityAdvantage(hint, math)).toBe(true);
+  it("requires a clear +8% safety margin over break-even", () => {
+    expect(hasEquityAdvantage({ ...hint, equityPct: 33 }, math)).toBe(true);
+    expect(hasEquityAdvantage({ ...hint, equityPct: 32.9 }, math)).toBe(false);
+    // Legacy break-even (25% vs 25%) is no longer enough.
+    expect(hasEquityAdvantage(hint, math)).toBe(false);
   });
 
   it("is false below the threshold or without a hint", () => {
-    expect(hasEquityAdvantage({ ...hint, equityPct: 24.9 }, math)).toBe(false);
     expect(hasEquityAdvantage(undefined, math)).toBe(false);
   });
 
@@ -583,6 +585,37 @@ describe("hasEquityAdvantage", () => {
     expect(hasEquityAdvantage(hint, { ...math, requiredEquity: null })).toBe(
       false,
     );
+  });
+
+  it("never overrides the river fold weight when facing a real bet", () => {
+    const strong = { ...hint, equityPct: 80 };
+    expect(hasEquityAdvantage(strong, math, "river")).toBe(false);
+    // River tiny pot odds (<= 15% required) still qualify.
+    const cheap = { ...math, requiredEquity: 0.1 };
+    expect(hasEquityAdvantage({ ...hint, equityPct: 20 }, cheap, "river")).toBe(
+      true,
+    );
+    expect(
+      hasEquityAdvantage({ ...hint, equityPct: 17 }, cheap, "river"),
+    ).toBe(false);
+  });
+
+  it("does not cap the river fold weight when computed from the anchor", () => {
+    const strong = { ...hint, equityPct: 80 };
+    const riverCaps = {
+      committed: false,
+      equityAdvantage: hasEquityAdvantage(strong, math, "river"),
+    };
+    const policy = [
+      {
+        action: "fold" as const,
+        weight: 0.6,
+        amount: undefined,
+        size: undefined,
+      },
+      { action: "call" as const, weight: 0.4, amount: 10 },
+    ];
+    expect(applyFoldCaps(policy, noCheck, riverCaps)).toEqual(policy);
   });
 });
 
@@ -601,6 +634,26 @@ describe("decideAiAction legacy single-action compat path", () => {
     await expect(decideAiAction(state(), "ai1", withCheck)).resolves.toEqual({
       action: "raise",
       amount: 6,
+    });
+  });
+
+  it("accepts optional thought/plan in the legacy single-action payload", async () => {
+    vi.mocked(callLlm).mockResolvedValue({
+      action: "raise",
+      size: "3x",
+      thought: "强牌价值加注",
+      plan: "翻牌继续价值",
+    });
+    await expect(decideAiAction(state(), "ai1", withCheck)).resolves.toEqual({
+      action: "raise",
+      amount: 6,
+    });
+  });
+
+  it("rewrites a free-check fold into check in the legacy path", async () => {
+    vi.mocked(callLlm).mockResolvedValue({ action: "fold" });
+    await expect(decideAiAction(state(), "ai1", withCheck)).resolves.toEqual({
+      action: "check",
     });
   });
 
@@ -797,12 +850,85 @@ describe("decideAiAction policy path", () => {
       options: [
         { action: "raise", size: "3x", weight: 50 },
         { action: "check", weight: 30 },
-        { action: "fold", weight: 20 },
       ],
     });
     await expect(decideAiAction(state(), "ai1", withCheck)).resolves.toEqual({
-      action: "fold",
+      action: "check",
     });
+  });
+
+  it("filters fold from a free-check policy before sampling", async () => {
+    setAiPolicySampleRngForTests(() => 0.9);
+    vi.mocked(callLlm).mockResolvedValue({
+      thought: "免费过牌",
+      plan: "过牌看转牌",
+      options: [
+        { action: "fold", weight: 50 },
+        { action: "check", weight: 50 },
+      ],
+    });
+    await expect(decideAiAction(state(), "ai1", withCheck)).resolves.toEqual({
+      action: "check",
+    });
+  });
+
+  it("records thought/plan per hand and injects myPreviousPlans next street", async () => {
+    clearAllHandPlansForTests();
+    setAiPolicySampleRngForTests(() => 0);
+    vi.mocked(callLlm).mockResolvedValue({
+      thought: "AK 强牌开池",
+      plan: "开池后持续施压",
+      options: [{ action: "raise", size: "2.5x", weight: 100 }],
+    });
+    await decideAiAction(
+      state(),
+      "ai1",
+      withCheck,
+      undefined,
+      null,
+      undefined,
+      { handKey: "hand-1" },
+    );
+    expect(getHandPlans("hand-1", "ai1")).toEqual([
+      {
+        street: "preflop",
+        thought: "AK 强牌开池",
+        plan: "开池后持续施压",
+        action: "raise",
+      },
+    ]);
+
+    // Next street in the same hand sees the memory in its context.
+    vi.mocked(callLlm).mockClear();
+    vi.mocked(callLlm).mockResolvedValue({
+      thought: "翻牌继续价值",
+      plan: "转牌继续打",
+      options: [{ action: "check", weight: 100 }],
+    });
+    const flop = state();
+    flop.phase = "flop";
+    flop.communityCards = [
+      { rank: "K", suit: "spades" },
+      { rank: "7", suit: "diamonds" },
+      { rank: "2", suit: "clubs" },
+    ];
+    flop.currentBet = 0;
+    flop.actionLog = ["--- flop ---"];
+    await decideAiAction(
+      flop,
+      "ai1",
+      withCheck,
+      undefined,
+      null,
+      undefined,
+      { handKey: "hand-1" },
+    );
+    const userContent = vi.mocked(callLlm).mock.calls[0][1];
+    expect(userContent).toContain("myPreviousPlans");
+    expect(userContent).toContain("AK 强牌开池");
+    expect(userContent).toContain("开池后持续施压");
+    expect(getHandPlans("hand-1", "ai1")).toHaveLength(2);
+    clearAllHandPlansForTests();
   });
 
   it("resolves 3-bet sizings as multipliers of the open", async () => {
@@ -834,7 +960,7 @@ describe("decideAiAction policy path", () => {
         { action: "fold", weight: 40 }, // survives alone -> rescued
       ],
     });
-    await expect(decideAiAction(state(), "ai1", withCheck)).resolves.toEqual({
+    await expect(decideAiAction(state(), "ai1", noCheck)).resolves.toEqual({
       action: "fold",
     });
   });
@@ -938,7 +1064,7 @@ describe("decideAiAction policy path", () => {
     }
   });
 
-  it("uses the unified temperature and 350 max tokens", async () => {
+  it("uses the unified temperature and 480 max tokens", async () => {
     setAiDecisionRngForTests(() => 0.999);
     vi.mocked(callLlm).mockResolvedValue({
       options: [
@@ -948,7 +1074,7 @@ describe("decideAiAction policy path", () => {
     });
     await decideAiAction(state(), "ai1", withCheck);
     const [, , opts] = vi.mocked(callLlm).mock.calls[0];
-    expect(opts).toMatchObject({ temperature: 0.8, maxTokens: 350 });
+    expect(opts).toMatchObject({ temperature: 0.8, maxTokens: 480 });
   });
 
   it("reverts to the legacy contract when aiPolicyEnabled is false", async () => {

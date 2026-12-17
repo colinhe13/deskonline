@@ -3,28 +3,7 @@ import type { HandResult } from "../../poker/engine.js";
 import type { HandRecord } from "../profiling/types.js";
 import type { HandSelfEvaluation } from "../selfreview/evaluate.js";
 import type { SummaryDraft } from "./store.js";
-
-const POSITION_LABELS = [
-  "BTN",
-  "SB",
-  "BB",
-  "UTG",
-  "UTG+1",
-  "MP",
-  "LJ",
-  "HJ",
-  "CO",
-];
-
-function positionOf(
-  index: number,
-  dealerIndex: number,
-  playerCount: number,
-): string {
-  if (playerCount === 2) return index === dealerIndex ? "BTN" : "BB";
-  const offset = (index - dealerIndex + playerCount) % playerCount;
-  return POSITION_LABELS[Math.min(offset, POSITION_LABELS.length - 1)];
-}
+import { positionOf } from "../prompt.js";
 
 const RANK_ORDER = "23456789TJQKA";
 

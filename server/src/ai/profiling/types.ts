@@ -25,6 +25,7 @@ export interface PlayerStats {
   foldToRaiseFolds: number;
   foldToCbetOpps: number;
   foldToCbetFolds: number;
+  sawFlopHands: number;
   showdownHands: number;
 }
 

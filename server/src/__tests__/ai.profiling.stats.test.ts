@@ -226,16 +226,34 @@ describe("applyHandToStats", () => {
     expect(computeRates(stats2).af).toBe(1);
   });
 
-  it("counts WTSD from showdown participation", () => {
+  it("counts WTSD against saw-flop hands only (preflop folds do not dilute)", () => {
     const stats = createStats();
+    // Hand 1: sees flop and reaches showdown.
     applyHandToStats(
       stats,
-      record([action("preflop", "u1", "call", 2)], {
-        showdownParticipantIds: ["u1", "u2"],
-      }),
+      record(
+        [
+          action("preflop", "u1", "call", 2),
+          action("flop", "u1", "check"),
+          action("flop", "u2", "check"),
+        ],
+        { showdownParticipantIds: ["u1", "u2"] },
+      ),
       "u1",
     );
+    // Hand 2: sees flop but folds to a bet (no showdown).
+    applyHandToStats(
+      stats,
+      record([
+        action("preflop", "u1", "call", 2),
+        action("flop", "u1", "fold"),
+      ]),
+      "u1",
+    );
+    // Hand 3: preflop fold — never sees the flop, must not dilute WTSD.
     applyHandToStats(stats, record([action("preflop", "u1", "fold")]), "u1");
+    expect(stats.sawFlopHands).toBe(2);
+    expect(stats.showdownHands).toBe(1);
     expect(computeRates(stats).wtsd).toBe(50);
   });
 
@@ -261,6 +279,8 @@ describe("applyHandToStats", () => {
     applyHandToStats(
       stats,
       record([
+        action("preflop", "u1", "raise", 5),
+        action("preflop", "u2", "call", 5),
         action("flop", "u1", "raise", 8),
         action("flop", "u2", "call", 8),
       ]),
@@ -275,7 +295,12 @@ describe("applyHandToStats", () => {
     const stats = createStats();
     applyHandToStats(
       stats,
-      record([action("flop", "u1", "raise", 8), action("flop", "u2", "fold")]),
+      record([
+        action("preflop", "u1", "raise", 5),
+        action("preflop", "u2", "call", 5),
+        action("flop", "u1", "raise", 8),
+        action("flop", "u2", "fold"),
+      ]),
       "u1",
     );
     expect(stats.foldToCbetOpps).toBe(0);
@@ -286,6 +311,8 @@ describe("applyHandToStats", () => {
     applyHandToStats(
       stats,
       record([
+        action("preflop", "u1", "raise", 5),
+        action("preflop", "u2", "call", 5),
         action("flop", "u1", "check"),
         action("flop", "u2", "check"),
         action("turn", "u1", "raise", 10),
@@ -303,6 +330,8 @@ describe("applyHandToStats", () => {
     applyHandToStats(
       stats,
       record([
+        action("preflop", "u1", "raise", 5),
+        action("preflop", "u2", "call", 5),
         action("flop", "u1", "raise", 8),
         action("flop", "u2", "call", 8),
         action("turn", "u1", "raise", 20),
@@ -319,6 +348,8 @@ describe("applyHandToStats", () => {
     applyHandToStats(
       stats,
       record([
+        action("preflop", "u1", "raise", 5),
+        action("preflop", "u2", "call", 5),
         action("flop", "u2", "check"),
         action("flop", "u1", "raise", 8),
         action("flop", "u2", "fold"),
@@ -327,5 +358,38 @@ describe("applyHandToStats", () => {
     );
     expect(stats.foldToCbetOpps).toBe(1);
     expect(stats.foldToCbetFolds).toBe(1);
+  });
+
+  it("a non-preflop-aggressor donk bet is not a c-bet and creates no foldToCbet", () => {
+    const stats = createStats();
+    applyHandToStats(
+      stats,
+      record([
+        action("preflop", "u1", "raise", 5),
+        action("preflop", "u2", "call", 5),
+        action("flop", "u2", "raise", 8),
+        action("flop", "u1", "fold"),
+      ]),
+      "u1",
+    );
+    expect(stats.foldToCbetOpps).toBe(0);
+    expect(computeRates(stats).foldToCbet).toBeNull();
+  });
+
+  it("a raise over a donk bet is not retroactively counted as a c-bet", () => {
+    const stats = createStats();
+    applyHandToStats(
+      stats,
+      record([
+        action("preflop", "u1", "raise", 5),
+        action("preflop", "u2", "call", 5),
+        action("flop", "u2", "raise", 8),
+        action("flop", "u1", "raise", 24),
+        action("flop", "u2", "fold"),
+      ]),
+      "u2",
+    );
+    expect(stats.foldToCbetOpps).toBe(0);
+    expect(computeRates(stats).foldToCbet).toBeNull();
   });
 });

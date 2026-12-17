@@ -18,10 +18,11 @@ export function formatHand(
   index: number,
   record: HandRecord,
   userId: string,
+  nameMap?: ReadonlyMap<string, string>,
 ): string {
   const lines = record.actions.map(
     (a) =>
-      `${a.street}:${a.userId === userId ? "hero" : a.userId}:${a.action}${a.amount ? a.amount : ""}`,
+      `${a.street}:${a.userId === userId ? "hero" : (nameMap?.get(a.userId) ?? a.userId)}:${a.action}${a.amount ? a.amount : ""}`,
   );
   const won = record.winners.find((w) => w.userId === userId);
   let outcome = won
@@ -37,9 +38,10 @@ export function formatHand(
 export function buildSummaryInput(
   profile: OpponentProfile,
   recentRecords: HandRecord[],
+  nameMap?: ReadonlyMap<string, string>,
 ): string {
   const hands = recentRecords
-    .map((r, i) => formatHand(i + 1, r, profile.userId))
+    .map((r, i) => formatHand(i + 1, r, profile.userId, nameMap))
     .join("\n");
   return JSON.stringify(
     {
@@ -55,10 +57,11 @@ export function buildSummaryInput(
 export async function summarizeOpponent(
   profile: OpponentProfile,
   recentRecords: HandRecord[],
+  nameMap?: ReadonlyMap<string, string>,
 ): Promise<string | null> {
   const parsed = await callLlm(
     PROFILE_SUMMARY_SYSTEM_PROMPT,
-    buildSummaryInput(profile, recentRecords),
+    buildSummaryInput(profile, recentRecords, nameMap),
     { maxTokens: 300, timeoutMs: config.aiSummaryTimeoutMs },
   );
   if (!parsed) return null;

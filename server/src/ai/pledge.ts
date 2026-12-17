@@ -1,5 +1,6 @@
 import type { AiOwnedItem } from "../economy/economy.service.js";
 import type { PlayerActionType } from "../poker/types.js";
+import type { StrengthTier } from "./handAnalyzer.js";
 
 export interface AiPledgeInput {
   aiUserId: string;
@@ -11,6 +12,9 @@ export interface AiPledgeInput {
   pot: number;
   seatedHumanIds: ReadonlySet<string>;
   ownedItems: AiOwnedItem[];
+  // Deterministic hand-strength tier; calling with pure air must never
+  // stake trophies on the table.
+  strengthTier?: StrengthTier;
   rng?: () => number;
 }
 
@@ -145,6 +149,7 @@ export function selectAiPledgeItems(
   }
 
   if (
+    !(input.action === "call" && input.strengthTier === "air") &&
     tableTrophies.length > 0 &&
     (input.action === "raise" ||
       input.action === "call" ||
@@ -153,7 +158,12 @@ export function selectAiPledgeItems(
     let targetAmount =
       input.action === "raise" ? (input.amount ?? input.toCall) : input.toCall;
     if (targetAmount <= 0) targetAmount = Math.max(input.pot, 1);
-    const upper = Math.max(2 * targetAmount, input.pot);
+    // Calling a bet with a trophy must not accidentally turn into a huge
+    // raise by over-valued items: cap at 1.25x the target amount.
+    const upper =
+      input.action === "call"
+        ? Math.max(Math.round(1.25 * targetAmount), targetAmount)
+        : Math.max(2 * targetAmount, input.pot);
     const picked = pickRevengeTauntItems(
       tableTrophies,
       targetAmount,

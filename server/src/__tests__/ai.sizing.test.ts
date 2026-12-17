@@ -92,16 +92,19 @@ describe("computeSizing preflop (current-bet multipliers)", () => {
 });
 
 describe("legality collapse", () => {
-  it("collapses tiers below the minimum raise up to the minimum", () => {
-    // Facing a 10 bet (increment 10): min re-raise commit is 20; the small
-    // pot fractions all land below it and collapse onto it.
+  it("sizes raises facing a bet with toCall + (pot + toCall) * fraction", () => {
+    // Facing a 10 bet (increment 10) into a 24 pot: potAfterCall = 34.
+    // 1/3: 10 + 11.33 = 21.33 -> 20 (min re-raise), 1/2: 27 -> 26,
+    // 2/3: 32.67 -> 32, pot: 44, 1.5x: 61 -> 60.
     const options = computeSizing(
       ctx({ pot: 24, currentBet: 10, minRaise: 10 }),
     );
     expect(options.map((o) => [o.token, o.amount])).toEqual([
       ["1/3", 20],
-      ["pot", 24],
-      ["1.5x", 36],
+      ["1/2", 26],
+      ["2/3", 32],
+      ["pot", 44],
+      ["1.5x", 60],
     ]);
   });
 

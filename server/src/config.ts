@@ -42,7 +42,7 @@ export const config = {
     process.env.AI_DECISION_TEMPERATURE || "0.8",
   ),
   aiDecisionMaxTokens: parseInt(
-    process.env.AI_DECISION_MAX_TOKENS || "350",
+    process.env.AI_DECISION_MAX_TOKENS || "480",
     10,
   ),
   // Kill switch: false restores the legacy single-action output format.

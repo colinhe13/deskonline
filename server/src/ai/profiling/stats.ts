@@ -14,6 +14,7 @@ export function createStats(): PlayerStats {
     foldToRaiseFolds: 0,
     foldToCbetOpps: 0,
     foldToCbetFolds: 0,
+    sawFlopHands: 0,
     showdownHands: 0,
   };
 }
@@ -34,6 +35,8 @@ export function applyHandToStats(
   let pfr = false;
   let threeBet = false;
   let threeBetOpp = false;
+  let preflopFolded = false;
+  let preflopAggressor: string | null = null;
 
   // "Facing a raise" bookkeeping: a pending raiser per street, reopened by
   // every new aggressive action, consumed per user once they respond.
@@ -41,10 +44,13 @@ export function applyHandToStats(
   const responded = new Set<string>();
   let street: StructuredAction["street"] = "preflop";
 
-  // Fold-to-c-bet bookkeeping: the first aggressive action on the flop is the
-  // c-bet; the hero's first response afterwards is one opportunity. Only the
-  // flop counts — turn/river barrels are excluded by design.
+  // Fold-to-c-bet bookkeeping: only the last preflop aggressor's first flop
+  // aggressive action is a c-bet. Any earlier flop aggression (donk bet /
+  // limped bet) closes the c-bet window, so a later raise over a donk bet is
+  // never miscounted as a c-bet. The hero's first response afterwards is one
+  // opportunity. Only the flop counts — turn/river barrels are excluded.
   let cbetFired = false;
+  let flopActionAggressed = false;
   let cbettor: string | null = null;
   let heroCbetResponded = false;
 
@@ -66,9 +72,20 @@ export function applyHandToStats(
       if (a.action === "fold") stats.foldToCbetFolds += 1;
     }
 
-    if (street === "flop" && !cbetFired && AGGRESSIVE.has(a.action)) {
-      cbetFired = true;
-      cbettor = a.userId;
+    if (a.street === "preflop" && AGGRESSIVE.has(a.action)) {
+      preflopAggressor = a.userId;
+    }
+
+    if (
+      street === "flop" &&
+      !flopActionAggressed &&
+      AGGRESSIVE.has(a.action)
+    ) {
+      flopActionAggressed = true;
+      if (preflopAggressor !== null && a.userId === preflopAggressor) {
+        cbetFired = true;
+        cbettor = a.userId;
+      }
     }
 
     if (a.userId === userId) {
@@ -78,6 +95,7 @@ export function applyHandToStats(
         !responded.has(userId);
 
       if (a.street === "preflop" && a.action !== "blind") {
+        if (a.action === "fold") preflopFolded = true;
         if (a.action === "call" || AGGRESSIVE.has(a.action)) vpip = true;
         if (AGGRESSIVE.has(a.action)) pfr = true;
         if (facingRaise) {
@@ -107,6 +125,11 @@ export function applyHandToStats(
   if (pfr) stats.pfrHands += 1;
   if (threeBetOpp) stats.threeBetOpps += 1;
   if (threeBet) stats.threeBetHands += 1;
+  const sawFlop =
+    !preflopFolded &&
+    (record.actions.some((a) => a.street === "flop") ||
+      record.showdownParticipantIds.includes(userId));
+  if (sawFlop) stats.sawFlopHands += 1;
   if (record.showdownParticipantIds.includes(userId)) {
     stats.showdownHands += 1;
   }
@@ -129,6 +152,6 @@ export function computeRates(stats: PlayerStats): StatsDto {
         : Math.round((stats.postflopAggr / stats.postflopCalls) * 100) / 100,
     foldToRaise: pct(stats.foldToRaiseFolds, stats.foldToRaiseOpps),
     foldToCbet: pct(stats.foldToCbetFolds, stats.foldToCbetOpps),
-    wtsd: pct(stats.showdownHands, stats.hands),
+    wtsd: pct(stats.showdownHands, stats.sawFlopHands),
   };
 }

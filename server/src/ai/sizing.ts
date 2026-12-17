@@ -67,8 +67,18 @@ function targetTotal(ctx: SizingContext, token: string): number | null {
   const tier = POSTFLOP_FRACTIONS.find((t) => t.token === token);
   if (!tier) return null;
   if (ctx.bigBlind <= 0) return null;
-  // Integer chips, rounded down to whole big blinds (quickBet.ts rule).
-  return Math.floor((ctx.pot * tier.fraction) / ctx.bigBlind) * ctx.bigBlind;
+  const toCall = Math.max(0, ctx.currentBet - ctx.playerBet);
+  if (toCall === 0) {
+    // Unopened street (proactive bet): pot fraction floored to whole BB.
+    return Math.floor((ctx.pot * tier.fraction) / ctx.bigBlind) * ctx.bigBlind;
+  }
+  // Facing a bet (raise): standard pot-raise formula
+  // toCall + (pot + toCall) * fraction, floored to whole BB on top of the
+  // player's existing street commitment.
+  const potAfterCall = ctx.pot + toCall;
+  const rawCommit = toCall + potAfterCall * tier.fraction;
+  const commitRounded = Math.floor(rawCommit / ctx.bigBlind) * ctx.bigBlind;
+  return ctx.playerBet + commitRounded;
 }
 
 export function resolveSizing(

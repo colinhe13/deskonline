@@ -103,6 +103,61 @@ describe("sampleHolding", () => {
     expect(pickLow?.[0].rank).toBe("A");
     expect(pickHigh?.[0].rank).toBe("2");
   });
+
+  it("weights classes by live combo count (AKo ~3x AKs)", () => {
+    const holdings = parseRange(
+      [
+        { pattern: "AKs", weight: 1 },
+        { pattern: "AKo", weight: 1 },
+      ],
+      [],
+    );
+    expect(holdings[0].combos).toHaveLength(4);
+    expect(holdings[1].combos).toHaveLength(12);
+
+    const rng = mulberry32(12345);
+    let suited = 0;
+    let offsuit = 0;
+    for (let i = 0; i < 4000; i++) {
+      const drawn = sampleHolding(holdings, new Set(), rng)!;
+      if (drawn[0].suit === drawn[1].suit) suited++;
+      else offsuit++;
+    }
+    // 12 vs 4 combos → ~75% / 25%, i.e. ~3:1.
+    expect(offsuit / suited).toBeGreaterThan(2.4);
+    expect(offsuit / suited).toBeLessThan(3.6);
+    expect(offsuit / 4000).toBeGreaterThan(0.7);
+  });
+
+  it("shrinks a class share when dead cards block its combos", () => {
+    const holdings = parseRange(
+      [
+        { pattern: "AA", weight: 1 },
+        { pattern: "KK", weight: 1 },
+      ],
+      [],
+    );
+    const rng = mulberry32(99);
+    let aces = 0;
+    for (let i = 0; i < 2000; i++) {
+      const drawn = sampleHolding(holdings, new Set(), rng)!;
+      if (drawn[0].rank === "A") aces++;
+    }
+    // Even 6 vs 6 combos → ~50%.
+    expect(aces / 2000).toBeGreaterThan(0.44);
+    expect(aces / 2000).toBeLessThan(0.56);
+
+    // Blocking one ace leaves AA with 3 combos vs KK's 6 → ~33%.
+    const blocked = new Set([cardKey(card("A", "hearts"))]);
+    const rng2 = mulberry32(99);
+    let blockedAces = 0;
+    for (let i = 0; i < 2000; i++) {
+      const drawn = sampleHolding(holdings, blocked, rng2)!;
+      if (drawn[0].rank === "A") blockedAces++;
+    }
+    expect(blockedAces / 2000).toBeGreaterThan(0.27);
+    expect(blockedAces / 2000).toBeLessThan(0.4);
+  });
 });
 
 describe("estimateEquity", () => {
@@ -186,6 +241,48 @@ describe("estimateEquity", () => {
       opponents: [],
     });
     expect(result).toEqual({ equity: 1, iterationsUsed: 0 });
+  });
+
+  it("draws a runout without replacement even under a constant RNG", () => {
+    // Constant rng 0: the buggy implementation pushed the same remaining[0]
+    // card five times, giving a five-of-a-kind hole board → hero 22 always
+    // lost to AK's four-of-a-kind 2s. With swap-and-pop the runout is five
+    // distinct cards and hero's trip 2s beat AK's two pair.
+    const hero = [card("2", "clubs"), card("2", "diamonds")];
+    const result = estimateEquity({
+      holeCards: hero,
+      communityCards: [],
+      opponents: [
+        { holdings: parseRange([{ pattern: "AKo", weight: 1 }], hero) },
+      ],
+      iterations: 50,
+      rng: () => 0,
+    });
+    expect(result.iterationsUsed).toBe(50);
+    expect(result.equity).toBe(1);
+  });
+
+  it("runs 200 iterations cleanly on a short deck", () => {
+    const hero = [card("A", "spades"), card("A", "hearts")];
+    const board = [
+      card("K", "spades"),
+      card("Q", "diamonds"),
+      card("J", "clubs"),
+      card("9", "hearts"),
+    ];
+    const result = estimateEquity({
+      holeCards: hero,
+      communityCards: board,
+      opponents: [
+        { holdings: parseRange([{ pattern: "TT", weight: 1 }], hero) },
+        { holdings: [] },
+      ],
+      iterations: 200,
+      rng: mulberry32(2024),
+    });
+    expect(result.iterationsUsed).toBe(200);
+    expect(result.equity).toBeGreaterThanOrEqual(0);
+    expect(result.equity).toBeLessThanOrEqual(1);
   });
 });
 

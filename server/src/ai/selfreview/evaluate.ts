@@ -1,5 +1,5 @@
-import { Card, HandRank, StructuredAction } from "../../poker/types.js";
-import { evaluateHand } from "../../poker/evaluator.js";
+import { Card, StructuredAction } from "../../poker/types.js";
+import { analyzeHand } from "../handAnalyzer.js";
 import type { HandRecord } from "../profiling/types.js";
 
 export type BluffOutcome = "success" | "caught";
@@ -34,15 +34,10 @@ function hasPostflopAggression(
   );
 }
 
-// Deterministic self-review of one settled hand from a single AI's point of
-// view. Uses only public information (HandRecord) plus the AI's own hole
-// cards — never any opponent's hole cards.
-//
 // A hand counts as a bluff attempt only when the AI showed postflop
-// aggression while holding at most one pair (weak enough that winning
-// requires folding out opponents). Winning without showdown = success;
-// showing down the weak hand and losing = caught. Value hands (two pair+),
-// passive weak hands, and folds are excluded from bluff stats.
+// aggression while holding air or a weak hand (deterministic hand analysis) —
+// top pair, overpairs and middle pairs are value bets, never bluffs. Winning
+// without showdown = success; showing down the weak hand and losing = caught.
 export function evaluateHandForUser(
   record: HandRecord,
   userId: string,
@@ -61,19 +56,31 @@ export function evaluateHandForUser(
     holeCards.length === 2 &&
     communityCards.length >= 3
   ) {
-    const rank = evaluateHand([...holeCards, ...communityCards]).rank;
-    if (rank <= HandRank.OnePair) {
+    const analysis = analyzeHand(holeCards, communityCards);
+    const isWeak =
+      analysis !== null &&
+      (analysis.strengthTier === "air" || analysis.strengthTier === "weak");
+    if (isWeak) {
       if (isWinner && !atShowdown) out.bluff = "success";
       else if (atShowdown && !isWinner) out.bluff = "caught";
     }
   }
 
-  // Same c-bet definition as profiling's foldToCbet bookkeeping: the first
-  // aggressive action on the flop street.
+  // c-bet definition: the last preflop aggressor makes the first flop
+  // aggressive action. A donk bet or limped bet by anyone else is not a c-bet.
+  let preflopAggressor: string | null = null;
+  for (const a of record.actions) {
+    if (a.street === "preflop" && isAggressive(a.action)) {
+      preflopAggressor = a.userId;
+    }
+  }
   const firstFlopAggression = record.actions.find(
     (a) => a.street === "flop" && isAggressive(a.action),
   );
-  if (firstFlopAggression?.userId === userId) {
+  if (
+    preflopAggressor === userId &&
+    firstFlopAggression?.userId === userId
+  ) {
     out.cbet = isWinner ? "success" : "failed";
   }
 

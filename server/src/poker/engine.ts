@@ -76,6 +76,7 @@ export class PokerEngine {
     bigBlind: number,
     dealerIndex: number,
     onBroadcast: (type: string, payload: unknown) => void,
+    handNumber = 1,
   ) {
     this.onBroadcast = onBroadcast;
     this.state = {
@@ -103,7 +104,7 @@ export class PokerEngine {
       bigBlind,
       currentBet: 0,
       minRaise: bigBlind,
-      handNumber: 1,
+      handNumber,
       pledgedItems: [],
       actionLog: [],
     };

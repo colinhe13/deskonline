@@ -272,4 +272,167 @@ describe("buildEquityHint", () => {
     expect(hint!.equityPct).toBeGreaterThan(0);
     expect(hint!.equityPct).toBeLessThan(100);
   });
+
+  it("targets the highest-bet raiser preflop in multiway pots", () => {
+    const s = state();
+    s.players.push({
+      ...s.players[1],
+      userId: "u3",
+      username: "h3",
+      seatIndex: 2,
+      bet: 6,
+    });
+    s.players[1].bet = 0;
+    s.currentBet = 6;
+    s.actionLog = ["SB (h) posts 1", "BB (h) posts 2", "h3 raise 6"];
+    // Only the non-raiser (u2) has a VPIP profile: uniform basis proves the
+    // raiser u3 was targeted instead of blindly taking opponents[0].
+    const hint = buildEquityHint(s, "ai1", [
+      profile(40, { userId: "u2", username: "h2" }),
+    ]);
+    expect(hint).not.toBeNull();
+    expect(hint!.opponents).toBe(1);
+    expect(hint!.basis).toBe("uniform");
+  });
+
+  it("falls back to the first live opponent when nobody raised above the BB", () => {
+    const s = state();
+    s.players.push({
+      ...s.players[1],
+      userId: "u3",
+      username: "h3",
+      seatIndex: 2,
+      bet: 0,
+    });
+    s.players[1].bet = 0;
+    // u2 is opponents[0] and has a profile → vpip-range.
+    expect(
+      buildEquityHint(s, "ai1", [
+        profile(40, { userId: "u2", username: "h2" }),
+      ])!.basis,
+    ).toBe("vpip-range");
+    // Only the second opponent has a profile; without a raise the first live
+    // opponent is still the anchor → uniform.
+    expect(
+      buildEquityHint(s, "ai1", [
+        profile(40, { userId: "u3", username: "h3" }),
+      ])!.basis,
+    ).toBe("uniform");
+  });
+
+  it("tightens to the tightest tier after preflop 3-bet/4-bet aggression", () => {
+    const build = (aggressiveCount: number) => {
+      const s = state({ currentBet: 18, pot: 27 });
+      s.players.push({
+        ...s.players[1],
+        userId: "u3",
+        username: "h3",
+        seatIndex: 2,
+        bet: 18,
+      });
+      s.players[1].bet = 6;
+      s.actionLog =
+        aggressiveCount >= 2
+          ? [
+              "SB (h) posts 1",
+              "BB (h) posts 2",
+              "h2 raise 6",
+              "h3 raise 18",
+            ]
+          : ["SB (h) posts 1", "BB (h) posts 2", "h3 raise 18"];
+      return s;
+    };
+    const profiles = [
+      profile(35, { userId: "u2", username: "h2" }),
+      profile(35, { userId: "u3", username: "h3" }),
+    ];
+    const singleRaise = buildEquityHint(build(1), "ai1", profiles)!;
+    expect(singleRaise.rangeTightened).toBeUndefined();
+    expect(singleRaise.basis).toBe("vpip-range");
+
+    const threeBet = buildEquityHint(build(2), "ai1", profiles)!;
+    expect(threeBet.rangeTightened).toBe(true);
+    expect(threeBet.basis).toBe("vpip-range");
+  });
+
+  it("clamps the opponent range on heavy turn/river bets", () => {
+    const turnState = state({
+      phase: "turn",
+      communityCards: [
+        card("K", "spades"),
+        card("7", "diamonds"),
+        card("2", "clubs"),
+        card("9", "hearts"),
+      ],
+      pot: 40,
+      currentBet: 14,
+    });
+    turnState.players[1].bet = 14;
+    // 14 >= max(bb*2=4, pot*0.25=10) → heavy bet.
+    const withProfile = buildEquityHint(turnState, "ai1", [profile(40)])!;
+    expect(withProfile.rangeTightened).toBe(true);
+    expect(withProfile.basis).toBe("vpip-range");
+    // Without any profile: falls back to the ~24% tier instead of uniform.
+    const noProfile = buildEquityHint(turnState, "ai1")!;
+    expect(noProfile.rangeTightened).toBe(true);
+    expect(noProfile.basis).toBe("vpip-range");
+
+    // Small turn bet (below the heavy threshold) does not tighten.
+    const small = state({
+      phase: "turn",
+      communityCards: turnState.communityCards,
+      pot: 80,
+      currentBet: 4,
+    });
+    small.players[1].bet = 4;
+    const noTighten = buildEquityHint(small, "ai1", [profile(40)])!;
+    expect(noTighten.rangeTightened).toBeUndefined();
+    expect(noTighten.basis).toBe("vpip-range");
+    expect(buildEquityHint(small, "ai1")!.basis).toBe("uniform");
+
+    // Flop heavy bets are not tightened (turn/river rule only).
+    const flopHeavy = state({
+      phase: "flop",
+      communityCards: turnState.communityCards.slice(0, 3),
+      pot: 40,
+      currentBet: 14,
+    });
+    flopHeavy.players[1].bet = 14;
+    expect(
+      buildEquityHint(flopHeavy, "ai1", [profile(40)])!.rangeTightened,
+    ).toBeUndefined();
+  });
+
+  it("gives a medium hand less equity against the tightened range", () => {
+    const seed = 4242;
+    const hero = [card("Q", "hearts"), card("J", "diamonds")];
+    const build = (currentBet: number, pot: number) => {
+      const s = state({
+        phase: "turn",
+        communityCards: [
+          card("K", "spades"),
+          card("7", "diamonds"),
+          card("2", "clubs"),
+          card("9", "hearts"),
+        ],
+        pot,
+        currentBet,
+      });
+      s.players[0].cards = hero;
+      s.players[1].bet = currentBet;
+      return s;
+    };
+    const spy = vi.spyOn(Math, "random");
+    try {
+      spy.mockImplementation(mulberry32(seed));
+      const wide = buildEquityHint(build(4, 80), "ai1", [profile(40)])!;
+      expect(wide.rangeTightened).toBeUndefined();
+      spy.mockImplementation(mulberry32(seed));
+      const tight = buildEquityHint(build(14, 40), "ai1", [profile(40)])!;
+      expect(tight.rangeTightened).toBe(true);
+      expect(tight.equityPct).toBeLessThan(wide.equityPct);
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });

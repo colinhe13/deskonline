@@ -29,6 +29,11 @@ import {
   isSizingToken,
   type SizingContext,
 } from "./sizing.js";
+import {
+  getOrRollHandBluffIntent,
+  getHandPlans,
+  recordHandPlan,
+} from "./handPlan.js";
 
 export interface AiAction {
   action: PlayerActionType;
@@ -49,6 +54,8 @@ const decisionSchema = z.object({
   action: z.enum(["fold", "check", "call", "raise", "allin"]),
   amount: z.number().finite().optional(),
   size: z.string().optional(),
+  thought: z.string().optional(),
+  plan: z.string().optional(),
 });
 
 const policyOptionSchema = z.object({
@@ -59,6 +66,8 @@ const policyOptionSchema = z.object({
 });
 
 const policySchema = z.object({
+  thought: z.string().optional(),
+  plan: z.string().optional(),
   options: z.array(policyOptionSchema).min(1).max(5),
 });
 
@@ -98,9 +107,9 @@ const PHASE_FACTORS: Partial<Record<GamePhase, number>> = {
   river: 1.25,
 };
 
-// Anti-degenerate cap: no option may dominate the distribution beyond this,
-// so "95/5 fake mixes" and obvious spots still carry a real minority line.
-export const POLICY_MAX_SINGLE_WEIGHT = 0.85;
+// Kept exported for signature compatibility; single-option weights are no
+// longer capped — pure strategies execute the model's true intent.
+export const POLICY_MAX_SINGLE_WEIGHT = 1.0;
 
 function imageFactorOf(selfReview?: SelfReviewView | null): number {
   if (!selfReview) return 1.0;
@@ -208,15 +217,15 @@ interface RawPolicyOption {
 
 // Validates and normalizes a raw policy into a samplable distribution:
 // alias mapping, raise sizing resolved through the fixed ladder (size token,
-// or a legacy amount snapped to the nearest tier), per-option legality, a
-// 2-option floor with a single-option rescue, weights normalized to
-// probabilities with POLICY_MAX_SINGLE_WEIGHT cap and proportional
-// redistribution. Returns null only when no option survives.
+// or a legacy amount snapped to the nearest tier), per-option legality,
+// free-check fold filtering, a single-option rescue, and exact probability
+// normalization. Returns null only when no option survives.
 export function normalizePolicyOptions(
   rawOptions: RawPolicyOption[],
   availableActions: ActionOption[],
   sizingCtx: SizingContext,
 ): PolicyOption[] | null {
+  const canCheck = availableActions.some((a) => a.type === "check");
   const legal: {
     action: PlayerActionType;
     rawWeight: number;
@@ -233,6 +242,8 @@ export function normalizePolicyOptions(
     let action = (ACTION_ALIASES[lowered] ?? lowered) as PlayerActionType;
     let amount = raw.amount;
     let size: string | undefined;
+    // A free check can never be folded away.
+    if (canCheck && action === "fold") continue;
     // Facing a bet larger than the stack, the engine offers no plain call —
     // allin is the equivalent capped call. Remap so the model's intent
     // survives instead of collapsing the policy to a fold-only rescue.
@@ -304,26 +315,7 @@ export function normalizePolicyOptions(
 
   const total = legal.reduce((sum, o) => sum + o.rawWeight, 0);
   if (total <= 0 || !Number.isFinite(total)) return null;
-  let probs = legal.map((o) => o.rawWeight / total);
-
-  // Cap-and-redistribute; converges quickly for <=5 options.
-  for (let pass = 0; pass < 8; pass++) {
-    const excess = probs.reduce(
-      (sum, w) => sum + Math.max(0, w - POLICY_MAX_SINGLE_WEIGHT),
-      0,
-    );
-    if (excess <= 1e-9) break;
-    const underTotal = probs.reduce(
-      (sum, w) => sum + (w < POLICY_MAX_SINGLE_WEIGHT ? w : 0),
-      0,
-    );
-    probs = probs.map((w) =>
-      w >= POLICY_MAX_SINGLE_WEIGHT
-        ? POLICY_MAX_SINGLE_WEIGHT
-        : w +
-          (underTotal > 0 ? (w / underTotal) * excess : excess / probs.length),
-    );
-  }
+  const probs = legal.map((o) => o.rawWeight / total);
 
   return legal.map((o, i) => ({
     action: o.action,
@@ -406,17 +398,19 @@ export function applyFoldCaps(
   return result;
 }
 
-// Equity anchor beats the break-even threshold of the facing bet: calling is
-// +EV against the modeled range, so folding deserves the stricter cap.
+// Equity anchor beats the break-even threshold of the facing bet by a clear
+// safety margin (+8% equity), so folding deserves the stricter cap. On the
+// river, facing a real bet (> 15% required equity), the static VPIP anchor
+// never overrides the fold weight — river hero calls belong to the LLM +
+// handAnalysis + opponent profiles.
 export function hasEquityAdvantage(
   equityHint: EquityHint | undefined,
   math: BettingMath,
+  phase?: GamePhase,
 ): boolean {
-  return (
-    equityHint !== undefined &&
-    math.requiredEquity !== null &&
-    equityHint.equityPct / 100 >= math.requiredEquity
-  );
+  if (!equityHint || math.requiredEquity === null) return false;
+  if (phase === "river" && math.requiredEquity > 0.15) return false;
+  return equityHint.equityPct / 100 >= math.requiredEquity + 0.08;
 }
 
 // LLM-driven decision with a hard fallback: the game must never stall on an
@@ -430,6 +424,7 @@ export async function decideAiAction(
   opponentProfiles?: ProfileView[],
   selfReview?: SelfReviewView | null,
   recentHands?: HandRecord[],
+  opts?: { handKey?: string },
 ): Promise<AiAction> {
   const fallback = fallbackAction(availableActions);
   const me = state.players.find((p) => p.userId === userId);
@@ -449,7 +444,15 @@ export async function decideAiAction(
     selfReview,
     opponentProfiles,
   );
-  const bluffBias = persona !== null && decisionRng() < bluffHint.rate;
+  const bluffBias =
+    persona !== null &&
+    (opts?.handKey
+      ? getOrRollHandBluffIntent(
+          opts.handKey,
+          userId,
+          () => decisionRng() < bluffHint.rate,
+        )
+      : decisionRng() < bluffHint.rate);
 
   // Equity anchor is advisory only: a failure must never affect the
   // decision. Skipped entirely when the policy switch is off so the legacy
@@ -516,6 +519,9 @@ export async function decideAiAction(
   };
 
   try {
+    const previousPlans = opts?.handKey
+      ? getHandPlans(opts.handKey, userId)
+      : undefined;
     const context = buildDecisionContext(
       state,
       userId,
@@ -523,6 +529,7 @@ export async function decideAiAction(
       selfReview,
       recentHands,
       equityHint,
+      previousPlans,
     );
     if (bluffBias) context.bluffBias = BLUFF_BIAS_HINT;
 
@@ -559,9 +566,21 @@ export async function decideAiAction(
           const math = deriveBettingMath(state, userId);
           const clamped = applyFoldCaps(options, availableActions, {
             committed: math.committed,
-            equityAdvantage: hasEquityAdvantage(equityHint, math),
+            equityAdvantage: hasEquityAdvantage(
+              equityHint,
+              math,
+              state.phase,
+            ),
           });
           const picked = samplePolicyOption(clamped, sampleRng());
+          if (opts?.handKey) {
+            recordHandPlan(opts.handKey, userId, {
+              street: state.phase,
+              thought: policyParsed.data.thought,
+              plan: policyParsed.data.plan,
+              action: picked.action,
+            });
+          }
           return finish(
             { action: picked.action, amount: picked.amount },
             "llm",
@@ -593,6 +612,15 @@ export async function decideAiAction(
     let { amount } = parsed.data;
     let sizeToken: string | undefined;
 
+    // A free check can never be folded away.
+    if (
+      action === "fold" &&
+      availableActions.some((a) => a.type === "check")
+    ) {
+      action = "check";
+      amount = undefined;
+    }
+
     if (action === "raise") {
       const sizeRaw =
         typeof parsed.data.size === "string" ? parsed.data.size.trim() : "";
@@ -621,6 +649,14 @@ export async function decideAiAction(
     if (!isActionAllowed(availableActions, action, amount))
       return finish(fallback, "fallback", "illegal", { llmRaw: rawStr });
 
+    if (opts?.handKey) {
+      recordHandPlan(opts.handKey, userId, {
+        street: state.phase,
+        thought: parsed.data.thought,
+        plan: parsed.data.plan,
+        action,
+      });
+    }
     return finish({ action, amount }, "llm", undefined, {
       llmRaw: rawStr,
       outputFormat: "single",

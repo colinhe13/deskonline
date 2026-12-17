@@ -99,8 +99,9 @@ describe("evaluateHandForUser bluff classification", () => {
     ).toBeUndefined();
   });
 
-  it("counts one pair as weak enough to bluff with", () => {
-    const pairHole = [card("8", "diamonds"), card("7", "clubs")];
+  it("counts only bottom pair / air as bluffs; top pair and middle pair are value", () => {
+    // Bottom pair (weak) still counts as a bluff.
+    const bottomPairHole = [card("8", "diamonds"), card("7", "clubs")];
     const board = [
       card("A", "hearts"),
       card("8", "spades"),
@@ -108,13 +109,36 @@ describe("evaluateHandForUser bluff classification", () => {
       card("2", "clubs"),
       card("9", "spades"),
     ];
-    const rec = record({
+    const bottom = record({
       actions: [{ street: "turn", userId: HERO, action: "raise", amount: 40 }],
       winners: [{ userId: HERO, amount: 70 }],
     });
-    expect(evaluateHandForUser(rec, HERO, pairHole, board).bluff).toBe(
-      "success",
-    );
+    expect(
+      evaluateHandForUser(bottom, HERO, bottomPairHole, board).bluff,
+    ).toBe("success");
+
+    // Top pair weak kicker (A5 on A-high board) is a value bet, not a bluff.
+    const topPairHole = [card("A", "clubs"), card("5", "diamonds")];
+    const topPair = record({
+      actions: [{ street: "turn", userId: HERO, action: "raise", amount: 40 }],
+      winners: [{ userId: HERO, amount: 70 }],
+    });
+    expect(
+      evaluateHandForUser(topPair, HERO, topPairHole, board).bluff,
+    ).toBeUndefined();
+
+    // Middle pair (second pair: 9s on an A-9-x-x-x board) is also value.
+    const middleBoard = [
+      card("A", "hearts"),
+      card("9", "spades"),
+      card("8", "diamonds"),
+      card("2", "clubs"),
+      card("3", "spades"),
+    ];
+    const middleHole = [card("9", "diamonds"), card("4", "clubs")];
+    expect(
+      evaluateHandForUser(topPair, HERO, middleHole, middleBoard).bluff,
+    ).toBeUndefined();
   });
 
   it("excludes weak hands that never attacked and hands folded mid-way", () => {
@@ -158,6 +182,8 @@ describe("evaluateHandForUser c-bet classification", () => {
   it("records success when the hero's flop c-bet hand ends in a win", () => {
     const rec = record({
       actions: [
+        { street: "preflop", userId: HERO, action: "raise", amount: 6 },
+        { street: "preflop", userId: OPP, action: "call", amount: 6 },
         { street: "flop", userId: HERO, action: "raise", amount: 10 },
         { street: "flop", userId: OPP, action: "fold", amount: 0 },
       ],
@@ -171,6 +197,8 @@ describe("evaluateHandForUser c-bet classification", () => {
   it("records failure when someone else wins the hand", () => {
     const rec = record({
       actions: [
+        { street: "preflop", userId: HERO, action: "raise", amount: 6 },
+        { street: "preflop", userId: OPP, action: "call", amount: 6 },
         { street: "flop", userId: HERO, action: "raise", amount: 10 },
         { street: "flop", userId: OPP, action: "call", amount: 10 },
         { street: "river", userId: HERO, action: "fold", amount: 0 },
@@ -185,8 +213,25 @@ describe("evaluateHandForUser c-bet classification", () => {
   it("attributes the c-bet to the first flop aggressor only", () => {
     const rec = record({
       actions: [
+        { street: "preflop", userId: HERO, action: "raise", amount: 6 },
+        { street: "preflop", userId: OPP, action: "call", amount: 6 },
         { street: "flop", userId: OPP, action: "raise", amount: 12 },
         { street: "flop", userId: HERO, action: "call", amount: 12 },
+      ],
+      winners: [{ userId: HERO, amount: 40 }],
+    });
+    expect(evaluateHandForUser(rec, HERO, hole, HIGH_BOARD).cbet).toBe(
+      undefined,
+    );
+  });
+
+  it("does not count a non-preflop-aggressor flop bet as a c-bet", () => {
+    const rec = record({
+      actions: [
+        { street: "preflop", userId: OPP, action: "raise", amount: 6 },
+        { street: "preflop", userId: HERO, action: "call", amount: 6 },
+        { street: "flop", userId: HERO, action: "raise", amount: 12 },
+        { street: "flop", userId: OPP, action: "fold", amount: 0 },
       ],
       winners: [{ userId: HERO, amount: 40 }],
     });
@@ -569,9 +614,11 @@ describe("buildDecisionContext self-review injection", () => {
         recentHandsSummary: string[];
       };
       expect(ctx.recentHandsSummary).toHaveLength(1);
-      // Only the newest hand survives; hero is labeled from the AI's POV.
-      expect(ctx.recentHandsSummary[0]).toContain("river:u2:raise60");
+      // Only the newest hand survives; hero is labeled from the AI's POV and
+      // opponents are rendered by username instead of raw userId.
+      expect(ctx.recentHandsSummary[0]).toContain("river:human2:raise60");
       expect(ctx.recentHandsSummary[0]).toContain("showdown lost");
+      expect(ctx.recentHandsSummary[0]).not.toContain("river:u2:");
     } finally {
       config.aiRecentHandsInContext = original;
     }

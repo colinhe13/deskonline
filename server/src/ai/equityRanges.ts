@@ -8,6 +8,9 @@ export interface EquityHint {
   equityPct: number;
   basis: "vpip-range" | "uniform";
   opponents: number;
+  // True when the opponent range was auto-tightened because of preflop
+  // 3-bet/4-bet aggression or a heavy multi-street postflop bet.
+  rangeTightened?: boolean;
 }
 
 // Static preflop ranges keyed by observed VPIP. Cumulative: each tier lists
@@ -398,18 +401,27 @@ export function rangeForOpponent(
 ): HoldingPattern[] {
   const vpip = profile?.ready ? (profile.stats?.vpip ?? null) : null;
   if (vpip === null) return [];
-  const tier =
-    VPIP_TIERS.find((t) => vpip < t.maxVpip) ??
-    VPIP_TIERS[VPIP_TIERS.length - 1];
+  return patternsForTierIndex(tierIndexForVpip(vpip));
+}
+
+function tierIndexForVpip(vpip: number): number {
+  const idx = VPIP_TIERS.findIndex((t) => vpip < t.maxVpip);
+  return idx >= 0 ? idx : VPIP_TIERS.length - 1;
+}
+
+function patternsForTierIndex(index: number): HoldingPattern[] {
+  const tier = VPIP_TIERS[Math.max(0, Math.min(index, VPIP_TIERS.length - 1))];
   return tier.patterns.map((pattern) => ({ pattern, weight: 1 }));
 }
 
 // Monte-Carlo equity anchor for the decision context. Preflop uses a
-// heads-up approximation against the first non-folded opponent; postflop
-// runs one lane per non-folded opponent — all-in opponents stay in, since
-// equity against their range is exactly what a call/shove decision needs
-// (ranges stay VPIP-tier preflop approximations — an anchor, not an exact
-// read).
+// heads-up approximation against the actual raiser (highest live bet above
+// the big blind) and falls back to the first live opponent; postflop runs one
+// lane per non-folded opponent — all-in opponents stay in, since equity
+// against their range is exactly what a call/shove decision needs. Ranges
+// stay VPIP-tier approximations — an anchor, not an exact read — and are
+// tightened against confirmed aggression (preflop 3-bet/4-bet, turn/river
+// heavy bets).
 export function buildEquityHint(
   state: GameState,
   userId: string,
@@ -420,16 +432,61 @@ export function buildEquityHint(
 
   const preflop = state.communityCards.length === 0;
   let opponents = state.players.filter((p) => p.userId !== userId && !p.folded);
-  if (preflop) opponents = opponents.slice(0, 1);
+  if (preflop && opponents.length > 0) {
+    // Target the actual raiser (highest live bet above the BB), not blindly
+    // opponents[0].
+    let top = opponents[0];
+    for (const p of opponents) {
+      if (p.bet > top.bet) top = p;
+    }
+    opponents = top.bet > state.bigBlind ? [top] : [opponents[0]];
+  }
   if (opponents.length === 0) return null;
+
+  // Count preflop aggressive actions (before the first street marker).
+  const logEntries = state.actionLog ?? [];
+  const firstStreetIdx = logEntries.findIndex((line) => line.startsWith("---"));
+  const preflopLog =
+    firstStreetIdx >= 0 ? logEntries.slice(0, firstStreetIdx) : logEntries;
+  const preflopAggressions = preflopLog.filter((line) =>
+    /\b(?:raise|allin|pledge)\b/.test(line),
+  ).length;
+  const heavyPostflopBet =
+    (state.phase === "turn" || state.phase === "river") &&
+    state.currentBet > 0 &&
+    state.currentBet >= Math.max(state.bigBlind * 2, state.pot * 0.25);
 
   const deadCards: Card[] = [...me.cards, ...state.communityCards];
   const byUser = new Map((profiles ?? []).map((p) => [p.userId, p]));
 
   let usedVpip = false;
+  let rangeTightened = false;
   const eqOpponents = opponents.map((opp) => {
-    const patterns = rangeForOpponent(byUser.get(opp.userId));
-    if (patterns.length > 0) usedVpip = true;
+    const profile = byUser.get(opp.userId);
+    const observedVpip = profile?.ready ? (profile.stats?.vpip ?? null) : null;
+    let patterns: HoldingPattern[];
+
+    const preflopAggressorTighten =
+      preflop && preflopAggressions >= 2 && opp.bet > state.bigBlind;
+    const postflopHeavyBetTighten =
+      heavyPostflopBet && opp.bet === state.currentBet;
+
+    if (preflopAggressorTighten) {
+      // Confirmed 3-bet/4-bet: force the tightest VPIP tier.
+      patterns = patternsForTierIndex(0);
+      usedVpip = true;
+      rangeTightened = true;
+    } else if (postflopHeavyBetTighten) {
+      // Heavy turn/river bet: clamp effective VPIP to 22% (no profile -> 25,
+      // also clamped to 22%).
+      const capped = Math.min(observedVpip ?? 25, 22);
+      patterns = patternsForTierIndex(tierIndexForVpip(capped));
+      usedVpip = true;
+      rangeTightened = true;
+    } else {
+      patterns = rangeForOpponent(profile);
+      if (patterns.length > 0) usedVpip = true;
+    }
     return { holdings: parseRange(patterns, deadCards) };
   });
 
@@ -445,5 +502,6 @@ export function buildEquityHint(
     equityPct: equityPercent(result.equity),
     basis: usedVpip ? "vpip-range" : "uniform",
     opponents: opponents.length,
+    ...(rangeTightened ? { rangeTightened: true } : {}),
   };
 }

@@ -115,27 +115,26 @@ export function sampleHolding(
   unavailable: ReadonlySet<string>,
   rng: Rng,
 ): [Card, Card] | null {
-  const viable = holdings.filter((h) =>
-    h.combos.some(
-      ([a, b]) => !unavailable.has(cardKey(a)) && !unavailable.has(cardKey(b)),
-    ),
-  );
+  const viable: { options: [Card, Card][]; weight: number }[] = [];
+  for (const h of holdings) {
+    const options = h.combos.filter(
+      ([a, b]) =>
+        !unavailable.has(cardKey(a)) && !unavailable.has(cardKey(b)),
+    );
+    if (options.length === 0) continue;
+    // Weight by remaining live combo count, so AKo (12 combos) is drawn ~3x
+    // as often as AKs (4 combos) and blocked combos shrink their class share.
+    viable.push({ options, weight: h.weight * options.length });
+  }
   if (viable.length === 0) return null;
-  const total = viable.reduce((sum, h) => sum + h.weight, 0);
+  const total = viable.reduce((sum, entry) => sum + entry.weight, 0);
   let target = rng() * total;
-  for (const h of viable) {
-    target -= h.weight;
+  for (const entry of viable) {
+    target -= entry.weight;
     if (target <= 0) {
-      const options = h.combos.filter(
-        ([a, b]) =>
-          !unavailable.has(cardKey(a)) && !unavailable.has(cardKey(b)),
-      );
-      return options[Math.floor(rng() * options.length)];
+      return entry.options[Math.floor(rng() * entry.options.length)];
     }
   }
   const last = viable[viable.length - 1];
-  const options = last.combos.filter(
-    ([a, b]) => !unavailable.has(cardKey(a)) && !unavailable.has(cardKey(b)),
-  );
-  return options[Math.floor(rng() * options.length)];
+  return last.options[Math.floor(rng() * last.options.length)];
 }

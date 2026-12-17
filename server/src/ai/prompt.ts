@@ -5,6 +5,8 @@ import { formatHand } from "./profiling/summarizer.js";
 import type { AiPersonaView } from "./personas.js";
 import type { SelfReviewView } from "./selfreview/store.js";
 import type { EquityHint } from "./equityRanges.js";
+import { analyzeHand } from "./handAnalyzer.js";
+import type { HandStreetPlan } from "./handPlan.js";
 
 // Strategy framework shared by both output modes. The output contract lives
 // in mode-specific sections below (mixed policy vs legacy single action).
@@ -103,28 +105,34 @@ const STRATEGY_FRAMEWORK = `你是一名顶级无限注德州扑克策略引擎�
 // Mixed-policy output contract: the model emits an option distribution and
 // the server samples the final action from it.
 const POLICY_OUTPUT_SPEC = `## 决策方式：混合策略分布
-- 你根据当前牌局局面输出一个决策分布（多个候选动作 + 权重），服务端按权重采样出一个动作执行；"平衡"是核心——面对策略上应当混合的局面（河牌中等牌力、边缘 3-bet/call 分界等），给出 2–3 个选项与真实权重，不要退化为 90/10 伪分布；权重应反映你人设与读取下的真实倾向，接受采样带来的波动，这是平衡范围的必要代价。
+- 你根据当前牌局局面输出一个决策分布（候选动作 + 权重），服务端按权重采样出一个动作执行；"平衡"是核心——只在真正需要平衡/混合的边缘局面（河牌中等牌力、边缘 3-bet/call 分界等）输出 2–3 个选项与真实权重；权重应反映你人设与读取下的真实倾向，接受采样带来的波动，这是平衡范围的必要代价。
+- 允许纯策略输出：明显局面（垃圾牌弃牌、无悬念过牌、河牌纯价值跟注等）直接输出 1 个选项 weight: 100，不要为凑分布编造低质量备选。
+
+## 先分析再决策
+- 在 JSON 中先输出简短的 thought（≤40字，基于 handAnalysis 与对手行动线评估范围）和 plan（≤30字，本手线路与下街计划），再输出 options。示例：
+  {"thought":"顶对好踢脚，干燥面对手跟注偏听牌/弱对","plan":"价值线，转牌非惊悚牌继续打2/3","options":[{"action":"raise","size":"2/3","weight":75},{"action":"check","weight":25}]}
+- handAnalysis 是服务端零误差计算好的成牌/听牌/牌面结构，请直接信任，不要重算牌型。
+- 若有 myPreviousPlans，请延续自己之前定下的线路保持故事线一致（除非新公共牌或对手超预期重注打破故事线）。
 
 ## 可用动作与输出规范
 - 可用动作只有五个：fold（弃牌）、check（过牌）、call（跟注）、raise（加注）、allin（全下）。翻后"下注（bet）"同样用 raise 表达——本街尚无人下注时，raise 就是下注；不要输出 bet 或其他词汇。
-- 输出 2–5 个选项，每个选项含 action 与 weight；**任何局面（包括无悬念局面）都必须至少 2 个选项**——无悬念时第二选项应是该局面下合理可行的备选（如坚果牌的慢打过牌、空气牌面对大注的最低成本弃牌之外的跟注尝试等）。
-- weight 为正数（建议整数、合计 100），表示选择该选项的概率；单个选项权重超过 85% 会被服务端钳制，请勿输出极端偏斜的伪分布。
-- 非法动作（当前局面不可执行的动作）会被服务端丢弃；丢弃后仅剩 1 个合法选项时服务端会直接执行它，全部非法时整份回答作废——请尽量保证至少 2 个选项合法。
+- 当 toCall === 0（可免费过牌）时，严禁将 fold 放入选项——过牌是免费的，弃牌永远不是合法选项。
+- 输出 1–5 个选项，每个选项含 action 与 weight；weight 为正数（建议整数、合计 100），表示选择该选项的概率；服务端直接按权重归一化采样，不做额外钳制。
+- 非法动作（当前局面不可执行的动作）会被服务端丢弃；丢弃后仅剩 1 个合法选项时服务端会直接执行它，全部非法时整份回答作废。
 - 翻前倾向：手牌在开池范围内且前面无人加注时，倾向于 raise 开池；面对加注时依据范围与底池赔率合理防守，不要习惯性弃牌。
 - raise 选项必须携带 size 尺度档位（字符串），不要输出具体筹码数字——服务端按档位计算筹码并保证合法：
   - 翻后档位（底池分数）："1/3"、"1/2"、"2/3"、"pot"、"1.5x"（超池档，主要用于河牌两极化）；
   - 翻前档位（当前最高注额的倍数）："2.5x"（标准开池/3-bet）、"3x"（偏大）、"4x"（4-bet 量级），同一套档位递归覆盖开池、3-bet、4-bet。
 - 档位低于最小加注或超出筹码深度时，服务端会自动坍缩为最小加注或全下，你只需按策略意图选档，不要自行计算或修正筹码数。
 - 全下请直接使用 allin 动作（服务端自动取全部剩余筹码），不要用 raise 表达全下。
-- equityHint 是基于对手 VPIP 范围的 Monte Carlo 胜率估算：面对下注/全下时的首要决策锚点——与 requiredEquityPct 直接对比决定跟注与否；偏离它需给出明确理由（如多人局反向隐含赔率、对手范围显著偏离 VPIP 分层）。
+- equityHint 是基于对手 VPIP 范围的 Monte Carlo 胜率估算：面对下注/全下时的首要决策锚点——与 requiredEquityPct 直接对比决定跟注与否；偏离它需给出明确理由（如多人局反向隐含赔率、对手范围显著偏离 VPIP 分层）。河牌面对重注时，结合 handAnalysis、阻断牌与对手画像独立判断抓鸡，不要迷信静态范围胜率。
 - 对对手的读取（opponentProfiles）与对自身的读取（selfReview）应体现在分布权重的调整上：如对手弃牌率高 → 提高 raise 类选项权重；近期诈唬屡被识破 → 降低诈唬类选项权重。
-- 仅输出一个 JSON 对象，无任何解释文字、无 markdown 围栏：
-{"options":[{"action":"raise","size":"2/3","weight":45},{"action":"call","weight":35},{"action":"fold","weight":20}]}
+- 仅输出一个 JSON 对象，无任何解释文字、无 markdown 围栏；顶层字段为 thought、plan、options，options 数组结构示例：{"options":[{"action":"raise","size":"2/3","weight":45},{"action":"call","weight":35},{"action":"fold","weight":20}]}
 - size 仅在 raise 选项必填；其余动作不带 size 与任何金额字段。
 - 示例（盲注 1/2）：
-  翻前 BTN 持 7s9s、前面无人加注：{"options":[{"action":"raise","size":"2.5x","weight":80},{"action":"fold","weight":20}]}
-  河牌中等牌力面对半池下注：{"options":[{"action":"call","weight":55},{"action":"fold","weight":30},{"action":"raise","size":"1.5x","weight":15}]}
-- 若局面信息矛盾或无法决策，输出 {"options":[{"action":"check","weight":85},{"action":"fold","weight":15}]}（无法过牌时以 fold 与另一合法动作组成两个选项）。`;
+  翻前 BTN 持 7s9s、前面无人加注：{"thought":"同花连张 BTN 有开池价值","plan":"开池后看翻牌发展","options":[{"action":"raise","size":"2.5x","weight":100}]}
+  河牌中等牌力面对半池下注：{"thought":"中对抓鸡，赔率合适","plan":"平跟看摊牌","options":[{"action":"call","weight":55},{"action":"fold","weight":30},{"action":"raise","size":"1.5x","weight":15}]}
+- 若局面信息矛盾或无法决策，输出 {"thought":"信息不足","plan":"过牌观望","options":[{"action":"check","weight":100}]}（无法过牌时以 fold 与另一合法动作组成两个选项）。`;
 
 // Legacy single-action contract, used when the policy switch is off.
 const LEGACY_OUTPUT_SPEC = `## 决策方式
@@ -197,27 +205,27 @@ export function formatCard(card: Card): string {
   return `${card.rank}${SUIT_LETTER[card.suit]}`;
 }
 
-// 9-max position labels by clockwise offset from the button.
-const POSITION_LABELS = [
-  "BTN",
-  "SB",
-  "BB",
-  "UTG",
-  "UTG+1",
-  "MP",
-  "LJ",
-  "HJ",
-  "CO",
-];
+// Position labels by real table size, clockwise from the button.
+const POSITION_TABLES: Record<number, string[]> = {
+  2: ["BTN", "BB"],
+  3: ["BTN", "SB", "BB"],
+  4: ["BTN", "SB", "BB", "CO"],
+  5: ["BTN", "SB", "BB", "UTG", "CO"],
+  6: ["BTN", "SB", "BB", "UTG", "HJ", "CO"],
+  7: ["BTN", "SB", "BB", "UTG", "MP", "HJ", "CO"],
+  8: ["BTN", "SB", "BB", "UTG", "UTG+1", "MP", "HJ", "CO"],
+  9: ["BTN", "SB", "BB", "UTG", "UTG+1", "MP", "LJ", "HJ", "CO"],
+};
 
 export function positionOf(
   index: number,
   dealerIndex: number,
   playerCount: number,
 ): string {
-  if (playerCount === 2) return index === dealerIndex ? "BTN" : "BB";
   const offset = (index - dealerIndex + playerCount) % playerCount;
-  return POSITION_LABELS[Math.min(offset, POSITION_LABELS.length - 1)];
+  const table = POSITION_TABLES[playerCount];
+  if (table) return table[offset] ?? table[table.length - 1];
+  return POSITION_TABLES[9][Math.min(offset, 8)];
 }
 
 // Guidance shown alongside injected opponent profiles; steers the model toward
@@ -236,7 +244,7 @@ export function preflopInitiative(
   let lastRaiser: string | null = null;
   for (const entry of actionLog) {
     if (entry.startsWith("---")) break;
-    const m = /^(.+) (?:raise|allin)/.exec(entry);
+    const m = /^(.+) (?:raise|allin|pledge)/.exec(entry);
     if (m) lastRaiser = m[1];
   }
   return lastRaiser === username;
@@ -328,7 +336,7 @@ function currentStreetAggressor(
     }
   }
   for (let i = log.length - 1; i >= segStart; i--) {
-    const m = /^(.+?) (?:raise|allin)(?: |$)/.exec(log[i]);
+    const m = /^(.+?) (?:raise|allin|pledge)(?: |$)/.exec(log[i]);
     if (m && m[1] !== myUsername) {
       const username = m[1];
       const player = state.players.find((p) => p.username === username);
@@ -374,6 +382,16 @@ function facingBetFromView(
   return view;
 }
 
+// Postflop acting-order rank: 0 acts first (left of the button), n-1 acts
+// last (the button). The button is always in position postflop.
+function postflopOrderRank(
+  index: number,
+  dealerIndex: number,
+  playerCount: number,
+): number {
+  return (index - dealerIndex - 1 + playerCount) % playerCount;
+}
+
 // Assembles the AI-visible situation. Opponents' hole cards are NEVER
 // included — mirrors the getStateForPlayer isolation guarantee.
 export function buildDecisionContext(
@@ -383,6 +401,7 @@ export function buildDecisionContext(
   selfReview?: SelfReviewView | null,
   recentHands?: HandRecord[],
   equityHint?: EquityHint,
+  previousPlans?: HandStreetPlan[],
 ): Record<string, unknown> {
   const myIndex = state.players.findIndex((p) => p.userId === userId);
   const me = state.players[myIndex];
@@ -409,6 +428,34 @@ export function buildDecisionContext(
   // aggression stats, the anchor for the reverse-exploit rules.
   const facing = toCall > 0 ? currentStreetAggressor(state, me.username) : null;
 
+  const activePlayers = state.players.filter((p) => !p.folded);
+  const activePlayersCount = activePlayers.length;
+  const isMultiway = activePlayersCount >= 3;
+  const playersLeftToAct = state.players.filter(
+    (p) =>
+      p.userId !== userId && !p.folded && !p.allIn && !p.hasActed,
+  ).length;
+  // Postflop only: true when every other live, non-allin opponent acts
+  // before me postflop (i.e. I act last among them).
+  let inPosition: boolean | undefined;
+  if (state.phase !== "preflop") {
+    const myRank = postflopOrderRank(myIndex, state.dealerIndex, n);
+    inPosition = state.players.every((p, idx) => {
+      if (p.userId === userId || p.folded || p.allIn) return true;
+      return postflopOrderRank(idx, state.dealerIndex, n) < myRank;
+    });
+  }
+  const handAnalysis = analyzeHand(me.cards, state.communityCards);
+  const pledgedItemsInPot =
+    state.pledgedItems && state.pledgedItems.length > 0
+      ? state.pledgedItems.map((i) => ({
+          owner: i.pledgedByUsername,
+          name: i.name,
+          value: i.value,
+          street: i.street,
+        }))
+      : undefined;
+
   const base: Record<string, unknown> = {
     phase: state.phase,
     handNo: state.handNumber,
@@ -432,10 +479,20 @@ export function buildDecisionContext(
     ...(committed ? { committed: true } : {}),
     ...(initiative ? { initiative: true } : {}),
     ...(facing ? { facingBetFrom: facingBetFromView(facing, profiles) } : {}),
+    activePlayersCount,
+    isMultiway,
+    ...(inPosition !== undefined ? { inPosition } : {}),
+    playersLeftToAct,
+    ...(handAnalysis ? { handAnalysis } : {}),
+    ...(pledgedItemsInPot ? { pledgedItemsInPot } : {}),
     opponents: state.players
       .filter((p) => p.userId !== userId)
       .map((p) => ({
         seat: p.seatIndex,
+        name: p.username,
+        isAi: Boolean(p.isAi),
+        hasActed: p.hasActed,
+        ...(p.pledgedValue > 0 ? { pledgedValue: p.pledgedValue } : {}),
         position: positionOf(state.players.indexOf(p), state.dealerIndex, n),
         chips: p.chips,
         betThisRound: p.bet,
@@ -451,11 +508,17 @@ export function buildDecisionContext(
   // Volatile per-hand fields go last so the stable prefix can still hit the
   // provider's context cache across decisions within one hand.
   const extras: Record<string, unknown> = {};
+  const nameMap = new Map<string, string>();
+  for (const p of state.players) nameMap.set(p.userId, p.username);
+  for (const p of profiles ?? []) nameMap.set(p.userId, p.username);
   const recent = (recentHands ?? []).slice(-config.aiRecentHandsInContext);
   if (recent.length > 0) {
     extras.recentHandsSummary = recent.map((r, i) =>
-      formatHand(i + 1, r, userId),
+      formatHand(i + 1, r, userId, nameMap),
     );
+  }
+  if (previousPlans && previousPlans.length > 0) {
+    extras.myPreviousPlans = previousPlans;
   }
   if (selfReview) {
     const view: Record<string, unknown> = {

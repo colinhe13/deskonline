@@ -34,6 +34,8 @@ import {
 } from "../ai/accounts.js";
 import { decideAiAction } from "../ai/decision.js";
 import { selectAiPledgeItems } from "../ai/pledge.js";
+import { analyzeHand } from "../ai/handAnalyzer.js";
+import { clearHandPlan } from "../ai/handPlan.js";
 import { generateAdvice } from "../ai/advice/advice.js";
 import { adviceStore } from "../ai/advice/store.js";
 import type { AdvicePushPayload } from "../ai/advice/types.js";
@@ -548,6 +550,7 @@ export class LobbyHandler {
       room.settings.bigBlind,
       dealerIndex,
       (type, payload) => this.broadcastEngineMessage(room, type, payload),
+      (this.roomHandCounts.get(room.id) ?? 0) + 1,
     );
 
     this.engines.set(room.id, engine);
@@ -589,6 +592,8 @@ export class LobbyHandler {
       engine.destroy();
       this.engines.delete(room.id);
     }
+    const handId = this.roomHandIds.get(room.id);
+    if (handId) clearHandPlan(handId);
     this.aiPending.delete(room.id);
     this.bumpGeneration(room.id);
   }
@@ -656,6 +661,9 @@ export class LobbyHandler {
       }
       const engine = this.engines.get(room.id);
       if (engine) {
+        // Hand settled: drop the per-hand cross-street memory for this hand.
+        const handId = this.roomHandIds.get(room.id);
+        if (handId) clearHandPlan(handId);
         const state = engine.getState();
         for (const p of state.players) {
           const seat = room.findSeatByUserId(p.userId);
@@ -841,6 +849,7 @@ export class LobbyHandler {
       opponentProfiles,
       selfReviewStore.getSelfReview(roomId, userId),
       selfReviewStore.getRecentHands(roomId),
+      { handKey: this.roomHandIds.get(roomId) },
     )
       .then(({ action, amount }) => {
         clearTimeout(watchdog);
@@ -882,6 +891,8 @@ export class LobbyHandler {
                 pot: st.pot,
                 seatedHumanIds,
                 ownedItems,
+                strengthTier: analyzeHand(cur.cards, st.communityCards)
+                  ?.strengthTier,
               });
               if (selection) {
                 let pledgedItems: PledgedItemInput[] | null = null;
@@ -978,8 +989,9 @@ export class LobbyHandler {
     return true;
   }
 
-  // check -> call -> fold -> allin: every branch is legal by construction,
-  // so a fallback can never be rejected and stall the hand.
+  // check -> fold -> call -> allin: every branch is legal by construction,
+  // so a fallback can never be rejected and stall the hand. Check comes
+  // first and fold before call: a timeout must never auto-call a shove.
   private applyFallbackAction(
     eng: PokerEngine,
     userId: string,
@@ -987,8 +999,8 @@ export class LobbyHandler {
     const actions = eng.getAvailableActionsForPlayer(userId);
     const pick =
       actions.find((a) => a.type === "check") ||
-      actions.find((a) => a.type === "call") ||
       actions.find((a) => a.type === "fold") ||
+      actions.find((a) => a.type === "call") ||
       actions.find((a) => a.type === "allin");
     if (!pick) return undefined;
     eng.handleAction(userId, pick.type, pick.amount);
@@ -1220,9 +1232,14 @@ export class LobbyHandler {
       const target = eligible.reduce((a, b) =>
         b.handsSinceLastSummary > a.handsSinceLastSummary ? b : a,
       );
+      const allProfiles = profileStore.listProfiles(roomId);
+      const nameMap = new Map<string, string>(
+        allProfiles.map((p) => [p.userId, p.username]),
+      );
       const note = await summarizeOpponent(
         target,
         profileStore.getRecentRecords(roomId, target.userId),
+        nameMap,
       );
       if (note) {
         profileStore.setNote(roomId, target.userId, note);
