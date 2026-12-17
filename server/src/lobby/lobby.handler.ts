@@ -46,6 +46,14 @@ import { personaNoteBySlug } from "../ai/profiling/aiNote.js";
 import { buildHandRecord } from "../ai/profiling/handRecord.js";
 import { profileStore } from "../ai/profiling/store.js";
 import { summarizeOpponent } from "../ai/profiling/summarizer.js";
+import {
+  accumulateHumanHandForLongTerm,
+  clearLongTermRoom,
+  flushLongTermProfiles,
+  getCachedLongTermProfile,
+  preloadLongTermProfiles,
+  recordLongTermNote,
+} from "../ai/profiling/persist.js";
 import type { HandRecord } from "../ai/profiling/types.js";
 import { evaluateHandForUser } from "../ai/selfreview/evaluate.js";
 import {
@@ -552,6 +560,14 @@ export class LobbyHandler {
       (type, payload) => this.broadcastEngineMessage(room, type, payload),
       (this.roomHandCounts.get(room.id) ?? 0) + 1,
     );
+    // Hydrate seated humans' locked long-term baselines in the background
+    // (never blocks the hand start).
+    void this.hydrateHumanLongTermProfiles(
+      room,
+      players
+        .filter((p) => !isAiUserId(p.userId))
+        .map((p) => ({ userId: p.userId, username: p.username })),
+    );
 
     this.engines.set(room.id, engine);
     this.bumpGeneration(room.id);
@@ -697,6 +713,11 @@ export class LobbyHandler {
         if (record) {
           const count = (this.roomHandCounts.get(room.id) ?? 0) + 1;
           this.roomHandCounts.set(room.id, count);
+          if (count % config.aiProfileFlushEveryHands === 0) {
+            void flushLongTermProfiles(room.id).catch((err) =>
+              console.error("[profiling] periodic flush failed", err),
+            );
+          }
           if (count % config.aiEvolveEveryHands === 0) {
             void this.runLearningCycle(room);
           }
@@ -1007,6 +1028,30 @@ export class LobbyHandler {
     return pick.type;
   }
 
+  // Loads persisted long-term profiles for seated humans and locks each as
+  // the profile's immutable long-term baseline snapshot for this table.
+  private async hydrateHumanLongTermProfiles(
+    room: Room,
+    targets: { userId: string; username: string }[],
+  ): Promise<void> {
+    const humans = targets.filter((t) => !isAiUserId(t.userId));
+    if (humans.length === 0) return;
+    await preloadLongTermProfiles(humans.map((h) => h.userId));
+    let attached = false;
+    for (const h of humans) {
+      const cached = getCachedLongTermProfile(h.userId);
+      if (!cached) continue;
+      profileStore.attachLongTermBaseline(
+        room.id,
+        h.userId,
+        h.username,
+        cached,
+      );
+      attached = true;
+    }
+    if (attached) this.broadcastProfiles(room);
+  }
+
   // ------------------------------------------------------------------
   // Opponent profiling
   // ------------------------------------------------------------------
@@ -1023,6 +1068,9 @@ export class LobbyHandler {
   ) {
     for (const p of state.players) {
       profileStore.recordHand(room.id, p.userId, p.username, record);
+      if (!isAiUserId(p.userId)) {
+        accumulateHumanHandForLongTerm(room.id, p.userId, record);
+      }
       if (isAiUserId(p.userId)) {
         // Deterministic persona note instead of an LLM summary: written once
         // at first recording; toView still gates display on aiProfileMinHands.
@@ -1112,11 +1160,13 @@ export class LobbyHandler {
     try {
       await flushSelfStats(roomId);
       await flushSummaries(roomId);
+      await flushLongTermProfiles(roomId);
     } catch (err) {
       console.error("[ai][selfstats] final flush failed", err);
     }
     clearSelfStatsRoom(roomId);
     clearSummariesRoom(roomId);
+    clearLongTermRoom(roomId);
     this.roomHandCounts.delete(roomId);
     if (this.evolutionBusy.has(roomId)) return;
     this.evolutionBusy.add(roomId);
@@ -1243,6 +1293,7 @@ export class LobbyHandler {
       );
       if (note) {
         profileStore.setNote(roomId, target.userId, note);
+        recordLongTermNote(roomId, target.userId, note);
         this.broadcastProfiles(room);
       }
     } catch (err) {
@@ -1613,6 +1664,9 @@ export class LobbyHandler {
 
     room.addPlayer(userId, username);
     await this.safeRefreshSeatEconomy(userId);
+    if (!isAiUserId(userId)) {
+      void this.hydrateHumanLongTermProfiles(room, [{ userId, username }]);
+    }
     this.broadcastLobbyList();
     this.sendRoomState(room);
     this.sendVoiceToken(userId, username, room.id);
@@ -1646,6 +1700,9 @@ export class LobbyHandler {
       room.moveSeat(userId, seatIndex);
     }
     await this.safeRefreshSeatEconomy(userId);
+    if (!isAiUserId(userId)) {
+      void this.hydrateHumanLongTermProfiles(room, [{ userId, username }]);
+    }
     this.broadcastLobbyList();
     this.sendRoomState(room);
     this.sendVoiceToken(userId, username, room.id);
@@ -2245,6 +2302,11 @@ export class LobbyHandler {
 
     const room = roomManager.findRoomByPlayer(userId);
     if (!room) return;
+    if (!isAiUserId(userId)) {
+      void flushLongTermProfiles(room.id, userId).catch((err) =>
+        console.error("[profiling] leave flush failed", err),
+      );
+    }
 
     this.clearSeatDisconnectTimer(userId);
     this.gateway.sendToUser(userId, "voice:disconnect", {});

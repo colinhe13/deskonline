@@ -36,6 +36,13 @@ export interface OpponentProfile {
   note: string | null;
   handsSinceLastSummary: number;
   lastUpdatedAt: string;
+  // Locked snapshot of the persisted long-term profile at seating time.
+  // Never re-accumulates session hands, so session blending cannot double-count.
+  longTermBaseline?: {
+    stats: PlayerStats;
+    totalHandsPlayed: number;
+    note: string | null;
+  } | null;
 }
 
 export interface StatsDto {
@@ -57,4 +64,7 @@ export interface ProfileView {
   ready: boolean;
   stats: StatsDto | null;
   note: string | null;
+  sessionHands?: number;
+  totalHands?: number;
+  sessionShift?: string | null;
 }

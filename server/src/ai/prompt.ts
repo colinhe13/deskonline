@@ -231,7 +231,7 @@ export function positionOf(
 // Guidance shown alongside injected opponent profiles; steers the model toward
 // the exploitative playbook instead of conservative GTO adherence.
 const OPPONENT_PROFILE_GUIDANCE =
-  "opponentProfiles 是你对同桌对手积累的行为统计与风格评价。样本充足时（stats.hands ≥ 15），按系统提示词『剥削策略』章节的量化规则果断偏离 GTO 基线，把对手漏洞剥削到极限；样本不足时才回退 GTO 基线。opponentProfiles 可能包含 AI 对手；对 AI 的读取同样基于其已观察到的行为样本，按同一套剥削规则执行，不因其是 AI 而区别对待。";
+  "opponentProfiles 是你对同桌对手积累的行为统计与风格评价。样本充足时（stats.hands ≥ 15），按系统提示词『剥削策略』章节的量化规则果断偏离 GTO 基线，把对手漏洞剥削到极限；样本不足时才回退 GTO 基线。opponentProfiles 可能包含 AI 对手；对 AI 的读取同样基于其已观察到的行为样本，按同一套剥削规则执行，不因其是 AI 而区别对待。若对手画像包含 sessionShift，表示其本场状态明显偏离长期习惯（如突然上头变松或变紧），剥削时需兼顾本场动态变化。";
 
 // Betting initiative: being the preflop aggressor drives postflop c-bet
 // decisions, but inferring it from the raw history strings is error-prone
@@ -379,6 +379,7 @@ function facingBetFromView(
     wtsd: s.wtsd,
   };
   if (profile.note) view.note = profile.note;
+  if (profile.sessionShift) view.sessionShift = profile.sessionShift;
   return view;
 }
 
@@ -539,6 +540,7 @@ export function buildDecisionContext(
       name: p.username,
       stats: p.stats,
       note: p.note ?? undefined,
+      ...(p.sessionShift ? { sessionShift: p.sessionShift } : {}),
     })),
     ...base,
     ...extras,

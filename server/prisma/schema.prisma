@@ -25,6 +25,7 @@ model User {
   aiHandSummaries    AiHandSummary[]
   items         UserItem[]     @relation("UserOwnedItems")
   dailyBailouts DailyBailout[]
+  pokerProfile       PlayerPokerProfile?
 
   @@map("users")
 }
@@ -171,4 +172,31 @@ model DailyBailout {
 
   @@index([userId, beijingDate])
   @@map("daily_bailouts")
+}
+
+// Cross-match persistent public behavior profile for human players.
+// Stores ONLY public observable actions — never unrevealed hole cards.
+// Counters use soft-cap decay so long-term impressions adapt smoothly.
+model PlayerPokerProfile {
+  userId           String   @id @map("user_id")
+  hands            Float    @default(0)
+  vpipHands        Float    @default(0) @map("vpip_hands")
+  pfrHands         Float    @default(0) @map("pfr_hands")
+  threeBetHands    Float    @default(0) @map("three_bet_hands")
+  threeBetOpps     Float    @default(0) @map("three_bet_opps")
+  postflopAggr     Float    @default(0) @map("postflop_aggr")
+  postflopCalls    Float    @default(0) @map("postflop_calls")
+  foldToRaiseOpps  Float    @default(0) @map("fold_to_raise_opps")
+  foldToRaiseFolds Float    @default(0) @map("fold_to_raise_folds")
+  foldToCbetOpps   Float    @default(0) @map("fold_to_cbet_opps")
+  foldToCbetFolds  Float    @default(0) @map("fold_to_cbet_folds")
+  sawFlopHands     Float    @default(0) @map("saw_flop_hands")
+  showdownHands    Float    @default(0) @map("showdown_hands")
+  totalHandsPlayed Int      @default(0) @map("total_hands_played")
+  longTermNote     String?  @map("long_term_note")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("player_poker_profiles")
 }

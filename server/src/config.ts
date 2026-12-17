@@ -28,6 +28,10 @@ export const config = {
     process.env.AI_PROFILE_SUMMARY_EVERY || "10",
     10,
   ),
+  aiProfileFlushEveryHands: parseInt(
+    process.env.AI_PROFILE_FLUSH_EVERY_HANDS || "5",
+    10,
+  ),
   aiRecentHandsWindow: parseInt(process.env.AI_RECENT_HANDS_WINDOW || "8", 10),
   aiAdviceIterations: parseInt(process.env.AI_ADVICE_ITERATIONS || "500", 10),
   // 600 truncated ~1/3 of real advice outputs (finish=length); 1200 covers them.

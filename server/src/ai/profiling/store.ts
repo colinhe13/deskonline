@@ -1,7 +1,13 @@
 import { config } from "../../config.js";
 import { isAiUserId } from "../accounts.js";
-import type { HandRecord, OpponentProfile, ProfileView } from "./types.js";
+import type {
+  HandRecord,
+  OpponentProfile,
+  PlayerStats,
+  ProfileView,
+} from "./types.js";
 import { applyHandToStats, computeRates, createStats } from "./stats.js";
+import { blendProfiles, detectSessionShift } from "./longTerm.js";
 
 export class ProfileStore {
   private rooms = new Map<string, Map<string, OpponentProfile>>();
@@ -48,6 +54,54 @@ export class ProfileStore {
 
   getProfile(roomId: string, userId: string): OpponentProfile | undefined {
     return this.rooms.get(roomId)?.get(userId);
+  }
+
+  // Seats a player with their locked long-term baseline snapshot. Creates the
+  // profile entry if the player has no session hands yet (a returning veteran
+  // is immediately readable). Never overwrites an existing baseline.
+  attachLongTermBaseline(
+    roomId: string,
+    userId: string,
+    username: string,
+    baseline: {
+      stats: PlayerStats;
+      totalHandsPlayed: number;
+      note: string | null;
+    },
+  ): void {
+    let profiles = this.rooms.get(roomId);
+    if (!profiles) {
+      profiles = new Map();
+      this.rooms.set(roomId, profiles);
+    }
+    let profile = profiles.get(userId);
+    if (!profile) {
+      profile = {
+        userId,
+        username,
+        stats: createStats(),
+        note: baseline.note,
+        handsSinceLastSummary: 0,
+        lastUpdatedAt: new Date().toISOString(),
+        longTermBaseline: {
+          stats: { ...baseline.stats },
+          totalHandsPlayed: baseline.totalHandsPlayed,
+          note: baseline.note,
+        },
+      };
+      profiles.set(userId, profile);
+      return;
+    }
+    if (!profile.longTermBaseline) {
+      profile.longTermBaseline = {
+        stats: { ...baseline.stats },
+        totalHandsPlayed: baseline.totalHandsPlayed,
+        note: baseline.note,
+      };
+      if (profile.note == null && baseline.note != null) {
+        profile.note = baseline.note;
+      }
+    }
   }
 
   // A voluntary reveal can only happen while the just-settled hand is on
@@ -116,15 +170,30 @@ export class ProfileStore {
 }
 
 export function toView(profile: OpponentProfile): ProfileView {
-  const ready = profile.stats.hands >= config.aiProfileMinHands;
+  const baselineStats = profile.longTermBaseline?.stats ?? null;
+  const effectiveStats = blendProfiles(baselineStats, profile.stats);
+  const effectiveHands = Math.round(effectiveStats.hands);
+  const totalHands =
+    (profile.longTermBaseline?.totalHandsPlayed ?? 0) + profile.stats.hands;
+  const ready = effectiveHands >= config.aiProfileMinHands;
+  const stats = ready ? computeRates(effectiveStats) : null;
+  const note = ready
+    ? (profile.note ?? profile.longTermBaseline?.note ?? null)
+    : null;
+  const sessionShift = ready
+    ? detectSessionShift(baselineStats, profile.stats)
+    : null;
   return {
     userId: profile.userId,
     username: profile.username,
     isAi: isAiUserId(profile.userId),
-    hands: profile.stats.hands,
+    hands: effectiveHands,
+    sessionHands: profile.stats.hands,
+    totalHands,
     ready,
-    stats: ready ? computeRates(profile.stats) : null,
-    note: ready ? profile.note : null,
+    stats,
+    note,
+    ...(sessionShift ? { sessionShift } : {}),
   };
 }
 

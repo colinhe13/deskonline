@@ -142,12 +142,12 @@ function pct(part: number, total: number): number | null {
 
 export function computeRates(stats: PlayerStats): StatsDto {
   return {
-    hands: stats.hands,
+    hands: Math.round(stats.hands),
     vpip: pct(stats.vpipHands, stats.hands),
     pfr: pct(stats.pfrHands, stats.hands),
     threeBet: pct(stats.threeBetHands, stats.threeBetOpps),
     af:
-      stats.postflopCalls === 0
+      stats.postflopCalls <= 0
         ? null
         : Math.round((stats.postflopAggr / stats.postflopCalls) * 100) / 100,
     foldToRaise: pct(stats.foldToRaiseFolds, stats.foldToRaiseOpps),
