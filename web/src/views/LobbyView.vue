@@ -6,15 +6,40 @@
         <span class="user-name">{{ auth.user?.username }}</span>
         <span class="points-pill">
           <span class="points-label">积分</span>
-          <span class="points">{{ displayPoints }}</span>
+          <span class="points">{{ formatChips(displayPoints) }}</span>
+        </span>
+        <span v-if="economy.summary" class="assets-pill">
+          <span class="points-label">总资产</span>
+          <span class="assets-value">
+            {{ formatChips(economy.summary.totalAssets) }}
+          </span>
         </span>
         <ThemeToggle />
+        <button class="shop-btn" @click="showShop = true">商店 / 衣橱</button>
         <button class="leaderboard-btn" @click="showLeaderboard = true">
           排行榜
         </button>
         <button class="logout-btn" @click="auth.logout()">退出</button>
       </div>
     </header>
+    <div
+      v-if="economy.summary?.bailout.eligible"
+      class="broke-banner"
+      role="status"
+    >
+      <span>
+        当前处于吃土状态，可领取今日低保
+        +{{ formatChips(economy.summary.bailout.amount) }} 翻身
+      </span>
+      <button
+        type="button"
+        class="claim-bailout-btn"
+        :disabled="economy.busy"
+        @click="claimBailout"
+      >
+        一键领取
+      </button>
+    </div>
     <main class="lobby-content">
       <RoomList :rooms="lobby.rooms" @join="joinRoom" />
     </main>
@@ -23,6 +48,9 @@
         v-if="showLeaderboard"
         @close="showLeaderboard = false"
       />
+    </Transition>
+    <Transition name="modal">
+      <ShopInventoryModal v-if="showShop" @close="showShop = false" />
     </Transition>
     <Transition name="toast">
       <div v-if="toastMsg" class="lobby-toast" :class="toastKind">
@@ -38,10 +66,13 @@ import { useRouter } from "vue-router";
 import { useAuthStore } from "../stores/auth";
 import { useLobbyStore } from "../stores/lobby";
 import { useGameStore } from "../stores/game";
+import { useEconomyStore } from "../stores/economy";
 import { useWebSocket } from "../composables/useWebSocket";
 import { useCountUp } from "../composables/useCountUp";
+import { formatChips } from "../utils/format";
 import RoomList from "../components/lobby/RoomList.vue";
 import LeaderboardModal from "../components/lobby/LeaderboardModal.vue";
+import ShopInventoryModal from "../components/economy/ShopInventoryModal.vue";
 import ThemeToggle from "../components/common/ThemeToggle.vue";
 import type { RoomSummary } from "../stores/lobby";
 import type { RoomDetail } from "../stores/game";
@@ -49,6 +80,7 @@ import type { RoomDetail } from "../stores/game";
 const auth = useAuthStore();
 const lobby = useLobbyStore();
 const game = useGameStore();
+const economy = useEconomyStore();
 const router = useRouter();
 const { send, isOpen, onMessage, offMessage } = useWebSocket();
 
@@ -79,6 +111,7 @@ function joinRoom(room: RoomSummary) {
 const toastMsg = ref("");
 const toastKind = ref<"error" | "info">("info");
 const showLeaderboard = ref(false);
+const showShop = ref(false);
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 
 function showToast(message: string, kind: "error" | "info") {
@@ -93,7 +126,17 @@ function handleRoomError(payload: unknown) {
   showToast(p.message || "操作失败", "error");
 }
 
+async function claimBailout() {
+  const ok = await economy.claimBailout();
+  showToast(
+    ok ? "已领取今日低保" : economy.error || "领取失败",
+    ok ? "info" : "error",
+  );
+}
+
 onMounted(() => {
+  void economy.fetchMe();
+  void economy.fetchCatalog();
   onMessage("room:list", handleRoomList);
   onMessage("room:state", handleRoomState);
   onMessage("room:error", handleRoomError);
@@ -164,8 +207,49 @@ onUnmounted(() => {
   color: var(--text);
   font-weight: 600;
 }
+.assets-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.8rem;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-ring);
+  border-radius: var(--radius-pill);
+}
+.assets-value {
+  color: var(--accent);
+  font-weight: 600;
+}
+.broke-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.55rem 1rem;
+  background: var(--warn-soft);
+  border-bottom: 1px solid var(--warn);
+  color: var(--warn);
+  font-size: var(--fs-sm);
+}
+.claim-bailout-btn {
+  min-height: 34px;
+  padding: 0.25rem 0.85rem;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--btn-solid);
+  color: var(--on-solid);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+.claim-bailout-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 .logout-btn,
-.leaderboard-btn {
+.leaderboard-btn,
+.shop-btn {
   padding: 0.4rem 0.9rem;
   min-height: 44px;
   border-radius: var(--radius-pill);
@@ -185,13 +269,15 @@ onUnmounted(() => {
   color: var(--text);
   background: var(--surface-2);
 }
-.leaderboard-btn {
+.leaderboard-btn,
+.shop-btn {
   background: var(--surface-2);
   color: var(--text);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-sm);
 }
-.leaderboard-btn:hover {
+.leaderboard-btn:hover,
+.shop-btn:hover {
   border-color: var(--border-strong);
   background: var(--bg-1);
 }

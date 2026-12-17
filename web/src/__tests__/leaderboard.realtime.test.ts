@@ -58,7 +58,7 @@ describe("LeaderboardModal settlement snapshots", () => {
     const wrapper = mount(LeaderboardModal);
     await flushPromises();
     expect(wrapper.text()).toContain("alice");
-    expect(wrapper.text()).toContain("10000");
+    expect(wrapper.text()).toContain("10,000");
 
     updateHandler?.({
       revision: 2,
@@ -67,8 +67,8 @@ describe("LeaderboardModal settlement snapshots", () => {
     await wrapper.vm.$nextTick();
 
     expect(wrapper.text()).toContain("bob");
-    expect(wrapper.text()).toContain("11000");
-    expect(wrapper.text()).toContain("9000");
+    expect(wrapper.text()).toContain("11,000");
+    expect(wrapper.text()).toContain("9,000");
   });
 
   it("ignores an older REST or WebSocket snapshot", async () => {

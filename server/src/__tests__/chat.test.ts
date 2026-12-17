@@ -132,7 +132,7 @@ describe("room chat", () => {
     room.status = "playing";
     room.addSpectator("u9", "Carol");
     room.addSpectator("u8", "Dave");
-    room.addPendingSeatReservation("u8", "Dave", 3, 300, "midhand:test");
+    room.addPendingSeatReservation("u8", "Dave", 3, room.settings.minBuyIn, "midhand:test");
     gateway.sent.length = 0;
 
     await handler.handleMessage("u9", "Carol", "room:chat:send", {

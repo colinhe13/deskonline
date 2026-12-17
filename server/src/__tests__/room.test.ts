@@ -218,15 +218,15 @@ describe("Room system model", () => {
 });
 
 describe("RoomManager defaults", () => {
-  it("system room uses default blinds/buy-in 1/2/150/750", () => {
+  it("system room uses high-stakes default blinds/buy-in 500/1000/50000/300000", () => {
     const manager = new RoomManager();
     const room = manager.getSystemRoom();
     expect(room.settings).toEqual({
       maxPlayers: 9,
-      smallBlind: 1,
-      bigBlind: 2,
-      minBuyIn: 150,
-      maxBuyIn: 750,
+      smallBlind: 500,
+      bigBlind: 1000,
+      minBuyIn: 50000,
+      maxBuyIn: 300000,
     });
   });
 });
@@ -300,7 +300,7 @@ describe("RoomManager spectator lookup", () => {
   it("findRoomByPendingSeatReservation locates a queued spectator", () => {
     const manager = new RoomManager();
     const room = manager.getSystemRoom();
-    room.addPendingSeatReservation("s1", "Watcher", 2, 300, "op-1");
+    room.addPendingSeatReservation("s1", "Watcher", 2, 50000, "op-1");
 
     expect(manager.findRoomByPendingSeatReservation("s1")).toBe(room);
     expect(manager.findRoomByPendingSeatReservation("missing")).toBeUndefined();

@@ -7,10 +7,17 @@ import {
   addPoints,
   createBuyInHold,
   deductPoints,
+  getPoints,
   refundBuyInHold,
   settleBuyInHold,
   updateBuyInHoldAmount,
 } from "../points/points.service.js";
+import { getAiMinTotalAssets } from "../economy/catalog.js";
+import { getSeatEconomy } from "../economy/economy.cache.js";
+import {
+  getUserAssetSummary,
+  refreshUserEconomyCache,
+} from "../economy/economy.service.js";
 import { PokerEngine, HandResult } from "../poker/engine.js";
 import { Room } from "./room.js";
 import { livekitService } from "../voice/livekit.service.js";
@@ -950,12 +957,26 @@ export class LobbyHandler {
 
   // room:state is the full snapshot (also sent on reconnect); attaching the
   // profile views here lets clients rebuild their profile cache from scratch.
+  // Economy info is read from the synchronously-maintained cache so this
+  // payload builder stays sync and existing broadcast chains are unaffected.
   private roomStatePayload(room: Room) {
+    const detail = room.toDetail();
+    const seats = detail.seats.map((seat) => {
+      const cached = seat.userId ? getSeatEconomy(seat.userId) : undefined;
+      return {
+        ...seat,
+        equippedItems: cached?.equippedItems ?? [],
+        isBroke: cached?.isBroke ?? false,
+      };
+    });
+    const hostCached = room.hostId
+      ? getSeatEconomy(room.hostId)
+      : undefined;
     return {
-      room: room.toDetail(),
+      room: { ...detail, seats },
       // Same human-only filter as broadcastProfiles.
       profiles: profileStore.getViews(room.id).filter((v) => !v.isAi),
-      aiOptions: listAiAccountOptions(room),
+      aiOptions: listAiAccountOptions(room, hostCached?.totalAssets),
     };
   }
 
@@ -1062,6 +1083,23 @@ export class LobbyHandler {
     }
   }
 
+  private async safeRefreshSeatEconomy(userId: string) {
+    try {
+      const tableChips = this.getTableChipsByUserId().get(userId) ?? 0;
+      await refreshUserEconomyCache(userId, tableChips);
+    } catch (err) {
+      console.error("[economy] refresh seat economy failed", err);
+    }
+  }
+
+  private async refreshSeatedEconomy(room: Room) {
+    for (const seat of room.seats) {
+      if (seat.userId && !seat.isAi) {
+        await this.safeRefreshSeatEconomy(seat.userId);
+      }
+    }
+  }
+
   private async activatePendingReservations(room: Room) {
     for (const reservation of [...room.pendingSeatReservations]) {
       const target = room.seats[reservation.seatIndex];
@@ -1110,6 +1148,7 @@ export class LobbyHandler {
             pendingDeadline ?? Date.now() + 60_000,
           );
         }
+        await this.safeRefreshSeatEconomy(reservation.userId);
         this.gateway.sendToUser(
           reservation.userId,
           "room:queue-join:activated",
@@ -1183,6 +1222,7 @@ export class LobbyHandler {
     if (room.pendingSeatReservations.length > 0) {
       await this.activatePendingReservations(room);
     }
+    await this.refreshSeatedEconomy(room);
 
     if (!room.hasHuman()) {
       await this.removeAllAi(room);
@@ -1296,7 +1336,7 @@ export class LobbyHandler {
     const spectatingRoom = roomManager.findRoomBySpectator(userId);
     if (spectatingRoom) {
       if (spectatingRoom.id === targetRoomId) {
-        this.handleSpectatorJoin(
+        await this.handleSpectatorJoin(
           userId,
           username,
           spectatingRoom,
@@ -1340,6 +1380,7 @@ export class LobbyHandler {
     }
 
     room.addPlayer(userId, username);
+    await this.safeRefreshSeatEconomy(userId);
     this.broadcastLobbyList();
     this.sendRoomState(room);
     this.sendVoiceToken(userId, username, room.id);
@@ -1347,7 +1388,7 @@ export class LobbyHandler {
 
   // A spectator re-joining: sit down when possible, otherwise resend the
   // current snapshot so their view never goes stale.
-  private handleSpectatorJoin(
+  private async handleSpectatorJoin(
     userId: string,
     username: string,
     room: Room,
@@ -1372,6 +1413,7 @@ export class LobbyHandler {
     ) {
       room.moveSeat(userId, seatIndex);
     }
+    await this.safeRefreshSeatEconomy(userId);
     this.broadcastLobbyList();
     this.sendRoomState(room);
     this.sendVoiceToken(userId, username, room.id);
@@ -1730,6 +1772,7 @@ export class LobbyHandler {
 
     room.confirmBuyIn(userId, buyIn);
     this.publishSettledLeaderboard(room);
+    await this.safeRefreshSeatEconomy(userId);
     this.sendRoomState(room);
     this.tryResumeGame(room);
   }
@@ -2202,6 +2245,29 @@ export class LobbyHandler {
       return;
     }
 
+    const minAssets = getAiMinTotalAssets(configuredAccount.username);
+    if (minAssets > 0) {
+      const tableChips = this.getTableChipsByUserId().get(userId) ?? 0;
+      let hostTotalAssets: number;
+      try {
+        const summary = await getUserAssetSummary(userId, tableChips);
+        hostTotalAssets = summary.totalAssets;
+      } catch {
+        try {
+          hostTotalAssets = (await getPoints(userId)) + tableChips;
+        } catch {
+          hostTotalAssets = tableChips;
+        }
+      }
+      if (hostTotalAssets < minAssets) {
+        this.gateway.sendToUser(userId, "room:error", {
+          code: "AI_LOCKED",
+          message: `总资产需达到 ${minAssets.toLocaleString("en-US")} 才可添加 ${configuredAccount.username}`,
+        });
+        return;
+      }
+    }
+
     room.addPlayer(account.id, account.username, true, parsed.data.seatIndex);
     try {
       await deductPoints(account.id, room.settings.minBuyIn);
@@ -2262,6 +2328,16 @@ export class LobbyHandler {
   // Misc
   // ------------------------------------------------------------------
 
+  notifyUserEconomyUpdated(userId: string) {
+    const room =
+      roomManager.findRoomByPlayer(userId) ??
+      roomManager.findRoomBySpectator(userId);
+    if (!room) return;
+    if (room.findSeatByUserId(userId)) {
+      this.sendRoomState(room);
+    }
+  }
+
   broadcastLobbyList() {
     this.gateway.broadcastAll("room:list", { rooms: roomManager.listRooms() });
   }
@@ -2284,6 +2360,7 @@ export class LobbyHandler {
       this.clearSeatDisconnectTimer(userId);
       this.clearPendingDisconnectTimer(userId);
       room.markReconnected(userId);
+      await this.safeRefreshSeatEconomy(userId);
       this.sendRoomState(room);
 
       const engine = this.engines.get(room.id);

@@ -119,6 +119,8 @@ export function useTablePresentation(source: TablePresentationSource) {
         isBigBlind: player?.isBigBlind || false,
         cards: player?.cards || [],
         showBacks: handActive && !!player && !player.folded,
+        equippedItems: seat.equippedItems ?? [],
+        isBroke: !!seat.isBroke,
         isMe: seat.userId === source.myUserId,
         isHost: seat.userId === source.room?.hostId,
         isCurrent: isCurrentSeat(seat),

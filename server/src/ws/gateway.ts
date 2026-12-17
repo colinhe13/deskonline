@@ -238,6 +238,10 @@ export class WebSocketGateway {
     return this.lobbyHandler.getTableChipsByUserId();
   }
 
+  notifyUserEconomyUpdated(userId: string) {
+    this.lobbyHandler.notifyUserEconomyUpdated(userId);
+  }
+
   requestLeaderboardRefresh() {
     this.leaderboardDirty = true;
     this.leaderboardBroadcastRequested = true;

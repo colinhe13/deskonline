@@ -48,7 +48,7 @@ vi.mock("bcryptjs", () => ({
 vi.mock("../points/points.service.js", () => ({
   deductPoints: vi.fn().mockResolvedValue(undefined),
   addPoints: vi.fn().mockResolvedValue(undefined),
-  getPoints: vi.fn().mockResolvedValue(10000),
+  getPoints: vi.fn().mockResolvedValue(2000000),
   createBuyInHold: vi.fn().mockResolvedValue(undefined),
   activateBuyInHold: vi.fn().mockResolvedValue(true),
   refundBuyInHold: vi.fn().mockResolvedValue(true),
@@ -168,6 +168,13 @@ describe("cross-match learning lobby wiring", () => {
     gateway = makeFakeGateway();
     handler = new LobbyHandler(gateway as never);
     room = roomManager.getRoom("main")!;
+    room.settings = {
+      maxPlayers: 9,
+      smallBlind: 1,
+      bigBlind: 2,
+      minBuyIn: 150,
+      maxBuyIn: 750,
+    };
     resetRoom(room);
     profileStore.clearRoom(room.id);
     selfReviewStore.clearRoom(room.id);

@@ -32,6 +32,15 @@
       </button>
       <span class="room-no">房间 #{{ game.room?.id }}</span>
       <div class="header-right">
+        <button
+          type="button"
+          class="header-btn shop-btn header-secondary"
+          title="商店 / 衣橱"
+          aria-label="商店"
+          @click="showShop = true"
+        >
+          <span class="btn-label">商店</span>
+        </button>
         <ThemeToggle class="header-secondary header-theme" />
         <VoicePanel v-if="VOICE_ENABLED" />
         <button
@@ -201,6 +210,14 @@
           @click="adviceFromMenu"
         >
           AI 建议
+        </button>
+        <button
+          type="button"
+          class="more-item"
+          role="menuitem"
+          @click="showShop = true; moreOpen = false"
+        >
+          商店
         </button>
         <button
           v-if="isHost"
@@ -382,7 +399,11 @@
       v-if="needConfirmBuyIn"
       :min-buy-in="game.room!.minBuyIn"
       :max-buy-in="game.room!.maxBuyIn"
+      :bailout-eligible="economy.summary?.bailout.eligible ?? false"
+      :bailout-amount="economy.summary?.bailout.amount"
+      :bailout-remaining="economy.summary?.bailout.remainingToday"
       @confirm="confirmBuyIn"
+      @claim-bailout="claimBailout"
     />
 
     <ConfirmBuyIn
@@ -414,6 +435,10 @@
         @sit="sitAtMenuSeat"
         @add-ai="addAiAtMenuSeat"
       />
+    </Transition>
+
+    <Transition name="modal">
+      <ShopInventoryModal v-if="showShop" @close="showShop = false" />
     </Transition>
 
     <Transition name="modal">
@@ -539,6 +564,7 @@ import { useGameStore } from "../stores/game";
 import { useChatStore } from "../stores/chat";
 import { useProfilesStore } from "../stores/profiles";
 import { useAdviceStore } from "../stores/advice";
+import { useEconomyStore } from "../stores/economy";
 import type { AdviceResult, AdviceRejectReason } from "../stores/advice";
 import { useWebSocket } from "../composables/useWebSocket";
 import { VOICE_ENABLED } from "../utils/featureFlags";
@@ -552,6 +578,7 @@ import PlayerProfileModal from "../components/table/PlayerProfileModal.vue";
 import AdviceModal from "../components/table/AdviceModal.vue";
 import AiPickerModal from "../components/table/AiPickerModal.vue";
 import EmptySeatModal from "../components/table/EmptySeatModal.vue";
+import ShopInventoryModal from "../components/economy/ShopInventoryModal.vue";
 import SpectatorList from "../components/table/SpectatorList.vue";
 import ThemeToggle from "../components/common/ThemeToggle.vue";
 import ChatPanel from "../components/chat/ChatPanel.vue";
@@ -570,6 +597,7 @@ const game = useGameStore();
 const chatStore = useChatStore();
 const profilesStore = useProfilesStore();
 const advice = useAdviceStore();
+const economy = useEconomyStore();
 const route = useRoute();
 const router = useRouter();
 const { theme, toggleTheme } = useTheme();
@@ -584,6 +612,7 @@ const {
 const showSettings = ref(false);
 const showTransfer = ref(false);
 const showAiPicker = ref(false);
+const showShop = ref(false);
 const emptySeatMenuIndex = ref<number | null>(null);
 const aiPickerSeatIndex = ref<number | null>(null);
 const profileUserId = ref<string | null>(null);
@@ -693,12 +722,20 @@ const needConfirmBuyIn = computed(
     game.room?.status === "waiting" && mySeat.value && !mySeat.value.confirmed,
 );
 
+watch(
+  () => needConfirmBuyIn.value || !!mySeat.value?.isBroke,
+  (needsEconomy) => {
+    if (needsEconomy && auth.token) void economy.fetchMe();
+  },
+  { immediate: true },
+);
+
 const settingsForm = computed(() => ({
   maxPlayers: game.room?.maxPlayers ?? 9,
-  smallBlind: game.room?.smallBlind ?? 1,
-  bigBlind: game.room?.bigBlind ?? 2,
-  minBuyIn: game.room?.minBuyIn ?? 150,
-  maxBuyIn: game.room?.maxBuyIn ?? 750,
+  smallBlind: game.room?.smallBlind ?? 500,
+  bigBlind: game.room?.bigBlind ?? 1000,
+  minBuyIn: game.room?.minBuyIn ?? 50000,
+  maxBuyIn: game.room?.maxBuyIn ?? 300000,
 }));
 
 // 抽屉/建议/弹窗打开时，3D 侧释放指针捕获，不抢焦点、不拦截表单。
@@ -709,6 +746,7 @@ const tableOverlayOpen = computed(
     showSettings.value ||
     showTransfer.value ||
     showAiPicker.value ||
+    showShop.value ||
     emptySeatMenuIndex.value !== null ||
     !!profileUserId.value ||
     needConfirmBuyIn.value ||
@@ -726,6 +764,11 @@ const canRevealCards = computed(
 function revealMyCards() {
   send("poker:reveal", {});
   revealedMine.value = true;
+}
+
+async function claimBailout() {
+  const ok = await economy.claimBailout();
+  if (!ok && economy.error) showError(economy.error);
 }
 
 function showError(message: string) {

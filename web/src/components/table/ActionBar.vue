@@ -141,7 +141,7 @@
           class="raise-slider"
           :min="raiseMin"
           :max="raiseMax"
-          step="1"
+          :step="sliderStep"
           aria-label="下注金额滑块"
           :disabled="submitting"
           :value="sliderValue"
@@ -468,6 +468,10 @@ const confirmAriaLabel = computed(() => {
   }
   return `${betVerb.value}到 ${targetTotal.value}，本次投入 ${selectedAmount.value ?? 0}`;
 });
+
+const sliderStep = computed(() =>
+  bigBlind.value >= 100 ? Math.max(1, Math.floor(bigBlind.value / 2)) : 1,
+);
 
 const sliderValue = computed(() => {
   const amount = selectedAmount.value ?? raiseMin.value;

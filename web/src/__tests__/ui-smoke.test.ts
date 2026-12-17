@@ -579,10 +579,11 @@ describe("UI smoke（SSR 渲染边界对抗）", () => {
 
   it("LeaderboardModal：SSR 下渲染标题与加载态（onMounted 拉取不执行）", async () => {
     const html = await render(LeaderboardModal, {});
-    expect(html).toContain("积分排行榜");
+    expect(html).toContain("总资产排行榜");
     expect(html).toContain("加载中");
     expect(html).toContain("关闭");
-    expect(html).toContain("今日变化 = 当日积分余额净变动");
+    expect(html).toContain("总资产 = 流动筹码 + 桌上筹码 + 物品原价");
+    expect(html).toContain("今日变化仅统计牌局盈亏");
   });
 
   it("ConfirmBuyIn：边界金额校验渲染", async () => {

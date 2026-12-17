@@ -42,6 +42,35 @@ describe("AiPickerModal", () => {
     expect(wrapper.findAll(".ai-option")[1].attributes("disabled")).toBe("");
   });
 
+  it("disables locked accounts and shows their asset threshold", () => {
+    const withThresholds: AiAccountOption[] = [
+      {
+        username: "AI_XiaoMei",
+        displayName: "疯狂型",
+        styleLabel: "MANIAC",
+        available: true,
+        minTotalAssets: 0,
+        unlocked: true,
+      },
+      {
+        username: "AI_AQiang",
+        displayName: "均衡型",
+        styleLabel: "BALANCED",
+        available: true,
+        minTotalAssets: 2_000_000,
+        unlocked: false,
+      },
+    ];
+    const wrapper = mount(AiPickerModal, { props: { options: withThresholds } });
+    const buttons = wrapper.findAll(".ai-option");
+
+    expect(buttons[0].attributes("disabled")).toBeUndefined();
+    expect(buttons[0].text()).toContain("无门槛");
+    expect(buttons[1].attributes("disabled")).toBe("");
+    expect(buttons[1].text()).toContain("门槛 2,000,000");
+    expect(buttons[1].text()).toContain("需总资产 2,000,000");
+  });
+
   it("emits the selected account name and close event", async () => {
     const wrapper = mount(AiPickerModal, { props: { options } });
 

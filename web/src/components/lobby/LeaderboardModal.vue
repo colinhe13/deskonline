@@ -1,9 +1,10 @@
 <template>
   <div class="modal-overlay" @click.self="$emit('close')">
     <div class="modal">
-      <h2>积分排行榜</h2>
+      <h2>总资产排行榜</h2>
       <p class="board-note">
-        今日变化 = 当日积分余额净变动（北京时间 0 点起算）
+        总资产 = 流动筹码 + 桌上筹码 + 物品原价 · 今日变化仅统计牌局盈亏（北京时间
+        0 点起算）
       </p>
       <p v-if="loading" class="board-status">加载中…</p>
       <p v-else-if="error" class="board-status error">{{ error }}</p>
@@ -18,11 +19,12 @@
           <span class="name">
             {{ entry.username }}
             <span v-if="entry.isAi" class="ai-badge">AI</span>
+            <span v-if="entry.isBroke" class="broke-tag">吃土中</span>
           </span>
           <span class="daily" :class="dailyClass(entry.dailyDelta)">
             {{ formatDaily(entry.dailyDelta) }}
           </span>
-          <span class="total">{{ entry.total }}</span>
+          <span class="total">{{ formatChips(entry.total) }}</span>
         </li>
       </ol>
       <div class="modal-actions">
@@ -37,6 +39,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from "vue";
 import { http } from "../../utils/http";
+import { formatChips } from "../../utils/format";
 import { useWebSocket } from "../../composables/useWebSocket";
 
 interface LeaderboardEntry {
@@ -46,13 +49,15 @@ interface LeaderboardEntry {
   isAi: boolean;
   total: number;
   dailyDelta: number;
+  itemsValue?: number;
+  isBroke?: boolean;
 }
 
 defineEmits<{ close: [] }>();
 
 function formatDaily(delta: number): string {
-  if (delta > 0) return `+${delta}`;
-  return String(delta);
+  if (delta > 0) return `+${formatChips(delta)}`;
+  return formatChips(delta);
 }
 
 function dailyClass(delta: number): string {
@@ -188,6 +193,15 @@ onUnmounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.broke-tag {
+  flex: none;
+  font-size: var(--fs-xs);
+  padding: 0.05rem 0.4rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface-sunken);
+  color: var(--text-2);
+  border: 1px dashed var(--border-strong);
 }
 .ai-badge {
   flex: none;

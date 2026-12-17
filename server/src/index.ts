@@ -3,6 +3,7 @@ import { createServer } from "http";
 import { config } from "./config.js";
 import { createAuthRouter } from "./auth/auth.router.js";
 import { createLeaderboardRouter } from "./leaderboard/leaderboard.router.js";
+import { createEconomyRouter } from "./economy/economy.router.js";
 import { WebSocketGateway } from "./ws/gateway.js";
 import { ensureAiAccounts } from "./ai/accounts.js";
 import { recoverUnsettledBuyInHolds } from "./points/points.service.js";
@@ -23,6 +24,7 @@ app.use(
   }),
 );
 app.use("/api/leaderboard", createLeaderboardRouter(gateway));
+app.use("/api/economy", createEconomyRouter(gateway));
 
 async function startServer() {
   try {

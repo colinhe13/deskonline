@@ -21,7 +21,7 @@ vi.mock("../db/client.js", () => ({
 vi.mock("../points/points.service.js", () => ({
   deductPoints: vi.fn().mockResolvedValue(undefined),
   addPoints: vi.fn().mockResolvedValue(undefined),
-  getPoints: vi.fn().mockResolvedValue(10000),
+  getPoints: vi.fn().mockResolvedValue(2000000),
   createBuyInHold: vi.fn().mockResolvedValue(undefined),
   activateBuyInHold: vi.fn().mockResolvedValue(true),
   refundBuyInHold: vi.fn().mockResolvedValue(true),

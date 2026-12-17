@@ -11,7 +11,7 @@ model User {
   id             String   @id @default(uuid())
   username       String   @unique @db.VarChar(32)
   password       String   @db.VarChar(255)
-  points         Int      @default(10000)
+  points         Int      @default(500000)
   sessionVersion Int      @default(0) @map("session_version")
   isAi           Boolean  @default(false) @map("is_ai")
   personaId      String?  @map("persona_id")
@@ -23,6 +23,8 @@ model User {
   pointsTransactions PointsTransaction[]
   aiSelfStats        AiSelfStats?
   aiHandSummaries    AiHandSummary[]
+  items         UserItem[]     @relation("UserOwnedItems")
+  dailyBailouts DailyBailout[]
 
   @@map("users")
 }
@@ -136,4 +138,37 @@ model PointsTransaction {
 
   @@index([userId, createdAt])
   @@map("points_transactions")
+}
+
+model UserItem {
+  id              String   @id @default(uuid())
+  itemId          String   @map("item_id") @db.VarChar(64)
+  ownerId         String   @map("owner_id")
+  purchasePrice   Int      @map("purchase_price")
+  equipped        Boolean  @default(false)
+  status          String   @default("owned") @db.VarChar(16) // "owned" | "pledged"
+  pledgedRoomId   String?  @map("pledged_room_id") @db.VarChar(32)
+  pledgedHandId   String?  @map("pledged_hand_id") @db.VarChar(64)
+  originalOwnerId String?  @map("original_owner_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  owner User @relation("UserOwnedItems", fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId, status])
+  @@index([pledgedRoomId, status])
+  @@map("user_items")
+}
+
+model DailyBailout {
+  id          String   @id @default(uuid())
+  userId      String   @map("user_id")
+  beijingDate String   @map("beijing_date") @db.VarChar(10) // "YYYY-MM-DD"
+  amount      Int
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, beijingDate])
+  @@map("daily_bailouts")
 }

@@ -84,6 +84,13 @@ describe("mid-hand seat reservations", () => {
     gateway = makeFakeGateway();
     handler = new LobbyHandler(gateway as never);
     room = roomManager.getSystemRoom();
+    room.settings = {
+      maxPlayers: 9,
+      smallBlind: 1,
+      bigBlind: 2,
+      minBuyIn: 150,
+      maxBuyIn: 750,
+    };
     resetRoom(room);
     handler["engines"].clear();
     handler["engineGeneration"].clear();

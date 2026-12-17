@@ -297,6 +297,28 @@ describe("ensureAiAccounts persona binding", () => {
     expect(updates[0]).toMatchObject({ personaId: "p-tight-aggressive" });
   });
 
+  it("tops up legacy AI accounts below the high-stakes minimum buy-in", async () => {
+    vi.mocked(prisma.user.findUnique).mockImplementation(
+      async (args: { where: { username: string } }) =>
+        ({
+          id: `existing-${args.where.username}`,
+          username: args.where.username,
+          isAi: true,
+          personaId: "p-custom",
+          points: 10_000,
+        }) as never,
+    );
+    await ensureAiAccounts();
+    const updates = vi
+      .mocked(prisma.user.update)
+      .mock.calls.map((c) => (c[0] as { data: Record<string, unknown> }).data);
+    expect(updates.length).toBe(TEST_AI_ACCOUNTS.split(",").length);
+    for (const data of updates) {
+      expect(data).toMatchObject({ isAi: true, points: 5_000_000 });
+      expect(data).not.toHaveProperty("personaId");
+    }
+  });
+
   it("never overwrites an existing personaId", async () => {
     vi.mocked(prisma.user.findUnique).mockImplementation(
       async (args: { where: { username: string } }) =>

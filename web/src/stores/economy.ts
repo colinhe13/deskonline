@@ -1,0 +1,207 @@
+import { defineStore } from "pinia";
+import { ref } from "vue";
+import { http } from "../utils/http";
+import { useAuthStore } from "./auth";
+
+export type ItemSlot =
+  | "card_guard"
+  | "headwear"
+  | "eyewear"
+  | "outerwear"
+  | "wrist";
+
+export interface EquippedItemView {
+  instanceId: string;
+  itemId: string;
+  name: string;
+  slot: ItemSlot;
+  price: number;
+  icon: string;
+  originalOwnerName?: string;
+}
+
+export interface CatalogItem {
+  id: string;
+  name: string;
+  slot: ItemSlot;
+  slotLabel: string;
+  price: number;
+  icon: string;
+  description: string;
+  pledgeable: boolean;
+}
+
+export interface InventoryItem {
+  instanceId: string;
+  itemId: string;
+  name: string;
+  slot: ItemSlot;
+  slotLabel: string;
+  icon: string;
+  purchasePrice: number;
+  equipped: boolean;
+  status: "owned" | "pledged";
+  originalOwnerId: string | null;
+  createdAt: string;
+}
+
+export interface BailoutStatus {
+  eligible: boolean;
+  threshold: number;
+  amount: number;
+  usedToday: number;
+  dailyLimit: number;
+  remainingToday: number;
+}
+
+export interface AssetSummary {
+  points: number;
+  tableChips: number;
+  itemsValue: number;
+  itemCount: number;
+  totalAssets: number;
+  isBroke: boolean;
+  bailout: BailoutStatus;
+}
+
+const ERROR_MESSAGES: Record<string, string> = {
+  INSUFFICIENT_POINTS: "流动筹码不足",
+  INVALID_ITEM: "物品不存在",
+  ITEM_NOT_FOUND: "物品不存在",
+  ITEM_PLEDGED: "物品已抵押，暂不可操作",
+  BAILOUT_NOT_ELIGIBLE: "当前不满足领取低保的条件",
+  BAILOUT_LIMIT_REACHED: "今日低保次数已用完",
+};
+
+function errorText(err: unknown, fallback: string): string {
+  const data = (
+    err as { response?: { data?: { error?: unknown } } } | null
+  )?.response?.data;
+  const code = typeof data?.error === "string" ? data.error : "";
+  return ERROR_MESSAGES[code] ?? (code || fallback);
+}
+
+export const useEconomyStore = defineStore("economy", () => {
+  const auth = useAuthStore();
+  const catalog = ref<CatalogItem[]>([]);
+  const inventory = ref<InventoryItem[]>([]);
+  const summary = ref<AssetSummary | null>(null);
+  const loading = ref(false);
+  const busy = ref(false);
+  const error = ref("");
+
+  function syncPoints() {
+    if (summary.value && auth.user) {
+      auth.user.points = summary.value.points;
+    }
+  }
+
+  function applyEconomyPayload(data: {
+    summary?: AssetSummary;
+    inventory?: InventoryItem[];
+  }) {
+    if (data.summary) summary.value = data.summary;
+    if (Array.isArray(data.inventory)) inventory.value = data.inventory;
+    syncPoints();
+  }
+
+  async function fetchCatalog() {
+    try {
+      const res = await http.get("/api/economy/catalog");
+      catalog.value = Array.isArray(res.data?.items) ? res.data.items : [];
+    } catch (err) {
+      error.value = errorText(err, "商品目录加载失败");
+    }
+  }
+
+  async function fetchMe() {
+    loading.value = true;
+    try {
+      const res = await http.get("/api/economy/me");
+      applyEconomyPayload(res.data ?? {});
+      error.value = "";
+    } catch (err) {
+      error.value = errorText(err, "资产信息加载失败");
+    } finally {
+      loading.value = false;
+    }
+  }
+
+  async function buyItem(itemId: string) {
+    busy.value = true;
+    try {
+      const res = await http.post("/api/economy/buy", { itemId });
+      applyEconomyPayload(res.data ?? {});
+      error.value = "";
+      return true;
+    } catch (err) {
+      error.value = errorText(err, "购买失败");
+      return false;
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  async function equipItem(instanceId: string, equipped: boolean) {
+    busy.value = true;
+    try {
+      const res = await http.post("/api/economy/equip", {
+        instanceId,
+        equipped,
+      });
+      applyEconomyPayload(res.data ?? {});
+      error.value = "";
+      return true;
+    } catch (err) {
+      error.value = errorText(err, "操作失败");
+      return false;
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  async function sellItem(instanceId: string) {
+    busy.value = true;
+    try {
+      const res = await http.post("/api/economy/sell", { instanceId });
+      applyEconomyPayload(res.data ?? {});
+      error.value = "";
+      return true;
+    } catch (err) {
+      error.value = errorText(err, "回收失败");
+      return false;
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  async function claimBailout() {
+    busy.value = true;
+    try {
+      const res = await http.post("/api/economy/bailout");
+      applyEconomyPayload(res.data ?? {});
+      error.value = "";
+      return true;
+    } catch (err) {
+      error.value = errorText(err, "领取低保失败");
+      return false;
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  return {
+    catalog,
+    inventory,
+    summary,
+    loading,
+    busy,
+    error,
+    fetchCatalog,
+    fetchMe,
+    buyItem,
+    equipItem,
+    sellItem,
+    claimBailout,
+  };
+});

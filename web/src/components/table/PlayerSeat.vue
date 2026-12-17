@@ -9,6 +9,7 @@
       winner: isWinner,
       managed: seat.autoManaged,
       'can-select': selectable,
+      broke: !!seat.isBroke,
     }"
   >
     <template v-if="seat.userId">
@@ -54,11 +55,28 @@
             <span v-if="seat.isAi" class="ai-badge">AI</span>
             <span v-if="isMe" class="me-badge">我</span>
           </span>
-          <span class="seat-chips">{{ seat.chips }}</span>
+          <span class="seat-chips">{{ formatChips(seat.chips) }}</span>
         </div>
       </div>
 
-      <div v-if="seat.bet > 0" class="seat-bet">下注 {{ seat.bet }}</div>
+      <div
+        v-if="seat.equippedItems?.length"
+        class="equipped-strip"
+        aria-label="已穿戴物品"
+      >
+        <span
+          v-for="item in seat.equippedItems"
+          :key="item.instanceId"
+          class="equipped-item"
+          :title="`${item.name} (¥${formatChips(item.price)})`"
+        >
+          {{ item.icon }}
+        </span>
+      </div>
+
+      <div v-if="seat.bet > 0" class="seat-bet">
+        下注 {{ formatChips(seat.bet) }}
+      </div>
       <div v-if="isCurrent" class="thinking-note">
         {{ isMe ? "轮到你" : "思考中" }}
       </div>
@@ -71,6 +89,7 @@
       <div v-if="seat.allIn" class="allin-badge">ALL IN</div>
       <div v-if="!seat.connected" class="dc-badge">断线</div>
       <div v-if="seat.autoManaged" class="managed-badge">托管</div>
+      <div v-if="seat.isBroke" class="broke-badge">吃土中</div>
     </template>
     <template v-else>
       <div
@@ -89,6 +108,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { seatShowsCardBacks } from "../../composables/useTablePresentation";
+import type { EquippedItemView } from "../../stores/economy";
+import { formatChips } from "../../utils/format";
 import Card from "./Card.vue";
 
 interface SeatView {
@@ -111,6 +132,8 @@ interface SeatView {
   cards: { rank: string; suit: string }[];
   showBacks?: boolean;
   pendingReservation?: { username: string; seatIndex: number };
+  equippedItems?: EquippedItemView[];
+  isBroke?: boolean;
 }
 
 const props = defineProps<{
@@ -390,6 +413,39 @@ const avatarStyle = computed(() => {
 }
 .folded {
   opacity: 0.55;
+}
+.equipped-strip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 150px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.equipped-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  font-size: 0.8rem;
+  line-height: 1;
+  border-radius: var(--radius-pill);
+  background: var(--surface-glass);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+.broke .seat-box {
+  border: 1px dashed var(--text-3);
+  filter: grayscale(0.65);
+}
+.broke-badge {
+  font-size: 0.6rem;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  color: var(--text-2);
+  background: var(--surface-sunken);
+  border: 1px dashed var(--border-strong);
 }
 
 @media (max-width: 768px) {

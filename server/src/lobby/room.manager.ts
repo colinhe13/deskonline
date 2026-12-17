@@ -1,13 +1,19 @@
 import { Room, RoomSettings } from "./room.js";
+import {
+  DEFAULT_BIG_BLIND,
+  DEFAULT_MAX_BUY_IN,
+  DEFAULT_MIN_BUY_IN,
+  DEFAULT_SMALL_BLIND,
+} from "../economy/catalog.js";
 
 const SYSTEM_ROOM_ID = "main";
 
 const DEFAULT_SETTINGS: RoomSettings = {
   maxPlayers: 9,
-  smallBlind: 1,
-  bigBlind: 2,
-  minBuyIn: 150,
-  maxBuyIn: 750,
+  smallBlind: DEFAULT_SMALL_BLIND, // 500
+  bigBlind: DEFAULT_BIG_BLIND, // 1000
+  minBuyIn: DEFAULT_MIN_BUY_IN, // 50000
+  maxBuyIn: DEFAULT_MAX_BUY_IN, // 300000
 };
 
 export class RoomManager {

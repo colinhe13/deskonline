@@ -8,6 +8,9 @@ vi.mock("../db/client.js", () => ({
     pointsTransaction: {
       groupBy: vi.fn(),
     },
+    userItem: {
+      groupBy: vi.fn(),
+    },
   },
 }));
 
@@ -39,10 +42,23 @@ function mockDailySums(rows: { userId: string; delta: number | null }[]) {
   );
 }
 
+function mockItemGroups(
+  rows: { ownerId: string; value: number; count: number }[],
+) {
+  vi.mocked(prisma.userItem.groupBy).mockResolvedValue(
+    rows.map((r) => ({
+      ownerId: r.ownerId,
+      _sum: { purchasePrice: r.value },
+      _count: { _all: r.count },
+    })) as never,
+  );
+}
+
 describe("leaderboard service", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockDailySums([]);
+    mockItemGroups([]);
   });
 
   it("ranks by total assets = points + table chips", async () => {
@@ -125,6 +141,47 @@ describe("leaderboard service", () => {
     const gte = where.createdAt.gte;
     expect(gte.getUTCHours()).toBe(16); // Beijing 00:00 == UTC 16:00 previous day
     expect(gte.getUTCMinutes()).toBe(0);
+  });
+
+  it("includes item original value in total and exposes itemsValue", async () => {
+    mockUsers([
+      { id: "u1", username: "alice", points: 490000 },
+      { id: "u2", username: "bob", points: 500000 },
+    ]);
+    mockItemGroups([{ ownerId: "u1", value: 60000, count: 2 }]);
+
+    const entries = await getLeaderboard(new Map([["u1", 50000]]));
+    const byId = Object.fromEntries(entries.map((e) => [e.userId, e]));
+
+    expect(byId.u1.itemsValue).toBe(60000);
+    expect(byId.u1.total).toBe(600000);
+    expect(byId.u2.itemsValue).toBe(0);
+    expect(byId.u1.rank).toBeLessThan(byId.u2.rank);
+  });
+
+  it("excludes item purchases/sales and bailouts from dailyDelta queries", async () => {
+    mockUsers([]);
+    await getLeaderboard(new Map());
+
+    const where = vi.mocked(prisma.pointsTransaction.groupBy).mock.calls[0][0]
+      ?.where as { type: { in: string[] } };
+    expect(where.type).toEqual({ in: ["buy_in", "refund", "settle"] });
+  });
+
+  it("marks broke humans (no items and chips below threshold) but not AI or item holders", async () => {
+    mockUsers([
+      { id: "broke", username: "broke", points: 1000 },
+      { id: "holder", username: "holder", points: 1000 },
+      { id: "ai1", username: "AI_XiaoMei", points: 1000, isAi: true },
+    ]);
+    mockItemGroups([{ ownerId: "holder", value: 1000, count: 1 }]);
+
+    const entries = await getLeaderboard(new Map());
+    const byId = Object.fromEntries(entries.map((e) => [e.userId, e]));
+
+    expect(byId.broke.isBroke).toBe(true);
+    expect(byId.holder.isBroke).toBe(false);
+    expect(byId.ai1.isBroke).toBe(false);
   });
 });
 

@@ -1,0 +1,441 @@
+import { prisma } from "../db/client.js";
+import {
+  BAILOUT_AMOUNT,
+  BAILOUT_DAILY_LIMIT,
+  BAILOUT_THRESHOLD,
+  getCatalogItem,
+  type ItemSlot,
+} from "./catalog.js";
+import {
+  setSeatEconomy,
+  type EquippedItemView,
+  type SeatEconomyCacheEntry,
+} from "./economy.cache.js";
+
+export interface UserInventoryItem {
+  instanceId: string;
+  itemId: string;
+  name: string;
+  slot: ItemSlot;
+  slotLabel: string;
+  icon: string;
+  purchasePrice: number;
+  equipped: boolean;
+  status: "owned" | "pledged";
+  originalOwnerId: string | null;
+  createdAt: string;
+}
+
+export interface BailoutStatus {
+  eligible: boolean;
+  threshold: number;
+  amount: number;
+  usedToday: number;
+  dailyLimit: number;
+  remainingToday: number;
+}
+
+export interface UserAssetSummary {
+  points: number;
+  tableChips: number;
+  itemsValue: number;
+  itemCount: number;
+  totalAssets: number;
+  isBroke: boolean;
+  bailout: BailoutStatus;
+}
+
+interface UserItemRow {
+  id: string;
+  itemId: string;
+  ownerId: string;
+  purchasePrice: number;
+  equipped: boolean;
+  status: string;
+  originalOwnerId: string | null;
+  createdAt: Date;
+}
+
+const BEIJING_OFFSET_MS = 8 * 60 * 60 * 1000;
+
+export function beijingDateKey(now: Date = new Date()): string {
+  return new Date(now.getTime() + BEIJING_OFFSET_MS)
+    .toISOString()
+    .slice(0, 10);
+}
+
+function toInventoryItem(row: UserItemRow): UserInventoryItem | null {
+  const catalogItem = getCatalogItem(row.itemId);
+  if (!catalogItem) return null;
+  return {
+    instanceId: row.id,
+    itemId: row.itemId,
+    name: catalogItem.name,
+    slot: catalogItem.slot,
+    slotLabel: catalogItem.slotLabel,
+    icon: catalogItem.icon,
+    purchasePrice: row.purchasePrice,
+    equipped: row.equipped,
+    status: row.status === "pledged" ? "pledged" : "owned",
+    originalOwnerId: row.originalOwnerId ?? null,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+export async function getUserAssetSummary(
+  userId: string,
+  tableChips: number,
+  now: Date = new Date(),
+): Promise<UserAssetSummary> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, points: true, isAi: true },
+  });
+  if (!user) throw new Error("USER_NOT_FOUND");
+
+  const rawItems =
+    typeof prisma.userItem?.findMany === "function"
+      ? await prisma.userItem.findMany({
+          where: { ownerId: userId, status: { in: ["owned", "pledged"] } },
+          select: { purchasePrice: true },
+        })
+      : [];
+  const items = Array.isArray(rawItems) ? rawItems : [];
+  const rawUsedToday =
+    typeof prisma.dailyBailout?.count === "function"
+      ? await prisma.dailyBailout.count({
+          where: { userId, beijingDate: beijingDateKey(now) },
+        })
+      : 0;
+  const usedToday =
+    typeof rawUsedToday === "number" && Number.isFinite(rawUsedToday)
+      ? rawUsedToday
+      : 0;
+
+  const itemsValue = items.reduce((sum, item) => sum + item.purchasePrice, 0);
+  const itemCount = items.length;
+  const totalAssets = user.points + tableChips + itemsValue;
+  const isBroke =
+    !user.isAi &&
+    user.points + tableChips < BAILOUT_THRESHOLD &&
+    itemCount === 0;
+  const remainingToday = Math.max(0, BAILOUT_DAILY_LIMIT - usedToday);
+
+  return {
+    points: user.points,
+    tableChips,
+    itemsValue,
+    itemCount,
+    totalAssets,
+    isBroke,
+    bailout: {
+      eligible: isBroke && remainingToday > 0,
+      threshold: BAILOUT_THRESHOLD,
+      amount: BAILOUT_AMOUNT,
+      usedToday,
+      dailyLimit: BAILOUT_DAILY_LIMIT,
+      remainingToday,
+    },
+  };
+}
+
+export async function listUserInventory(
+  userId: string,
+): Promise<UserInventoryItem[]> {
+  if (typeof prisma.userItem?.findMany !== "function") return [];
+  const result = await prisma.userItem.findMany({
+    where: { ownerId: userId },
+    orderBy: [{ equipped: "desc" }, { createdAt: "desc" }],
+  });
+  const rows = Array.isArray(result) ? (result as UserItemRow[]) : [];
+  const inventory: UserInventoryItem[] = [];
+  for (const row of rows) {
+    const mapped = toInventoryItem(row);
+    if (mapped) inventory.push(mapped);
+  }
+  return inventory;
+}
+
+export async function refreshUserEconomyCache(
+  userId: string,
+  tableChips: number,
+): Promise<SeatEconomyCacheEntry | null> {
+  if (typeof prisma.userItem?.findMany !== "function") return null;
+  if (typeof prisma.user?.findUnique !== "function") return null;
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, points: true, isAi: true },
+  });
+  if (!user) return null;
+
+  const rawRows = await prisma.userItem.findMany({
+    where: { ownerId: userId, status: { in: ["owned", "pledged"] } },
+  });
+  const rows = Array.isArray(rawRows) ? (rawRows as UserItemRow[]) : [];
+
+  const equippedRows = rows.filter(
+    (row) => row.equipped === true && row.status === "owned",
+  );
+  const originalOwnerIds = [
+    ...new Set(
+      equippedRows
+        .map((row) => row.originalOwnerId)
+        .filter((id): id is string => typeof id === "string" && id.length > 0),
+    ),
+  ];
+  const ownerNames = new Map<string, string>();
+  if (
+    originalOwnerIds.length > 0 &&
+    typeof prisma.user?.findMany === "function"
+  ) {
+    try {
+      const owners = await prisma.user.findMany({
+        where: { id: { in: originalOwnerIds } },
+        select: { id: true, username: true },
+      });
+      for (const owner of owners) ownerNames.set(owner.id, owner.username);
+    } catch {
+      // Owner display names are cosmetic; never block the economy refresh.
+    }
+  }
+
+  const equippedItems: EquippedItemView[] = [];
+  for (const row of equippedRows) {
+    const catalogItem = getCatalogItem(row.itemId);
+    if (!catalogItem) continue;
+    const originalOwnerName = row.originalOwnerId
+      ? ownerNames.get(row.originalOwnerId)
+      : undefined;
+    equippedItems.push({
+      instanceId: row.id,
+      itemId: row.itemId,
+      name: catalogItem.name,
+      slot: catalogItem.slot,
+      price: row.purchasePrice,
+      icon: catalogItem.icon,
+      ...(originalOwnerName ? { originalOwnerName } : {}),
+    });
+  }
+
+  const itemsValue = rows.reduce((sum, row) => sum + row.purchasePrice, 0);
+  const totalAssets = user.points + tableChips + itemsValue;
+  const isBroke =
+    !user.isAi &&
+    user.points + tableChips < BAILOUT_THRESHOLD &&
+    rows.length === 0;
+
+  const entry: SeatEconomyCacheEntry = {
+    equippedItems,
+    isBroke,
+    totalAssets,
+    itemsValue,
+  };
+  setSeatEconomy(userId, entry);
+  return entry;
+}
+
+export async function buyItem(
+  userId: string,
+  itemId: string,
+  tableChips: number,
+) {
+  const catalogItem = getCatalogItem(itemId);
+  if (!catalogItem) throw new Error("INVALID_ITEM");
+
+  const created = await prisma.$transaction(async (tx) => {
+    const result = await tx.user.updateMany({
+      where: { id: userId, points: { gte: catalogItem.price } },
+      data: { points: { decrement: catalogItem.price } },
+    });
+    if (result.count === 0) throw new Error("INSUFFICIENT_POINTS");
+
+    const user = await tx.user.findUnique({
+      where: { id: userId },
+      select: { points: true },
+    });
+    if (!user) throw new Error("USER_NOT_FOUND");
+
+    await tx.pointsTransaction.create({
+      data: {
+        userId,
+        delta: -catalogItem.price,
+        balanceAfter: user.points,
+        type: "item_buy",
+      },
+    });
+
+    const equippedRows = await tx.userItem.findMany({
+      where: { ownerId: userId, equipped: true },
+    });
+    const hasSameSlotEquipped = equippedRows.some(
+      (row) => getCatalogItem(row.itemId)?.slot === catalogItem.slot,
+    );
+
+    return tx.userItem.create({
+      data: {
+        itemId: catalogItem.id,
+        ownerId: userId,
+        purchasePrice: catalogItem.price,
+        equipped: !hasSameSlotEquipped,
+        status: "owned",
+      },
+    });
+  });
+
+  await refreshUserEconomyCache(userId, tableChips);
+  const summary = await getUserAssetSummary(userId, tableChips);
+  const inventory = await listUserInventory(userId);
+  const item = toInventoryItem(created as UserItemRow);
+  return { item, summary, inventory };
+}
+
+export async function equipItem(
+  userId: string,
+  instanceId: string,
+  equipped: boolean,
+  tableChips: number,
+) {
+  await prisma.$transaction(async (tx) => {
+    const target = await tx.userItem.findUnique({ where: { id: instanceId } });
+    if (!target || target.ownerId !== userId) {
+      throw new Error("ITEM_NOT_FOUND");
+    }
+    if (target.status !== "owned") throw new Error("ITEM_PLEDGED");
+
+    const catalogItem = getCatalogItem(target.itemId);
+    if (!catalogItem) throw new Error("INVALID_ITEM");
+
+    if (equipped) {
+      const equippedRows = await tx.userItem.findMany({
+        where: { ownerId: userId, equipped: true },
+      });
+      for (const row of equippedRows) {
+        if (
+          row.id !== instanceId &&
+          getCatalogItem(row.itemId)?.slot === catalogItem.slot
+        ) {
+          await tx.userItem.update({
+            where: { id: row.id },
+            data: { equipped: false },
+          });
+        }
+      }
+      await tx.userItem.update({
+        where: { id: instanceId },
+        data: { equipped: true },
+      });
+    } else {
+      await tx.userItem.update({
+        where: { id: instanceId },
+        data: { equipped: false },
+      });
+    }
+  });
+
+  await refreshUserEconomyCache(userId, tableChips);
+  const summary = await getUserAssetSummary(userId, tableChips);
+  const inventory = await listUserInventory(userId);
+  return { inventory, summary };
+}
+
+export async function sellItem(
+  userId: string,
+  instanceId: string,
+  tableChips: number,
+) {
+  const refunded = await prisma.$transaction(async (tx) => {
+    const target = await tx.userItem.findUnique({ where: { id: instanceId } });
+    if (!target || target.ownerId !== userId) {
+      throw new Error("ITEM_NOT_FOUND");
+    }
+    if (target.status !== "owned") throw new Error("ITEM_PLEDGED");
+
+    const deleted = await tx.userItem.deleteMany({
+      where: { id: instanceId, ownerId: userId, status: "owned" },
+    });
+    if (deleted.count !== 1) throw new Error("ITEM_PLEDGED");
+
+    const updated = await tx.user.update({
+      where: { id: userId },
+      data: { points: { increment: target.purchasePrice } },
+      select: { points: true },
+    });
+    await tx.pointsTransaction.create({
+      data: {
+        userId,
+        delta: target.purchasePrice,
+        balanceAfter: updated.points,
+        type: "item_sell",
+      },
+    });
+    return target.purchasePrice;
+  });
+
+  await refreshUserEconomyCache(userId, tableChips);
+  const summary = await getUserAssetSummary(userId, tableChips);
+  const inventory = await listUserInventory(userId);
+  return { refunded, summary, inventory };
+}
+
+export async function claimDailyBailout(
+  userId: string,
+  tableChips: number,
+  now: Date = new Date(),
+) {
+  const amount = await prisma.$transaction(async (tx) => {
+    const user = await tx.user.findUnique({
+      where: { id: userId },
+      select: { id: true, points: true, isAi: true },
+    });
+    if (!user) throw new Error("USER_NOT_FOUND");
+
+    const itemCount = await tx.userItem.count({
+      where: { ownerId: userId, status: { in: ["owned", "pledged"] } },
+    });
+    if (
+      user.isAi ||
+      user.points + tableChips >= BAILOUT_THRESHOLD ||
+      itemCount > 0
+    ) {
+      throw new Error("BAILOUT_NOT_ELIGIBLE");
+    }
+
+    const today = beijingDateKey(now);
+    const usedToday = await tx.dailyBailout.count({
+      where: { userId, beijingDate: today },
+    });
+    if (usedToday >= BAILOUT_DAILY_LIMIT) {
+      throw new Error("BAILOUT_LIMIT_REACHED");
+    }
+
+    await tx.dailyBailout.create({
+      data: { userId, beijingDate: today, amount: BAILOUT_AMOUNT },
+    });
+    const maxLiquidPoints = Math.max(0, BAILOUT_THRESHOLD - tableChips);
+    const credited = await tx.user.updateMany({
+      where: { id: userId, points: { lt: maxLiquidPoints } },
+      data: { points: { increment: BAILOUT_AMOUNT } },
+    });
+    if (credited.count !== 1) throw new Error("BAILOUT_NOT_ELIGIBLE");
+    const updated = await tx.user.findUnique({
+      where: { id: userId },
+      select: { points: true },
+    });
+    if (!updated) throw new Error("USER_NOT_FOUND");
+    await tx.pointsTransaction.create({
+      data: {
+        userId,
+        delta: BAILOUT_AMOUNT,
+        balanceAfter: updated.points,
+        type: "bailout",
+      },
+    });
+    return BAILOUT_AMOUNT;
+  });
+
+  await refreshUserEconomyCache(userId, tableChips);
+  const summary = await getUserAssetSummary(userId, tableChips, now);
+  const inventory = await listUserInventory(userId);
+  return { amount, summary, inventory };
+}

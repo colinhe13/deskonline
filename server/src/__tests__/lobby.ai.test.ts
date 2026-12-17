@@ -19,6 +19,12 @@ vi.mock("../db/client.js", () => ({
     aiPersona: {
       upsert: vi.fn(),
     },
+    userItem: {
+      findMany: vi.fn().mockResolvedValue([]),
+    },
+    dailyBailout: {
+      count: vi.fn().mockResolvedValue(0),
+    },
   },
 }));
 
@@ -32,7 +38,7 @@ vi.mock("bcryptjs", () => ({
 vi.mock("../points/points.service.js", () => ({
   deductPoints: vi.fn().mockResolvedValue(undefined),
   addPoints: vi.fn().mockResolvedValue(undefined),
-  getPoints: vi.fn().mockResolvedValue(10000),
+  getPoints: vi.fn().mockResolvedValue(2000000),
   createBuyInHold: vi.fn().mockResolvedValue(undefined),
   activateBuyInHold: vi.fn().mockResolvedValue(true),
   refundBuyInHold: vi.fn().mockResolvedValue(true),
@@ -193,6 +199,13 @@ describe("lobby AI lifecycle", () => {
     gateway = makeFakeGateway();
     handler = new LobbyHandler(gateway as never);
     room = roomManager.getRoom("main")!;
+    room.settings = {
+      maxPlayers: 9,
+      smallBlind: 1,
+      bigBlind: 2,
+      minBuyIn: 150,
+      maxBuyIn: 750,
+    };
     resetRoom(room);
     profileStore.clearRoom(room.id);
     deckRig.cards = null;
@@ -335,9 +348,12 @@ describe("lobby AI lifecycle", () => {
           aiOptions: { username: string; available: boolean }[];
         }
       ).aiOptions;
-      expect(beforeOptions.map((option) => option.username)).toEqual(
-        TEST_AI_ACCOUNTS,
-      );
+      expect(beforeOptions.map((option) => option.username)).toEqual([
+        "AI_XiaoMei",
+        "AI_LaoWang",
+        "AI_XiaoZhi",
+        "AI_AQiang",
+      ]);
       expect(beforeOptions).not.toEqual(
         expect.arrayContaining([
           expect.objectContaining({ username: "AI_MeiLing" }),
@@ -359,6 +375,8 @@ describe("lobby AI lifecycle", () => {
         displayName: "松凶",
         styleLabel: "LAG",
         available: false,
+        minTotalAssets: 600000,
+        unlocked: true,
       });
     });
 
@@ -513,6 +531,123 @@ describe("lobby AI lifecycle", () => {
       expect(room.status).toBe("playing");
       expect(room.autoResume).toBe(false);
       expect(handler["engines"].has(room.id)).toBe(true);
+    });
+  });
+
+  describe("AI total-asset gating", () => {
+    function mockHostAssets(points: number) {
+      vi.mocked(prisma.user.findUnique).mockResolvedValue({
+        id: "h1",
+        username: "alice",
+        password: "x",
+        points,
+        sessionVersion: 0,
+        isAi: false,
+        personaId: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      } as never);
+    }
+
+    it("locks higher-tier AI below threshold, advertises sorted options, and permits AI_XiaoMei", async () => {
+      mockHostAssets(500_000);
+      await joinAndConfirm("h1", "alice");
+
+      const stateMsg = gateway.sent
+        .filter((m) => m.type === "room:state")
+        .slice(-1)[0];
+      const options = (
+        stateMsg!.payload as {
+          aiOptions: {
+            username: string;
+            minTotalAssets: number;
+            unlocked: boolean;
+          }[];
+        }
+      ).aiOptions;
+
+      expect(options.map((o) => o.username)).toEqual([
+        "AI_XiaoMei",
+        "AI_LaoWang",
+        "AI_XiaoZhi",
+        "AI_AQiang",
+      ]);
+      expect(options).toEqual([
+        expect.objectContaining({
+          username: "AI_XiaoMei",
+          minTotalAssets: 0,
+          unlocked: true,
+        }),
+        expect.objectContaining({
+          username: "AI_LaoWang",
+          minTotalAssets: 600_000,
+          unlocked: false,
+        }),
+        expect.objectContaining({
+          username: "AI_XiaoZhi",
+          minTotalAssets: 1_000_000,
+          unlocked: false,
+        }),
+        expect.objectContaining({
+          username: "AI_AQiang",
+          minTotalAssets: 2_000_000,
+          unlocked: false,
+        }),
+      ]);
+
+      await addAiAs("h1", "AI_XiaoMei");
+      expect(room.aiSeats().map((s) => s.username)).toContain("AI_XiaoMei");
+
+      vi.mocked(deductPoints).mockClear();
+      gateway.sent.length = 0;
+      await addAiAs("h1", "AI_LaoWang");
+
+      expect(
+        room.aiSeats().some((s) => s.username === "AI_LaoWang"),
+      ).toBe(false);
+      expect(deductPoints).not.toHaveBeenCalled();
+      expect(
+        gateway.sent.find(
+          (m) => m.type === "room:error" && m.userId === "h1",
+        )?.payload,
+      ).toEqual({
+        code: "AI_LOCKED",
+        message: "总资产需达到 600,000 才可添加 AI_LaoWang",
+      });
+    });
+
+    it("unlocks and allows adding all four AI options at 2,000,000 total assets", async () => {
+      mockHostAssets(2_000_000);
+      await joinAndConfirm("h1", "alice");
+
+      const stateMsg = gateway.sent
+        .filter((m) => m.type === "room:state")
+        .slice(-1)[0];
+      const options = (
+        stateMsg!.payload as {
+          aiOptions: { username: string; unlocked: boolean }[];
+        }
+      ).aiOptions;
+      expect(options.every((o) => o.unlocked)).toBe(true);
+
+      const originalLimit = config.aiMaxPerRoom;
+      config.aiMaxPerRoom = 4;
+      try {
+        for (const username of [
+          "AI_XiaoMei",
+          "AI_LaoWang",
+          "AI_XiaoZhi",
+          "AI_AQiang",
+        ]) {
+          await addAiAs("h1", username);
+        }
+      } finally {
+        config.aiMaxPerRoom = originalLimit;
+      }
+
+      expect(room.aiSeats().map((s) => s.username).sort()).toEqual(
+        ["AI_XiaoMei", "AI_LaoWang", "AI_XiaoZhi", "AI_AQiang"].sort(),
+      );
     });
   });
 

@@ -2,7 +2,9 @@
   <div class="confirm-buyin">
     <div class="confirm-card">
       <h3>{{ title || "确认带入金额" }}</h3>
-      <p class="range-hint">范围 {{ minBuyIn }} - {{ maxBuyIn }}</p>
+      <p class="range-hint">
+        范围 {{ formatChips(minBuyIn) }} - {{ formatChips(maxBuyIn) }}
+      </p>
       <input
         type="range"
         :min="minBuyIn"
@@ -19,7 +21,7 @@
           :class="{ active: amount === minBuyIn }"
           @click="amount = minBuyIn"
         >
-          最小 {{ minBuyIn }}
+          最小 {{ formatChips(minBuyIn) }}
         </button>
         <button
           type="button"
@@ -27,7 +29,7 @@
           :class="{ active: amount === midBuyIn }"
           @click="amount = midBuyIn"
         >
-          中间 {{ midBuyIn }}
+          中间 {{ formatChips(midBuyIn) }}
         </button>
         <button
           type="button"
@@ -35,7 +37,7 @@
           :class="{ active: amount === maxBuyIn }"
           @click="amount = maxBuyIn"
         >
-          最大 {{ maxBuyIn }}
+          最大 {{ formatChips(maxBuyIn) }}
         </button>
       </div>
       <div class="amount-row">
@@ -48,34 +50,52 @@
           aria-label="带入金额"
         />
         <button class="confirm-btn" :disabled="!valid" @click="confirm">
-          {{ submitLabel || "确认带入" }}{{ valid ? ` ${amount}` : "" }}
+          {{ submitLabel || "确认带入"
+          }}{{ valid ? ` ${formatChips(amount)}` : "" }}
         </button>
       </div>
       <p v-if="!valid" class="error">
-        金额需在 {{ minBuyIn }} - {{ maxBuyIn }} 之间
+        金额需在 {{ formatChips(minBuyIn) }} -
+        {{ formatChips(maxBuyIn) }} 之间
       </p>
+      <button
+        v-if="bailoutEligible"
+        type="button"
+        class="bailout-btn"
+        @click="emit('claim-bailout')"
+      >
+        领取今日低保 (+{{ formatChips(bailoutAmount ?? 50000) }})
+        <span v-if="bailoutRemaining !== undefined" class="bailout-remaining">
+          （今日剩余 {{ bailoutRemaining }} 次）
+        </span>
+      </button>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed } from "vue";
+import { formatChips } from "../../utils/format";
 
 const props = defineProps<{
   minBuyIn: number;
   maxBuyIn: number;
   title?: string;
   submitLabel?: string;
+  bailoutEligible?: boolean;
+  bailoutAmount?: number;
+  bailoutRemaining?: number;
 }>();
-const emit = defineEmits<{ confirm: [amount: number] }>();
+const emit = defineEmits<{ confirm: [amount: number]; "claim-bailout": [] }>();
 
 const amount = ref(props.minBuyIn);
 const midBuyIn = computed(() =>
   Math.round((props.minBuyIn + props.maxBuyIn) / 2),
 );
-const step = computed(() =>
-  Math.max(1, Math.floor((props.maxBuyIn - props.minBuyIn) / 100)),
-);
+const step = computed(() => {
+  if (props.maxBuyIn - props.minBuyIn >= 10000) return 500;
+  return Math.max(1, Math.floor((props.maxBuyIn - props.minBuyIn) / 100));
+});
 const valid = computed(
   () =>
     Number.isInteger(amount.value) &&
@@ -222,5 +242,23 @@ function confirm() {
   color: var(--danger);
   font-size: var(--fs-sm);
   margin-top: 0.5rem;
+}
+.bailout-btn {
+  margin-top: 0.7rem;
+  min-height: 40px;
+  padding: 0.4rem 1rem;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--btn-solid);
+  color: var(--on-solid);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.bailout-remaining {
+  color: inherit;
+  opacity: 0.85;
+  font-size: var(--fs-xs);
+  font-weight: 400;
 }
 </style>

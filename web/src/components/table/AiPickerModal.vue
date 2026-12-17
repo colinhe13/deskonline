@@ -18,17 +18,27 @@
           :key="option.username"
           type="button"
           class="ai-option"
-          :disabled="!option.available"
+          :disabled="!option.available || option.unlocked === false"
           @click="$emit('select', option.username)"
         >
           <span class="option-main">
             <span class="option-name">{{ option.username }}</span>
             <span class="option-style">
-              {{ option.displayName }} · {{ option.styleLabel }}
+              {{ option.displayName }} · {{ option.styleLabel }} ·
+              {{
+                option.minTotalAssets
+                  ? `门槛 ${formatChips(option.minTotalAssets)}`
+                  : "无门槛"
+              }}
             </span>
           </span>
-          <span v-if="option.available" class="option-state">可添加</span>
-          <span v-else class="option-state">已在本桌</span>
+          <span v-if="option.unlocked === false" class="option-state">
+            需总资产 {{ formatChips(option.minTotalAssets ?? 0) }}
+          </span>
+          <span v-else-if="!option.available" class="option-state">
+            已在本桌
+          </span>
+          <span v-else class="option-state">可添加</span>
         </button>
       </div>
       <p v-else class="empty">暂无可用 AI</p>
@@ -44,6 +54,7 @@
 
 <script setup lang="ts">
 import type { AiAccountOption } from "../../stores/game";
+import { formatChips } from "../../utils/format";
 
 defineProps<{
   options: AiAccountOption[];

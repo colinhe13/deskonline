@@ -3,7 +3,13 @@ import { prisma } from "../db/client.js";
 
 type OpenHoldStatus = "pending" | "active";
 
-export type PointsTxType = "buy_in" | "refund" | "settle";
+export type PointsTxType =
+  | "buy_in"
+  | "refund"
+  | "settle"
+  | "item_buy"
+  | "item_sell"
+  | "bailout";
 
 interface BuyInHoldInput {
   operationId: string;

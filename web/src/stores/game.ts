@@ -1,5 +1,6 @@
 import { defineStore } from "pinia";
 import { ref, computed } from "vue";
+import type { EquippedItemView } from "./economy";
 
 export interface SeatInfo {
   index: number;
@@ -12,6 +13,8 @@ export interface SeatInfo {
   confirmed: boolean;
   isAi?: boolean;
   pendingLeave?: boolean;
+  equippedItems?: EquippedItemView[];
+  isBroke?: boolean;
 }
 
 export interface SpectatorInfo {
@@ -31,6 +34,8 @@ export interface AiAccountOption {
   displayName: string;
   styleLabel: string;
   available: boolean;
+  minTotalAssets?: number;
+  unlocked?: boolean;
 }
 
 export interface RoomDetail {
