@@ -51,46 +51,46 @@ function darkenHex(hex, factor) {
 // ---------------------------------------------------------------------------
 const JOINTS = [
   ["root", null, [0, 0, 0]],
-  ["torso", "root", [0, 0.3, -0.02]],
-  ["neck", "torso", [0, 0.61, 0.02]],
-  ["head", "neck", [0, 0.79, 0.02]],
-  ["eye_L", "head", [0.078, 0.815, 0.19]],
-  ["eye_R", "head", [-0.078, 0.815, 0.19]],
-  ["brow_L", "head", [0.078, 0.895, 0.195]],
-  ["brow_R", "head", [-0.078, 0.895, 0.195]],
-  ["mouth", "head", [0, 0.74, 0.205]],
-  ["nose", "head", [0, 0.775, 0.222]],
-  ["ear_L", "head", [0.238, 0.79, 0.01]],
-  ["ear_R", "head", [-0.238, 0.79, 0.01]],
-  ["blush_L", "head", [0.135, 0.758, 0.185]],
-  ["blush_R", "head", [-0.135, 0.758, 0.185]],
-  ["hair_top", "head", [0, 0.94, -0.01]],
-  ["hair_side_L", "head", [0.22, 0.8, -0.02]],
-  ["hair_side_R", "head", [-0.22, 0.8, -0.02]],
-  ["hair_bun_L", "head", [0.155, 1.09, -0.03]],
-  ["hair_bun_R", "head", [-0.155, 1.09, -0.03]],
-  ["accessory_glasses", "head", [0, 0.815, 0.235]],
-  ["accessory_sunglasses", "head", [0, 0.815, 0.235]],
+  ["torso", "root", [0, 0.12, 0]],
+  ["neck", "torso", [0, 0.42, 0]],
+  ["head", "neck", [0, 0.783, 0.013]],
+  ["eye_L", "head", [0.137, 0.747, 0.331]],
+  ["eye_R", "head", [-0.137, 0.747, 0.331]],
+  ["brow_L", "head", [0.134, 0.856, 0.321]],
+  ["brow_R", "head", [-0.134, 0.856, 0.321]],
+  ["mouth", "head", [0, 0.614, 0.324]],
+  ["nose", "head", [0, 0.697, 0.343]],
+  ["ear_L", "head", [0.352, 0.726, 0.011]],
+  ["ear_R", "head", [-0.352, 0.726, 0.011]],
+  ["blush_L", "head", [0.219, 0.689, 0.268]],
+  ["blush_R", "head", [-0.219, 0.689, 0.268]],
+  ["hair_top", "head", [0, 1, 0]],
+  ["hair_side_L", "head", [0.31, 0.806, -0.112]],
+  ["hair_side_R", "head", [-0.31, 0.806, -0.112]],
+  ["hair_bun_L", "head", [0.302, 1.073, -0.098]],
+  ["hair_bun_R", "head", [-0.302, 1.073, -0.098]],
+  ["accessory_glasses", "head", [0, 0.75, 0.37]],
+  ["accessory_sunglasses", "head", [0, 0.75, 0.37]],
   ["accessory_headphones", "head", [0, 0.8, 0.0]],
-  ["accessory_earring_L", "head", [0.25, 0.7, 0.03]],
-  ["accessory_earring_R", "head", [-0.25, 0.7, 0.03]],
-  ["accessory_hairpin", "head", [0.125, 0.975, 0.18]],
-  ["shoulder_L", "torso", [0.205, 0.55, 0.0]],
-  ["shoulder_R", "torso", [-0.205, 0.55, 0.0]],
-  ["elbow_L", "shoulder_L", [0.24, 0.34, 0.14]],
-  ["elbow_R", "shoulder_R", [-0.24, 0.34, 0.14]],
-  ["wrist_L", "elbow_L", [0.2, 0.13, 0.29]],
-  ["wrist_R", "elbow_R", [-0.2, 0.13, 0.29]],
-  ["thumb_L", "wrist_L", [0.14, 0.1, 0.35]],
-  ["thumb_R", "wrist_R", [-0.14, 0.1, 0.35]],
-  ["finger_L_1", "wrist_L", [0.157, 0.1, 0.405]],
-  ["finger_L_2", "wrist_L", [0.186, 0.1, 0.41]],
-  ["finger_L_3", "wrist_L", [0.215, 0.1, 0.41]],
-  ["finger_L_4", "wrist_L", [0.244, 0.1, 0.405]],
-  ["finger_R_1", "wrist_R", [-0.157, 0.1, 0.405]],
-  ["finger_R_2", "wrist_R", [-0.186, 0.1, 0.41]],
-  ["finger_R_3", "wrist_R", [-0.215, 0.1, 0.41]],
-  ["finger_R_4", "wrist_R", [-0.244, 0.1, 0.405]],
+  ["accessory_earring_L", "head", [0.38, 0.615, 0.059]],
+  ["accessory_earring_R", "head", [-0.38, 0.615, 0.059]],
+  ["accessory_hairpin", "head", [0.27, 1, 0.24]],
+  ["shoulder_L", "torso", [0.327, 0.29, 0.127]],
+  ["shoulder_R", "torso", [-0.327, 0.29, 0.127]],
+  ["elbow_L", "shoulder_L", [0.368, 0.188, 0.211]],
+  ["elbow_R", "shoulder_R", [-0.368, 0.188, 0.211]],
+  ["wrist_L", "elbow_L", [0.226, 0.15, 0.412]],
+  ["wrist_R", "elbow_R", [-0.226, 0.15, 0.412]],
+  ["thumb_L", "wrist_L", [0.132, 0.12, 0.51]],
+  ["thumb_R", "wrist_R", [-0.132, 0.12, 0.51]],
+  ["finger_L_1", "wrist_L", [0.148, 0.118, 0.53]],
+  ["finger_L_2", "wrist_L", [0.186, 0.118, 0.53]],
+  ["finger_L_3", "wrist_L", [0.224, 0.118, 0.53]],
+  ["finger_L_4", "wrist_L", [0.262, 0.118, 0.53]],
+  ["finger_R_1", "wrist_R", [-0.148, 0.118, 0.53]],
+  ["finger_R_2", "wrist_R", [-0.186, 0.118, 0.53]],
+  ["finger_R_3", "wrist_R", [-0.224, 0.118, 0.53]],
+  ["finger_R_4", "wrist_R", [-0.262, 0.118, 0.53]],
 ];
 const JOINT_NAMES = JOINTS.map(([name]) => name);
 const JOINT_INDEX = new Map(JOINT_NAMES.map((name, i) => [name, i]));
@@ -544,766 +544,346 @@ function createAvatarBuilder() {
 }
 
 function buildAvatarParts(B, preset) {
-  const id = preset.id;
-  // ---- 躯干（卫衣）+ 白内搭 + 口袋 ----
-  B.add(
-    "part_torso",
-    "torso",
-    "top",
-    ellipsoid({
-      rx: 0.235,
-      ry: 0.215,
-      rz: 0.18,
-      center: [0, 0.43, -0.02],
-      segU: 16,
-      segV: 11,
-    }),
-  );
-  B.add(
-    "part_torso",
-    "torso",
-    "top",
-    ellipsoid({
-      rx: 0.25,
-      ry: 0.155,
-      rz: 0.19,
-      center: [0, 0.29, 0.0],
-      segU: 16,
-      segV: 10,
-    }),
-  );
-  B.add(
-    "part_torso",
-    "torso",
-    "inner",
-    ellipsoid({
-      rx: 0.105,
-      ry: 0.115,
-      rz: 0.03,
-      center: [0, 0.465, 0.132],
-      segU: 12,
-      segV: 9,
-    }),
-  );
-  B.add(
-    "part_torso",
-    "torso",
-    "cuff",
-    ellipsoid({
-      rx: 0.11,
-      ry: 0.055,
-      rz: 0.032,
-      center: [0, 0.295, 0.182],
-      segU: 12,
-      segV: 7,
-    }),
-  );
-  if (id === "xiaoxia") {
-    // 卫衣抽绳（参考帧 f_2 的白色细绳）
-    B.add(
-      "part_torso",
-      "torso",
-      "inner",
-      bar([0.04, 0.545, 0.14], [0.036, 0.41, 0.17], 0.008, 6),
-    );
-    B.add(
-      "part_torso",
-      "torso",
-      "inner",
-      bar([-0.04, 0.545, 0.14], [-0.036, 0.41, 0.17], 0.008, 6),
+  const { id } = preset,
+    xia = id === "xiaoxia",
+    afro = id === "azhe",
+    leon = id === "leon";
+  // 统一使用毡面附近的坐标系。袖口、眼镜、眼睛分别跟随腕、头与独立眼部关节。
+  const add = (joint, material, geo, part = joint) =>
+    B.add("part_" + part, joint, material, geo);
+  function oval(
+    joint,
+    material,
+    center,
+    radii,
+    rot = IDENTITY,
+    segments = 14,
+    part = joint,
+  ) {
+    const [rx, ry, rz] = radii;
+    add(
+      joint,
+      material,
+      ellipsoid({
+        center,
+        rx,
+        ry,
+        rz,
+        rot,
+        segU: segments,
+        segV: Math.ceil(segments * 0.72),
+      }),
+      part,
     );
   }
-  // ---- 坐姿下摆 ----
-  B.add(
-    "part_lap",
-    "torso",
-    "cuff",
-    ellipsoid({
-      rx: 0.25,
-      ry: 0.13,
-      rz: 0.19,
-      center: [0, 0.12, 0.0],
-      segU: 14,
-      segV: 8,
-    }),
-  );
-
-  // ---- 脖子 / 头 ----
-  B.add(
-    "part_neck",
-    "neck",
-    "skin",
-    ellipsoid({
-      rx: 0.07,
-      ry: 0.06,
-      rz: 0.07,
-      center: [0, 0.63, 0.01],
-      segU: 10,
-      segV: 7,
-    }),
-  );
-  B.add(
-    "part_head",
-    "head",
-    "skin",
-    ellipsoid({
-      rx: 0.235,
-      ry: 0.215,
-      rz: 0.205,
-      center: [0, 0.79, 0.02],
-      segU: 20,
-      segV: 14,
-    }),
-  );
-
-  // ---- 耳朵 ----
-  for (const side of ["L", "R"]) {
-    const sx = side === "L" ? 1 : -1;
-    B.add(
-      `part_ear_${side}`,
-      `ear_${side}`,
-      "skin",
-      ellipsoid({
-        rx: 0.036,
-        ry: 0.056,
-        rz: 0.032,
-        center: [sx * 0.24, 0.79, 0.012],
-        segU: 10,
-        segV: 8,
-      }),
-    );
-    B.add(
-      `part_ear_${side}`,
-      `ear_${side}`,
-      "skin_dark",
-      ellipsoid({
-        rx: 0.018,
-        ry: 0.032,
-        rz: 0.018,
-        center: [sx * 0.258, 0.79, 0.03],
-        segU: 8,
-        segV: 6,
-      }),
-    );
+  function stroke(joint, material, points, r, part = joint) {
+    for (let i = 1; i < points.length; i++)
+      add(joint, material, bar(points[i - 1], points[i], r, 9), part);
   }
-
-  // ---- 五官：眼 / 眉 / 嘴都是独立节点 + 独立关节 ----
-  for (const side of ["L", "R"]) {
-    const sx = side === "L" ? 1 : -1;
-    B.add(
-      `part_eye_${side}`,
-      `eye_${side}`,
-      "eye_white",
-      ellipsoid({
-        rx: 0.044,
-        ry: 0.057,
-        rz: 0.033,
-        center: [sx * 0.078, 0.815, 0.19],
-        segU: 12,
-        segV: 9,
-      }),
-    );
-    B.add(
-      `part_eye_${side}`,
-      `eye_${side}`,
-      "iris",
-      ellipsoid({
-        rx: 0.027,
-        ry: 0.035,
-        rz: 0.015,
-        center: [sx * 0.082, 0.812, 0.213],
-        segU: 10,
-        segV: 8,
-      }),
-    );
-    B.add(
-      `part_eye_${side}`,
-      `eye_${side}`,
-      "eye_white",
-      ellipsoid({
-        rx: 0.009,
-        ry: 0.011,
-        rz: 0.006,
-        center: [sx * 0.072, 0.828, 0.224],
-        segU: 6,
-        segV: 5,
-      }),
-    );
-    B.add(
-      `part_brow_${side}`,
-      `brow_${side}`,
-      "brow",
-      ellipsoid({
-        rx: 0.04,
-        ry: 0.012,
-        rz: 0.014,
-        center: [sx * 0.08, 0.9, 0.196],
-        rot: rotZ(sx * 0.14),
-        segU: 10,
-        segV: 6,
-      }),
-    );
-    B.add(
-      `part_blush_${side}`,
-      `blush_${side}`,
-      "blush",
-      ellipsoid({
-        rx: 0.046,
-        ry: 0.025,
-        rz: 0.013,
-        center: [sx * 0.132, 0.757, 0.183],
-        rot: rotY(sx * 0.3),
-        segU: 10,
-        segV: 6,
-      }),
-    );
-  }
-  // 微笑弧
-  B.add(
-    "part_mouth",
-    "mouth",
-    "mouth",
-    torus({
-      R: 0.033,
-      r: 0.0085,
-      center: [0, 0.757, 0.207],
-      segR: 12,
-      segT: 6,
-      arcStart: Math.PI + 0.35,
-      arcEnd: Math.PI * 2 - 0.35,
-    }),
-  );
-  // 鼻子
-  B.add(
-    "part_nose",
-    "nose",
-    "skin_dark",
-    ellipsoid({
-      rx: 0.02,
-      ry: 0.015,
-      rz: 0.02,
-      center: [0, 0.777, 0.222],
-      segU: 8,
-      segV: 6,
-    }),
-  );
-
-  // ---- 发型（统一挂点：hair_top / hair_side_L/R / hair_bun_L/R） ----
-  B.add(
-    "part_hair_top",
+  oval("torso", "top", [0, 0.073, -0.046], [0.422, 0.432, 0.258], IDENTITY, 24);
+  oval("neck", "skin", [0, 0.439, 0], [0.148, 0.199, 0.144]);
+  oval("torso", "inner", [0, 0.259, 0.117], [0.188, 0.212, 0.125]);
+  oval("head", "skin", [0, 0.783, 0.013], [0.364, 0.371, 0.34], IDENTITY, 36);
+  oval("nose", "skin", [0, 0.697, 0.343], [0.039, 0.029, 0.026]);
+  oval(
     "hair_top",
     "hair",
-    ellipsoid({
-      rx: 0.255,
-      ry: 0.2,
-      rz: 0.225,
-      center: [0, 0.865, -0.02],
-      segU: 18,
-      segV: 12,
-    }),
+    [0, 0.899, -0.068],
+    [0.391, 0.351, 0.336],
+    IDENTITY,
+    24,
   );
-  if (id === "xiaoxia") {
-    // 双丸子头
-    for (const side of ["L", "R"]) {
-      const sx = side === "L" ? 1 : -1;
-      B.add(
-        `part_hair_bun_${side}`,
-        `hair_bun_${side}`,
-        "hair",
-        ellipsoid({
-          rx: 0.108,
-          ry: 0.1,
-          rz: 0.105,
-          center: [sx * 0.158, 1.1, -0.03],
-          segU: 14,
-          segV: 10,
-        }),
-      );
-      B.add(
-        `part_hair_bun_${side}`,
-        `hair_bun_${side}`,
-        "hair",
-        ellipsoid({
-          rx: 0.068,
-          ry: 0.07,
-          rz: 0.07,
-          center: [sx * 0.185, 1.135, -0.015],
-          segU: 10,
-          segV: 7,
-        }),
-      );
-      // 鬓发长条
-      B.add(
-        `part_hair_side_${side}`,
-        `hair_side_${side}`,
-        "hair",
-        ellipsoid({
-          rx: 0.05,
-          ry: 0.135,
-          rz: 0.065,
-          center: [sx * 0.232, 0.74, 0.055],
-          segU: 10,
-          segV: 8,
-        }),
-      );
-    }
-    // 刘海
-    B.add(
-      "part_hair_top",
-      "hair_top",
-      "hair",
-      ellipsoid({
-        rx: 0.115,
-        ry: 0.06,
-        rz: 0.055,
-        center: [0, 0.955, 0.155],
-        segU: 12,
-        segV: 7,
-      }),
+  for (const sign of [-1, 1]) {
+    const s = sign === 1 ? "L" : "R";
+    const side = (name) => name + "_" + s;
+    oval(
+      "torso",
+      "top",
+      [sign * 0.213, 0.358, 0.04],
+      [0.195, 0.136, 0.207],
+      rotZ(sign * 0.43),
+      18,
     );
-    for (const side of ["L", "R"]) {
-      const sx = side === "L" ? 1 : -1;
-      B.add(
-        "part_hair_top",
-        "hair_top",
-        "hair",
-        ellipsoid({
-          rx: 0.075,
-          ry: 0.07,
-          rz: 0.058,
-          center: [sx * 0.125, 0.93, 0.14],
-          segU: 10,
-          segV: 7,
-        }),
+    stroke(
+      "torso",
+      "inner",
+      [
+        [sign * 0.241, 0.421, 0.153],
+        [sign * 0.17, 0.346, 0.241],
+        [sign * 0.1, 0.162, 0.26],
+      ],
+      0.012,
+    );
+    oval("torso", "accent", [sign * 0.1, 0.156, 0.26], [0.019, 0.033, 0.019]);
+    oval(
+      side("ear"),
+      "skin",
+      [sign * 0.352, 0.726, 0.011],
+      [0.071, 0.085, 0.06],
+    );
+    oval(
+      side("ear"),
+      "skin_dark",
+      [sign * 0.377, 0.724, 0.053],
+      [0.029, 0.048, 0.021],
+    );
+    const eye = side("eye");
+    oval(
+      eye,
+      "iris",
+      [sign * 0.137, 0.747, 0.331],
+      [0.029, 0.049, 0.017],
+      rotY(sign * 0.38),
+    );
+    oval(
+      eye,
+      "eye_white",
+      [sign * 0.137 - 0.005, 0.763, 0.346],
+      [0.008, 0.009, 0.006],
+      IDENTITY,
+      8,
+    );
+    stroke(
+      side("brow"),
+      "brow",
+      [
+        [sign * 0.078, 0.841, 0.341],
+        [sign * 0.134, 0.856, 0.321],
+        [sign * 0.19, 0.842, 0.296],
+      ],
+      xia ? 0.012 : 0.017,
+    );
+    if (xia) {
+      stroke(
+        eye,
+        "iris",
+        [
+          [sign * 0.145, 0.772, 0.333],
+          [sign * 0.181, 0.791, 0.318],
+        ],
+        0.009,
       );
-    }
-    // 金色发夹（两根）
-    B.add(
-      "part_hairpin",
-      "accessory_hairpin",
-      "accent",
-      bar([0.085, 0.975, 0.172], [0.17, 0.995, 0.135], 0.009, 6),
-    );
-    B.add(
-      "part_hairpin",
-      "accessory_hairpin",
-      "accent",
-      bar([0.09, 0.945, 0.182], [0.175, 0.965, 0.145], 0.009, 6),
-    );
-    // 金色圆框眼镜
-    for (const side of ["L", "R"]) {
-      const sx = side === "L" ? 1 : -1;
-      B.add(
-        "part_glasses",
-        "accessory_glasses",
+      oval(
+        side("blush"),
+        "blush",
+        [sign * 0.219, 0.689, 0.268],
+        [0.049, 0.02, 0.011],
+        rotY(sign * 0.72),
+      );
+      oval(
+        side("hair_side"),
+        "hair",
+        [sign * 0.31, 0.806, -0.112],
+        [0.106, 0.298, 0.226],
+      );
+      oval(
+        side("hair_side"),
+        "hair",
+        [sign * 0.31, 0.863, 0.17],
+        [0.064, 0.221, 0.085],
+        rotZ(sign * 0.16),
+      );
+      const bun = side("hair_bun");
+      oval(bun, "accent", [sign * 0.302, 1.073, -0.098], [0.174, 0.125, 0.159]);
+      oval(
+        bun,
+        "hair",
+        [sign * 0.308, 1.139, -0.1],
+        [0.193, 0.177, 0.19],
+        IDENTITY,
+        18,
+      );
+      for (let k = -1; k <= 1; k++)
+        oval(
+          bun,
+          "hair",
+          [sign * 0.303 + k * 0.069, 1.177, -0.047],
+          [0.089, 0.14, 0.139],
+          rotZ(-0.32),
+        );
+      add(
+        side("accessory_earring"),
         "accent",
         torus({
-          R: 0.08,
-          r: 0.011,
-          center: [sx * 0.08, 0.815, 0.238],
-          segR: 18,
-          segT: 7,
+          center: [sign * 0.38, 0.615, 0.059],
+          R: 0.054,
+          r: 0.012,
+          segR: 24,
         }),
-      );
-      B.add(
-        "part_glasses",
-        "accessory_glasses",
-        "accent",
-        bar([sx * 0.16, 0.828, 0.23], [sx * 0.24, 0.842, 0.03], 0.009, 6),
+        side("earring"),
       );
     }
-    B.add(
-      "part_glasses",
-      "accessory_glasses",
-      "accent",
-      bar([-0.025, 0.825, 0.238], [0.025, 0.825, 0.238], 0.01, 6),
-    );
-    // 金色耳环
-    for (const side of ["L", "R"]) {
-      const sx = side === "L" ? 1 : -1;
-      B.add(
-        `part_earring_${side}`,
-        `accessory_earring_${side}`,
-        "accent",
-        torus({
-          R: 0.032,
-          r: 0.008,
-          center: [sx * 0.252, 0.7, 0.035],
-          segR: 14,
-          segT: 6,
-        }),
+    if (xia || leon) {
+      const part = xia ? "glasses" : "sunglasses",
+        hook = "accessory_" + part,
+        col = xia ? "accent" : "dark";
+      const center = [sign * 0.145, 0.75, 0.37],
+        rot = rotY(sign * 0.26);
+      add(
+        hook,
+        col,
+        torus({ center, rot, R: 0.115, r: xia ? 0.011 : 0.014, segR: 32 }),
+        part,
+      );
+      if (leon)
+        oval(hook, "dark", center, [0.114, 0.112, 0.018], rot, 20, part);
+      stroke(
+        hook,
+        col,
+        [
+          [sign * 0.252, 0.761, 0.34],
+          [sign * 0.314, 0.782, 0.201],
+          [sign * 0.368, 0.772, 0.042],
+        ],
+        0.009,
+        part,
       );
     }
-  } else if (id === "azhe") {
-    // 黑色短卷发：一串小卷球
-    const curlsTop = [
-      [0, 1.015, 0.115, 0.078],
-      [0.11, 1.0, 0.1, 0.072],
-      [-0.11, 1.0, 0.1, 0.072],
-      [0.2, 0.94, 0.045, 0.066],
-      [-0.2, 0.94, 0.045, 0.066],
-      [0, 1.06, -0.03, 0.082],
-      [0.135, 1.04, -0.075, 0.075],
-      [-0.135, 1.04, -0.075, 0.075],
-      [0, 0.95, -0.16, 0.082],
-      [0.14, 0.89, -0.14, 0.075],
-      [-0.14, 0.89, -0.14, 0.075],
-      [0.055, 0.945, 0.155, 0.052],
-      [-0.055, 0.945, 0.155, 0.052],
-    ];
-    for (const [x, y, z, r] of curlsTop) {
-      B.add(
-        "part_hair_top",
-        "hair_top",
-        "hair",
-        ellipsoid({
-          rx: r,
-          ry: r,
-          rz: r,
-          center: [x, y, z],
-          segU: 10,
-          segV: 7,
-        }),
-      );
+    if (afro) {
+      const pad = (x, m, w, h) =>
+        oval(
+          "accessory_headphones",
+          m,
+          [sign * x, 0.76, 0.002],
+          [w, h, h * 0.94],
+          IDENTITY,
+          18,
+          "headphones",
+        );
+      pad(0.402, "dark", 0.096, 0.171);
+      pad(0.451, "top", 0.069, 0.142);
+      pad(0.478, "dark", 0.054, 0.113);
     }
-    for (const side of ["L", "R"]) {
-      const sx = side === "L" ? 1 : -1;
-      B.add(
-        `part_hair_side_${side}`,
-        `hair_side_${side}`,
-        "hair",
-        ellipsoid({
-          rx: 0.062,
-          ry: 0.062,
-          rz: 0.062,
-          center: [sx * 0.225, 0.845, -0.01],
-          segU: 10,
-          segV: 7,
-        }),
-      );
-      B.add(
-        `part_hair_side_${side}`,
-        `hair_side_${side}`,
-        "hair",
-        ellipsoid({
-          rx: 0.048,
-          ry: 0.055,
-          rz: 0.05,
-          center: [sx * 0.22, 0.78, 0.03],
-          segU: 9,
-          segV: 6,
-        }),
-      );
-    }
-    // 头戴耳机：头梁 + 大耳罩
-    B.add(
-      "part_headphones",
-      "accessory_headphones",
-      "dark",
-      torus({
-        R: 0.272,
-        r: 0.024,
-        center: [0, 0.8, -0.005],
-        segR: 20,
-        segT: 8,
-        arcStart: 0.08 * Math.PI,
-        arcEnd: 0.92 * Math.PI,
-      }),
-    );
-    for (const side of ["L", "R"]) {
-      const sx = side === "L" ? 1 : -1;
-      B.add(
-        "part_headphones",
-        "accessory_headphones",
-        "dark",
-        cylinder({
-          rTop: 0.072,
-          rBottom: 0.072,
-          h: 0.07,
-          center: [sx * 0.272, 0.79, 0.01],
-          rot: rotZ(Math.PI / 2),
-          seg: 16,
-        }),
-      );
-      B.add(
-        "part_headphones",
-        "accessory_headphones",
-        "accent",
-        torus({
-          R: 0.048,
-          r: 0.01,
-          center: [sx * 0.31, 0.79, 0.01],
-          rot: rotY(Math.PI / 2),
-          segR: 14,
-          segT: 6,
-        }),
-      );
-      B.add(
-        "part_headphones",
-        "accessory_headphones",
-        "dark",
-        cylinder({
-          rTop: 0.066,
-          rBottom: 0.066,
-          h: 0.035,
-          center: [sx * 0.245, 0.79, 0.01],
-          rot: rotZ(Math.PI / 2),
-          seg: 14,
-        }),
-      );
-    }
-  } else if (id === "leon") {
-    // 银色侧分：大背头 + 侧分刘海 + 后脑勺
-    B.add(
-      "part_hair_top",
-      "hair_top",
-      "hair",
-      ellipsoid({
-        rx: 0.215,
-        ry: 0.1,
-        rz: 0.19,
-        center: [0.03, 1.005, 0.0],
-        rot: rotZ(-0.12),
-        segU: 14,
-        segV: 9,
-      }),
-    );
-    B.add(
-      "part_hair_top",
-      "hair_top",
-      "hair",
-      ellipsoid({
-        rx: 0.11,
-        ry: 0.075,
-        rz: 0.082,
-        center: [0.14, 0.925, 0.125],
-        rot: rotZ(-0.25),
-        segU: 12,
-        segV: 8,
-      }),
-    );
-    B.add(
-      "part_hair_top",
-      "hair_top",
-      "hair",
-      ellipsoid({
-        rx: 0.065,
-        ry: 0.055,
-        rz: 0.062,
-        center: [-0.165, 0.935, 0.1],
-        segU: 10,
-        segV: 7,
-      }),
-    );
-    B.add(
-      "part_hair_top",
-      "hair_top",
-      "hair",
-      ellipsoid({
-        rx: 0.19,
-        ry: 0.15,
-        rz: 0.115,
-        center: [0, 0.83, -0.13],
-        segU: 14,
-        segV: 9,
-      }),
-    );
-    for (const side of ["L", "R"]) {
-      const sx = side === "L" ? 1 : -1;
-      B.add(
-        `part_hair_side_${side}`,
-        `hair_side_${side}`,
-        "hair",
-        ellipsoid({
-          rx: 0.05,
-          ry: 0.095,
-          rz: 0.065,
-          center: [sx * 0.232, 0.81, 0.015],
-          segU: 10,
-          segV: 7,
-        }),
-      );
-    }
-    // 墨镜
-    for (const side of ["L", "R"]) {
-      const sx = side === "L" ? 1 : -1;
-      B.add(
-        "part_sunglasses",
-        "accessory_sunglasses",
-        "dark",
-        ellipsoid({
-          rx: 0.064,
-          ry: 0.045,
-          rz: 0.022,
-          center: [sx * 0.08, 0.815, 0.227],
-          segU: 12,
-          segV: 8,
-        }),
-      );
-      B.add(
-        "part_sunglasses",
-        "accessory_sunglasses",
-        "dark",
-        bar([sx * 0.14, 0.828, 0.212], [sx * 0.238, 0.842, 0.03], 0.008, 6),
-      );
-    }
-    B.add(
-      "part_sunglasses",
-      "accessory_sunglasses",
-      "dark",
-      bar([-0.028, 0.822, 0.235], [0.028, 0.822, 0.235], 0.01, 6),
-    );
-  } else {
-    // generic：普通短发 + 刘海
-    B.add(
-      "part_hair_top",
-      "hair_top",
-      "hair",
-      ellipsoid({
-        rx: 0.185,
-        ry: 0.075,
-        rz: 0.075,
-        center: [0, 0.955, 0.13],
-        segU: 12,
-        segV: 7,
-      }),
-    );
-    for (const side of ["L", "R"]) {
-      const sx = side === "L" ? 1 : -1;
-      B.add(
-        `part_hair_side_${side}`,
-        `hair_side_${side}`,
-        "hair",
-        ellipsoid({
-          rx: 0.042,
-          ry: 0.09,
-          rz: 0.052,
-          center: [sx * 0.226, 0.8, 0.03],
-          segU: 9,
-          segV: 7,
-        }),
-      );
-    }
-  }
-
-  // ---- 手臂（上臂 + 前臂 + 袖口 + 手/手指）----
-  for (const side of ["L", "R"]) {
-    const sx = side === "L" ? 1 : -1;
-    const shoulder = JOINT_WORLD.get(`shoulder_${side}`);
-    const elbow = JOINT_WORLD.get(`elbow_${side}`);
-    const wrist = JOINT_WORLD.get(`wrist_${side}`);
-    B.add(
-      `part_upperarm_${side}`,
-      `shoulder_${side}`,
+    // 上臂靠近身体，肘部支撑在桌沿，指腹与桌面平行。
+    oval(
+      side("shoulder"),
       "top",
-      ellipsoid({
-        rx: 0.088,
-        ry: 0.088,
-        rz: 0.09,
-        center: [shoulder[0], shoulder[1] - 0.01, shoulder[2]],
-        segU: 11,
-        segV: 8,
-      }),
+      [sign * 0.327, 0.229, 0.127],
+      [0.154, 0.18, 0.198],
+      rotZ(sign * 0.27),
+      18,
     );
-    B.add(
-      `part_upperarm_${side}`,
-      `shoulder_${side}`,
+    add(
+      side("elbow"),
       "top",
-      limb(shoulder, elbow, {
-        rx: 0.078,
-        rz: 0.078,
-        overhang: 0.045,
-        segU: 11,
-        segV: 8,
+      limb([sign * 0.368, 0.188, 0.211], [sign * 0.241, 0.15, 0.412], {
+        rx: 0.119,
+        overhang: 0.077,
+        segU: 18,
+        segV: 12,
       }),
     );
-    B.add(
-      `part_forearm_${side}`,
-      `elbow_${side}`,
-      "top",
-      limb(elbow, wrist, {
-        rx: 0.07,
-        rz: 0.07,
-        overhang: 0.045,
-        segU: 11,
-        segV: 8,
-      }),
-    );
-    const cuffT = 0.78;
-    const cuffCenter = [
-      elbow[0] + (wrist[0] - elbow[0]) * cuffT,
-      elbow[1] + (wrist[1] - elbow[1]) * cuffT,
-      elbow[2] + (wrist[2] - elbow[2]) * cuffT,
-    ];
-    const forearmDir = [
-      wrist[0] - elbow[0],
-      wrist[1] - elbow[1],
-      wrist[2] - elbow[2],
-    ];
-    B.add(
-      `part_cuff_${side}`,
-      `elbow_${side}`,
+    oval(
+      side("wrist"),
       "cuff",
-      cylinder({
-        rTop: 0.074,
-        rBottom: 0.074,
-        h: 0.075,
-        center: cuffCenter,
-        rot: alignY(forearmDir),
-        seg: 14,
-      }),
+      [sign * 0.226, 0.15, 0.412],
+      [0.098, 0.085, 0.069],
     );
-    // 手掌 + 拇指 + 四指（多关节加权到同一网格里）
-    B.add(
-      `part_hand_${side}`,
-      `wrist_${side}`,
+    oval(
+      side("wrist"),
       "skin",
-      ellipsoid({
-        rx: 0.062,
-        ry: 0.036,
-        rz: 0.078,
-        center: [sx * 0.2, 0.105, 0.335],
-        segU: 12,
-        segV: 8,
-      }),
+      [sign * 0.207, 0.137, 0.484],
+      [0.093, 0.067, 0.103],
     );
-    B.add(
-      `part_hand_${side}`,
-      `thumb_${side}`,
+    oval(
+      side("thumb"),
       "skin",
-      ellipsoid({
-        rx: 0.022,
-        ry: 0.024,
-        rz: 0.048,
-        center: [sx * 0.138, 0.1, 0.37],
-        rot: rotY(sx * 0.28),
-        segU: 8,
-        segV: 6,
-      }),
+      [sign * 0.132, 0.12, 0.51],
+      [0.033, 0.041, 0.064],
+      rotY(-sign * 0.52),
     );
-    const fingerZ = [0.438, 0.445, 0.445, 0.437];
-    const fingerX = [0.157, 0.186, 0.215, 0.244];
-    for (let i = 0; i < 4; i++) {
-      B.add(
-        `part_hand_${side}`,
-        `finger_${side}_${i + 1}`,
+    for (let k = 1; k <= 4; k++)
+      oval(
+        "finger_" + s + "_" + k,
         "skin",
-        ellipsoid({
-          rx: 0.018,
-          ry: 0.02,
-          rz: 0.044,
-          center: [sx * fingerX[i], 0.098, fingerZ[i]],
-          segU: 8,
-          segV: 6,
-        }),
+        [sign * (0.205 + (k - 2.5) * 0.038), 0.118, 0.553],
+        [0.023, 0.037, 0.084 - Math.abs(k - 2.5) * 0.01],
+        rotX(0.19),
+        10,
+        side("hand"),
+      );
+  }
+  if (xia || leon) {
+    const part = xia ? "glasses" : "sunglasses";
+    stroke(
+      "accessory_" + part,
+      xia ? "accent" : "dark",
+      [
+        [-0.036, 0.755, 0.397],
+        [0, 0.765, 0.406],
+        [0.036, 0.755, 0.397],
+      ],
+      0.01,
+      part,
+    );
+  }
+  if (xia) {
+    oval("mouth", "mouth", [0, 0.612, 0.32], [0.061, 0.037, 0.015]);
+    oval("mouth", "eye_white", [0, 0.624, 0.331], [0.048, 0.014, 0.007]);
+    for (let k = 0; k < 2; k++)
+      stroke(
+        "accessory_hairpin",
+        "accent",
+        [
+          [0.223, 1.017 - 0.052 * k, 0.29],
+          [0.319, 1.045 - 0.052 * k, 0.191],
+        ],
+        0.013,
+        "hairpin",
+      );
+  } else {
+    stroke(
+      "mouth",
+      "mouth",
+      [
+        [-0.058, 0.628, 0.315],
+        [0, 0.605, 0.327],
+        [0.058, 0.631, 0.315],
+      ],
+      0.01,
+    );
+  }
+  if (afro) {
+    for (let j = 0; j < 4; j++)
+      for (let k = 0; k < 14; k++) {
+        const a = (k * Math.PI) / 7 + j * 0.2,
+          r = 0.322 - 0.063 * j,
+          w = 0.12 + 0.017 * Math.sin(k * 17 + j);
+        oval(
+          "hair_top",
+          "hair",
+          [
+            r * Math.cos(a),
+            0.98 + j * 0.085 + 0.021 * Math.cos(k * 7),
+            r * Math.sin(a) - 0.039,
+          ],
+          [w, w, w],
+          IDENTITY,
+          10,
+        );
+      }
+    const arch = Array.from({ length: 29 }, (_, j) => [
+      0.45 * Math.cos((Math.PI * j) / 28),
+      0.795 + 0.566 * Math.sin((Math.PI * j) / 28),
+      -0.035,
+    ]);
+    stroke("accessory_headphones", "top", arch, 0.04, "headphones");
+  } else {
+    for (let k = -3; k <= 3; k++) {
+      const rot = xia ? (k < 2 ? -0.44 : 0.39) : leon ? -0.82 : 0.62;
+      oval(
+        "hair_top",
+        "hair",
+        [k * 0.084, 1.061 - 0.037 * Math.abs(k), 0.226 - 0.012 * k * k],
+        [0.104, xia ? 0.164 : 0.204, 0.118],
+        rotZ(rot),
+        16,
       );
     }
   }
+  if (leon) oval("head", "brow", [0, 0.472, 0.194], [0.094, 0.042, 0.034]);
 }
 
-// ---------------------------------------------------------------------------
-// glTF 2.0 装配与 GLB 打包
-// ---------------------------------------------------------------------------
 function buildPresetGlb(preset) {
   const B = createAvatarBuilder();
   buildAvatarParts(B, preset);
@@ -1372,7 +952,10 @@ function buildPresetGlb(preset) {
     });
     return accessors.length - 1;
   }
+  // 所有顶点刚性绑定到单个关节。相同顶点数可安全复用完全相同的权重流。
+  const weights = new Map();
   function weightAccessor(count) {
+    if (weights.has(count)) return weights.get(count);
     const buf = Buffer.alloc(count * 4 * 4);
     for (let i = 0; i < count; i++) buf.writeFloatLE(1, i * 16);
     const view = pushView(buf, 34962);
@@ -1382,6 +965,7 @@ function buildPresetGlb(preset) {
       count,
       type: "VEC4",
     });
+    weights.set(count, accessors.length - 1);
     return accessors.length - 1;
   }
   function indexAccessor(indices) {

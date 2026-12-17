@@ -32,9 +32,13 @@ function easeOutCubic(t: number): number {
 }
 
 /** 回正插值：from → 0，t 为已用时间（毫秒）。 */
-export function resetYawAt(fromYaw: number, elapsedMs: number): number {
+export function resetYawAt(
+  fromYaw: number,
+  elapsedMs: number,
+  targetYaw = 0,
+): number {
   const progress = easeOutCubic(elapsedMs / CAMERA_RESET_MS);
-  return clampYaw(fromYaw * (1 - progress));
+  return clampYaw(targetYaw + (fromYaw - targetYaw) * (1 - progress));
 }
 
 export function cameraState(yaw: number, peeking: boolean): Table3DCameraState {
@@ -59,4 +63,13 @@ export function yawFromKey(
     default:
       return null;
   }
+}
+
+/** 多人桌近邻更靠后，保留同样的拖动行程，扩大实际转头范围。 */
+export function yawScale(maxPlayers: number, spectator: boolean) {
+  return spectator
+    ? 0.75
+    : maxPlayers >= 5
+      ? Math.min(1.77, 1 + (maxPlayers - 4) * 0.2)
+      : 1;
 }

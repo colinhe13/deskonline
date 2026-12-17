@@ -112,6 +112,8 @@ const model3d = computed(() =>
     myUserId: props.myUserId,
     mySeatIndex: mySeatIndex.value,
     pot: props.pokerState?.pot ?? 0,
+    players: props.pokerState?.players,
+    settlement: props.handResult,
     phase: props.pokerState?.phase ?? "waiting",
     handNumber: props.pokerState?.handNumber ?? 0,
     communityCards: props.pokerState?.communityCards ?? [],

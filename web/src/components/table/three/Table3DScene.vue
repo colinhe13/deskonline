@@ -10,20 +10,160 @@
       @pointercancel="onPointerCancel"
       @pointerleave="onPointerLeave"
     />
-    <Table3DToolbar
-      :ready="ready"
-      :peeking="peeking"
-      @reset="resetView"
-      @switch-classic="emit('switch-classic')"
-      @peek-start="startPeek"
-      @peek-end="stopPeek"
+    <OutfitPreview
+      v-if="fitting && hero"
+      :hero="hero"
+      @change="preview"
+      @close="closePreview"
     />
-    <Table3DStatusBar
-      :phase="phase"
-      :pot="pot"
-      :small-blind="smallBlind"
-      :big-blind="bigBlind"
-    />
+    <template v-else>
+      <Table3DToolbar
+        :ready="ready"
+        :peeking="peeking"
+        :can-peek="canPeek"
+        @reset="resetView"
+        @switch-classic="emit('switch-classic')"
+        @peek-start="startPeek"
+        @peek-end="stopPeek"
+      >
+        <button
+          class="roster-trigger"
+          type="button"
+          :aria-expanded="listing"
+          @click="toggleSeats"
+        >
+          全桌 {{ occupied }}/{{ model.maxPlayers }}
+        </button>
+      </Table3DToolbar>
+      <section v-if="listing" class="roster" aria-label="全桌座位">
+        <header>
+          座位与装备
+          <button type="button" @click="listing = false">关闭</button>
+        </header>
+        <div
+          v-for="seat in model.seats"
+          :key="seat.seatIndex"
+          class="seat-row"
+          :class="{ acting: seat.isCurrent }"
+        >
+          <button
+            type="button"
+            :disabled="!seat.selectable && (!seat.userId || seat.isMe)"
+            @click="selectSeat(seat)"
+          >
+            <b
+              >{{ seat.seatIndex + 1 }} ·
+              {{ seat.username || (seat.reserved ? "已预约" : "空座") }}</b
+            >
+            <span v-if="seat.userId"
+              >{{ seat.isMe ? "我 · " : "" }}{{ seat.isAi ? "AI · " : ""
+              }}{{ formatChips(seat.chips) }}
+              {{
+                seat.folded
+                  ? "弃牌"
+                  : seat.isCurrent
+                    ? "行动中"
+                    : seat.allIn
+                      ? "全下"
+                      : ""
+              }}</span
+            >
+            <small v-if="seat.bet">已下 {{ formatChips(seat.bet) }}</small>
+            <small v-if="seat.equippedItems?.length">{{
+              seat.equippedItems
+                .map((i) =>
+                  i.originalOwnerName
+                    ? i.name + "（夺自" + i.originalOwnerName + "）"
+                    : i.name,
+                )
+                .join(" · ")
+            }}</small>
+          </button>
+          <button
+            v-if="seat.userId && !seat.isMe"
+            type="button"
+            @click="lookAtSeat(seat)"
+          >
+            看向
+          </button>
+        </div>
+        <template v-if="model.pledgedItems?.length">
+          <header>底池押物 · 已计入底池</header>
+          <div
+            class="seat-row"
+            v-for="item in model.pledgedItems"
+            :key="item.instanceId"
+          >
+            <b
+              v-if="
+                item.originalOwnerId &&
+                item.originalOwnerId === model.myUserId &&
+                item.pledgedByUserId !== model.myUserId
+              "
+              >可夺回</b
+            >
+            {{ item.pledgedByUsername }} · {{ item.name }}　{{
+              formatChips(item.value)
+            }}
+          </div>
+        </template>
+      </section>
+      <div v-if="ready" class="hero-info">
+        <span v-if="hero?.isDealer" class="dealer">D</span>
+        <div>
+          <small>{{ hero ? "我的筹码" : "观战中" }}</small
+          ><strong v-if="hero">{{ formatChips(hero.chips) }}</strong>
+        </div>
+        <button
+          v-if="hero?.isMe && !hero.isCurrent"
+          type="button"
+          class="try-on"
+          @click="openPreview"
+        >
+          试穿
+        </button>
+        <span v-if="hero?.bet">已下 {{ formatChips(hero.bet) }}</span>
+        <span v-if="hero?.folded">弃牌</span>
+        <span v-else-if="hero?.allIn">全下</span>
+        <span v-else-if="hero?.isBroke">吃土中</span>
+      </div>
+      <div class="desk-info" v-if="ready && !listing">
+        <button
+          v-if="model.pledgedItems?.length"
+          type="button"
+          @click="toggleSeats"
+        >
+          押物 × {{ model.pledgedItems.length }}
+        </button>
+        <button
+          v-if="acting && !acting.isMe"
+          type="button"
+          @click="lookAtSeat(acting)"
+        >
+          行动中 · {{ acting.username }}
+        </button>
+        <div
+          class="mini-board"
+          v-if="
+            model.communityCards.length && (Math.abs(yaw) > 0.25 || peeking)
+          "
+          aria-label="公共牌"
+        >
+          <span
+            v-for="card in model.communityCards"
+            :key="card.rank + card.suit"
+            :class="{ red: ['hearts', 'diamonds'].includes(card.suit) }"
+            >{{ card.rank }}{{ SUIT_SYMBOLS[card.suit] }}</span
+          >
+        </div>
+      </div>
+      <Table3DStatusBar
+        :phase="phase"
+        :pot="pot"
+        :small-blind="smallBlind"
+        :big-blind="bigBlind"
+      />
+    </template>
     <p v-if="!ready" class="table-3d-loading" role="status">
       正在加载 3D 牌桌…
     </p>
@@ -31,10 +171,18 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { SUIT_SYMBOLS } from "../../../utils/cards";
+import { formatChips } from "../../../utils/format";
+import { heroSeat } from "../../../table3d/model";
+import OutfitPreview from "./OutfitPreview.vue";
+import type { Table3DSeat } from "../../../table3d/types";
+import "./lounge.css";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { loadTable3DScene } from "../../../table3d/loader";
 import {
+  clampYaw,
   yawAfterDrag,
+  yawScale,
   cameraState,
   resetYawAt,
   CAMERA_RESET_MS,
@@ -90,6 +238,54 @@ const ready = ref(false);
 const peeking = ref(false);
 const yaw = ref(0);
 
+const listing = ref(false);
+const fitting = ref(false);
+function openPreview() {
+  if (props.overlayOpen || !ready.value) return;
+  releaseAllInput();
+  listing.value = false;
+  fitting.value = true;
+}
+function preview(seat: Table3DSeat) {
+  scene?.preview?.(seat);
+}
+function closePreview() {
+  if (!fitting.value) return;
+  fitting.value = false;
+  scene?.preview?.(null);
+}
+
+const hero = computed(() => heroSeat(props.model));
+const canPeek = computed(
+  () =>
+    !!hero.value?.isMe && !hero.value.folded && hero.value.cards.length === 2,
+);
+const acting = computed(() => props.model.seats.find((s) => s.isCurrent));
+const occupied = computed(
+  () => props.model.seats.filter((s) => s.userId).length,
+);
+let observer: ResizeObserver | undefined;
+function toggleSeats() {
+  releaseAllInput();
+  listing.value = !listing.value;
+}
+function selectSeat(seat: Table3DSeat) {
+  listing.value = false;
+  if (seat.userId && !seat.isMe) emit("show-profile", seat.userId);
+  else if (seat.selectable) emit("sit", seat.seatIndex);
+}
+function lookAtSeat(seat: Table3DSeat) {
+  listing.value = false;
+  const canvas = canvasEl.value;
+  const aspect = canvas
+    ? canvas.clientWidth / Math.max(1, canvas.clientHeight)
+    : 1.6;
+  const narrow = Math.max(0, 1.46 - aspect);
+  const cameraZ = hero.value ? 1.82 + 0.48 * narrow : 3.16 + 1.9 * narrow;
+  const angle = Math.atan2(seat.pose.x, cameraZ - seat.pose.z);
+  moveTo(clampYaw(angle / yawScale(props.model.maxPlayers, !hero.value)));
+}
+
 const gesture = new Table3DGesture();
 let scene: Table3DSceneHandle | null = null;
 let frame = 0;
@@ -98,6 +294,7 @@ let loadTimer: ReturnType<typeof setTimeout> | null = null;
 let disposed = false;
 let failed = false;
 let resetFrom: number | null = null;
+let targetYaw = 0;
 let resetStartedAt = 0;
 let gesturePointerId = 0;
 let lastHandNumber = props.model.handNumber;
@@ -127,7 +324,9 @@ function releaseAllInput(): void {
 }
 
 function startPeek(): void {
-  if (!ready.value || props.overlayOpen) return;
+  if (!ready.value || props.overlayOpen || fitting.value) return;
+  if (!canPeek.value) return;
+  listing.value = false;
   peeking.value = true;
   applyCamera();
 }
@@ -140,6 +339,16 @@ function stopPeek(): void {
 
 function resetView(): void {
   if (!ready.value) return;
+  moveTo(0);
+}
+function moveTo(target: number) {
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
+    yaw.value = target;
+    resetFrom = null;
+    applyCamera();
+    return;
+  }
+  targetYaw = target;
   resetFrom = yaw.value;
   resetStartedAt = performance.now();
 }
@@ -148,11 +357,16 @@ function tick(): void {
   if (disposed) return;
   if (resetFrom !== null) {
     const elapsed = performance.now() - resetStartedAt;
-    yaw.value = elapsed >= CAMERA_RESET_MS ? 0 : resetYawAt(resetFrom, elapsed);
+    yaw.value = resetYawAt(resetFrom, elapsed, targetYaw);
     if (elapsed >= CAMERA_RESET_MS) resetFrom = null;
     applyCamera();
   }
-  scene?.render();
+  try {
+    scene?.render();
+  } catch {
+    failWith("init-failed");
+    return;
+  }
   frame = requestAnimationFrame(tick);
 }
 
@@ -189,8 +403,12 @@ function canvasPoint(event: PointerEvent): PointerPoint {
 }
 
 function onPointerDown(event: PointerEvent): void {
-  if (!ready.value || props.overlayOpen) return;
+  if (!ready.value || props.overlayOpen || fitting.value) return;
   if (event.pointerType === "mouse" && event.button !== 0) return;
+  if (listing.value) {
+    listing.value = false;
+    return;
+  }
   gesture.begin(canvasPoint(event));
   gesturePointerId = event.pointerId;
   resetFrom = null;
@@ -261,6 +479,14 @@ function syncSceneMeta(): void {
 
 function onKeyDown(event: KeyboardEvent): void {
   if (!ready.value || props.overlayOpen) return;
+  if (fitting.value) {
+    if (event.key === "Escape") closePreview();
+    return;
+  }
+  if (listing.value) {
+    if (event.key === "Escape") listing.value = false;
+    return;
+  }
   const target = event.target as HTMLElement | null;
   if (
     target &&
@@ -278,16 +504,26 @@ function onKeyDown(event: KeyboardEvent): void {
     resetView();
     return;
   }
+  resetFrom = null;
   yaw.value = next.yaw;
   applyCamera();
 }
 
 function onWindowBlur(): void {
+  const wasPeeking = peeking.value;
   releaseAllInput();
+  // 后台页可能暂停动画帧，失焦时立刻覆盖上一帧的私牌。
+  if (wasPeeking) {
+    try {
+      scene?.render();
+    } catch {
+      failWith("init-failed");
+    }
+  }
 }
 
 function onVisibilityChange(): void {
-  if (document.visibilityState !== "visible") releaseAllInput();
+  if (document.visibilityState !== "visible") onWindowBlur();
 }
 
 async function init(): Promise<void> {
@@ -341,9 +577,11 @@ watch(
   (next) => {
     // 换手清理看牌态；同一手内的快照更新不动相机。
     if (next.handNumber !== lastHandNumber) {
+      closePreview();
       lastHandNumber = next.handNumber;
       stopPeek();
     }
+    if (hero.value?.isCurrent || !hero.value?.isMe) closePreview();
     scene?.update(next);
     syncSceneMeta();
   },
@@ -353,26 +591,49 @@ watch(
   () => props.model.mySeatIndex,
   (next, prev) => {
     // 同 handNumber 下换座/换人：视角所属的座位变了，看牌态必须立即失效。
-    if (next !== prev) stopPeek();
+    if (next !== prev) {
+      closePreview();
+      stopPeek();
+    }
   },
 );
 
 watch(
   () => props.overlayOpen,
   (open) => {
-    if (open) releaseAllInput();
+    if (open) {
+      closePreview();
+      listing.value = false;
+      releaseAllInput();
+    }
   },
 );
 
+watch(() => hero.value?.userId, closePreview);
+// 身份和底牌变化可能伴随相同手号（例如引擎重建），及时中止本地掀牌。
+watch(
+  () =>
+    [
+      hero.value?.userId,
+      canPeek.value,
+      hero.value?.cards.map((c) => c.rank + c.suit).join(","),
+    ].join("/"),
+  stopPeek,
+);
 onMounted(() => {
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("blur", onWindowBlur);
   document.addEventListener("visibilitychange", onVisibilityChange);
   for (const name of RESIZE_EVENTS) window.addEventListener(name, syncSize);
+  if (typeof ResizeObserver !== "undefined" && canvasEl.value) {
+    observer = new ResizeObserver(syncSize);
+    observer.observe(canvasEl.value);
+  }
   void init();
 });
 
 onBeforeUnmount(() => {
+  observer?.disconnect();
   disposed = true;
   loadToken += 1;
   if (loadTimer) {
