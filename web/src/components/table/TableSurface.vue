@@ -115,6 +115,7 @@ const model3d = computed(() =>
     phase: props.pokerState?.phase ?? "waiting",
     handNumber: props.pokerState?.handNumber ?? 0,
     communityCards: props.pokerState?.communityCards ?? [],
+    pledgedItems: props.pokerState?.pledgedItems ?? [],
     isSeatSelectable: presentation.isSeatSelectable,
   }),
 );

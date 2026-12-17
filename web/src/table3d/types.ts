@@ -1,5 +1,6 @@
 import type { WebGLRenderer } from "three";
-import type { PokerCard } from "../stores/game";
+import type { PokerCard, PledgedItemInPot } from "../stores/game";
+import type { EquippedItemView } from "../stores/economy";
 
 /** 座位朝向与位置（桌心为原点，Y 向上，本人位于正 Z）。 */
 export interface SeatPose {
@@ -40,6 +41,9 @@ export interface Table3DSeat {
   cards: Table3DCard[];
   /** 空位且本人可点（选座）。 */
   selectable: boolean;
+  equippedItems?: EquippedItemView[];
+  isBroke?: boolean;
+  isAi?: boolean;
 }
 
 export interface Table3DModel {
@@ -52,6 +56,8 @@ export interface Table3DModel {
   seats: Table3DSeat[];
   /** 截面恒等式用：四人余额之和 + 底池（不含任何客户端累加）。 */
   totalChipsPlusPot: number;
+  myUserId?: string | null;
+  pledgedItems?: PledgedItemInPot[];
 }
 
 /** 画面命中区（CSS 像素，相对画布左上角）。 */
@@ -119,6 +125,15 @@ export interface Table3DLabelStats {
   anchors: number;
 }
 
+export interface Table3DEconomyStats {
+  wornPropCount: number;
+  potPledgedPropCount: number;
+  reclaimablePotCount: number;
+  brokeSeatCount: number;
+  plaqueCount: number;
+  chipMeshCount: number;
+}
+
 export interface Table3DSceneHandle {
   update(model: Table3DModel): void;
   setCamera(state: Table3DCameraState): void;
@@ -133,6 +148,8 @@ export interface Table3DSceneHandle {
   avatarStats?: () => Table3DAvatarStats;
   /** 座位名牌与点击锚点计数（可选：只为可观测性存在）。 */
   labelStats?: () => Table3DLabelStats;
+  /** 3D 经济表现计数（可选：只为可观测性存在）。 */
+  economy3DStats?: () => Table3DEconomyStats;
 }
 
 export interface Table3DSceneOptions {

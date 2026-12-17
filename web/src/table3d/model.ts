@@ -4,6 +4,7 @@ import {
 } from "../composables/useTablePresentation";
 import { relativeSeatIndex, seatPose } from "./layout";
 import type { Table3DCard, Table3DModel, Table3DSeat } from "./types";
+import type { PledgedItemInPot } from "../stores/game";
 
 export interface Table3DModelInput {
   seats: PresentationSeat[];
@@ -14,6 +15,7 @@ export interface Table3DModelInput {
   phase: string;
   handNumber: number;
   communityCards: Table3DCard[];
+  pledgedItems?: PledgedItemInPot[];
   isSeatSelectable(seat: {
     userId: string | null;
     pendingReservation?: unknown;
@@ -34,6 +36,9 @@ export function buildTable3DModel(input: Table3DModelInput): Table3DModel {
   const referenceSeat = mySeatIndex ?? 0;
   const byIndex = new Map<number, PresentationSeat>();
   for (const seat of input.seats) byIndex.set(seat.index, seat);
+  const pledgedIds = new Set(
+    (input.pledgedItems ?? []).map((item) => item.instanceId),
+  );
 
   const seats: Table3DSeat[] = [];
   for (let seatIndex = 0; seatIndex < maxPlayers; seatIndex++) {
@@ -90,6 +95,11 @@ export function buildTable3DModel(input: Table3DModelInput): Table3DModel {
       cardBacks: seatShowsCardBacks(seat) ? 2 : 0,
       cards: seat.cards.map((card) => ({ rank: card.rank, suit: card.suit })),
       selectable: input.isSeatSelectable(seat),
+      equippedItems: (seat.equippedItems ?? [])
+        .filter((item) => !pledgedIds.has(item.instanceId))
+        .map((item) => ({ ...item })),
+      isBroke: !!seat.isBroke,
+      isAi: !!seat.isAi,
     });
   }
 
@@ -108,6 +118,8 @@ export function buildTable3DModel(input: Table3DModelInput): Table3DModel {
     })),
     seats,
     totalChipsPlusPot,
+    myUserId: input.myUserId,
+    pledgedItems: (input.pledgedItems ?? []).map((item) => ({ ...item })),
   };
 }
 

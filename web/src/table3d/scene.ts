@@ -17,10 +17,17 @@ import {
   subscribeAvatar,
   type AvatarLease,
 } from "./avatarAssets";
+import { CHIP_TIERS, decomposeChips, type ChipTierKey } from "./chips";
+import {
+  BROKE_OUTFIT_STYLE,
+  createItemPropMesh,
+  outerwearStyleForItem,
+} from "./props";
 import type {
   SeatAnchor,
   Table3DAvatarStats,
   Table3DCameraState,
+  Table3DEconomyStats,
   Table3DCard,
   Table3DLabelStats,
   Table3DModel,
@@ -110,7 +117,11 @@ function plateTexture(seat: Table3DSeat): THREE.CanvasTexture {
     // 名牌只为在座玩家生成（空位/预约位不会调用这里，见 renderSeats 的 F2 分支）。
     ctx.fillStyle = "rgba(16, 20, 34, 0.86)";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.strokeStyle = seat.isCurrent ? "#74efd1" : "#4b5570";
+    ctx.strokeStyle = seat.isCurrent
+      ? "#74efd1"
+      : seat.isBroke
+        ? "#e09f5a"
+        : "#4b5570";
     ctx.lineWidth = 6;
     ctx.strokeRect(3, 3, canvas.width - 6, canvas.height - 6);
     ctx.textBaseline = "middle";
@@ -120,7 +131,7 @@ function plateTexture(seat: Table3DSeat): THREE.CanvasTexture {
     ctx.fillText((seat.username ?? "玩家").slice(0, 8), 24, 60);
     ctx.fillStyle = "#d7dfef";
     ctx.font = "44px system-ui, sans-serif";
-    ctx.fillText(String(seat.chips), 24, 130);
+    ctx.fillText(seat.chips.toLocaleString("en-US"), 24, 130);
     const badges: string[] = [];
     if (seat.isDealer) badges.push("D");
     if (seat.folded) badges.push("弃牌");
@@ -130,6 +141,11 @@ function plateTexture(seat: Table3DSeat): THREE.CanvasTexture {
     if (seat.reserved) badges.push("待入座");
     if (seat.pendingLeave) badges.push("本手后离场");
     if (seat.autoManaged) badges.push("托管");
+    if (seat.isBroke) badges.push("吃土中");
+    const firstOwner = seat.equippedItems?.find(
+      (item) => !!item.originalOwnerName,
+    )?.originalOwnerName;
+    if (firstOwner) badges.push(`夺自${firstOwner.slice(0, 4)}`);
     if (badges.length) {
       ctx.textAlign = "right";
       ctx.fillStyle = "#74efd1";
@@ -140,7 +156,11 @@ function plateTexture(seat: Table3DSeat): THREE.CanvasTexture {
       ctx.textAlign = "right";
       ctx.fillStyle = "#ffcf74";
       ctx.font = "44px system-ui, sans-serif";
-      ctx.fillText(`下注 ${seat.bet}`, canvas.width - 24, 130);
+      ctx.fillText(
+        `下注 ${seat.bet.toLocaleString("en-US")}`,
+        canvas.width - 24,
+        130,
+      );
     }
   }
   return toTexture(canvas);
@@ -262,7 +282,10 @@ function feltPrintTexture(): THREE.CanvasTexture {
  * 只释放几何与材质；贴图按生命周期分组释放：
  * 每轮重建的贴图由 `releaseRoundTextures()` 回收，跨轮共享的牌背/环境贴图只在整体 dispose 时释放。
  */
-function disposeNode(node: THREE.Object3D): void {
+function disposeNode(
+  node: THREE.Object3D,
+  skipMaterials?: ReadonlySet<THREE.Material>,
+): void {
   node.traverse((child) => {
     const mesh = child as THREE.Mesh;
     mesh.geometry?.dispose();
@@ -272,14 +295,28 @@ function disposeNode(node: THREE.Object3D): void {
       : material
         ? [material]
         : [];
-    for (const item of list) item.dispose();
+    for (const item of list) {
+      if (skipMaterials?.has(item)) continue;
+      item.dispose();
+    }
   });
+}
+
+interface MaterialBase {
+  color: number;
+  roughness: number;
+  metalness: number;
 }
 
 interface AvatarSlot {
   seatIndex: number;
   presetId: string;
   group: THREE.Group;
+  wearableGroup: THREE.Group;
+  baseMaterialColors: Map<THREE.Material, MaterialBase>;
+  seatAnchorGroup: THREE.Group | null;
+  cardGuardGroup: THREE.Group | null;
+  lastSeat: Table3DSeat | null;
   placeholder: THREE.Group | null;
   placeholderMaterials: THREE.MeshStandardMaterial[];
   folded: boolean;
@@ -325,6 +362,9 @@ export function createTable3DScene(
 
   const root = new THREE.Group();
   scene.add(root);
+  // 共享材质（backMaterial / chipMaterials / chipTierMaterials）不随 rebuild
+  // 释放，只在场景整体 dispose() 时统一 dispose。
+  const sharedMaterials = new Set<THREE.Material>();
 
   // 贴图分两组：每轮重建创建的（卡面/名牌）与跨轮共享的（牌背/环境）。
   const roundTextures: THREE.Texture[] = [];
@@ -601,6 +641,7 @@ export function createTable3DScene(
     map: backTexture,
     roughness: 0.7,
   });
+  sharedMaterials.add(backMaterial);
 
   const community = new THREE.Group();
   community.position.set(0, TABLE_TOP_Y + 0.004, 0.06);
@@ -612,10 +653,14 @@ export function createTable3DScene(
   root.add(heroRig);
   heroGroup.position.set(0, TABLE_TOP_Y + 0.004, TABLE_HALF_B - 0.78);
   heroRig.add(heroGroup);
+  const heroPropGroup = new THREE.Group();
+  heroRig.add(heroPropGroup);
   const seatGroup = new THREE.Group();
   root.add(seatGroup);
   const plateGroup = new THREE.Group();
   root.add(plateGroup);
+  const pledgeGroup = new THREE.Group();
+  root.add(pledgeGroup);
   const chipGroup = new THREE.Group();
   root.add(chipGroup);
 
@@ -670,6 +715,32 @@ export function createTable3DScene(
   const chipMaterials = [0xd64b3f, 0xe8c46a, 0x4c7fbf, 0xdfe3ea].map(
     (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.5 }),
   );
+  for (const material of chipMaterials) sharedMaterials.add(material);
+
+  const chipTierMaterials = new Map<
+    ChipTierKey,
+    { main: THREE.MeshStandardMaterial; trim: THREE.MeshStandardMaterial }
+  >();
+  for (const tier of CHIP_TIERS) {
+    const main = new THREE.MeshStandardMaterial({
+      color: tier.color,
+      roughness: tier.isPlaque ? 0.35 : 0.45,
+      metalness: tier.isPlaque ? 0.5 : 0.15,
+    });
+    const trim = new THREE.MeshStandardMaterial({
+      color: tier.trimColor,
+      roughness: tier.isPlaque ? 0.28 : 0.4,
+      metalness: tier.isPlaque ? 0.8 : 0.55,
+    });
+    sharedMaterials.add(main);
+    sharedMaterials.add(trim);
+    chipTierMaterials.set(tier.key, { main, trim });
+  }
+
+  let plaqueCount = 0;
+  let chipMeshCount = 0;
+  let potPledgedPropCount = 0;
+  let reclaimablePotCount = 0;
 
   // F2：所有座位（含空位/预约/本人）都有不可见锚点用于点击投影；
   // 可见名牌只挂在有人的非本人座位上。
@@ -703,6 +774,9 @@ export function createTable3DScene(
     if (!slot.placeholder) return;
     const placeholder = slot.placeholder;
     slot.placeholder = null;
+    for (const material of slot.placeholderMaterials) {
+      slot.baseMaterialColors.delete(material);
+    }
     placeholder.removeFromParent();
     disposeNode(placeholder);
   }
@@ -735,9 +809,21 @@ export function createTable3DScene(
     return { group, materials: [bodyMaterial, headMaterial] };
   }
 
+  function disposeSeatCardGuard(slot: AvatarSlot): void {
+    if (!slot.cardGuardGroup) return;
+    const guard = slot.cardGuardGroup;
+    slot.cardGuardGroup = null;
+    guard.removeFromParent();
+    disposeNode(guard);
+  }
+
   function disposeAvatarSlot(slot: AvatarSlot): void {
     slot.cancel?.();
     slot.cancel = null;
+    disposeSeatCardGuard(slot);
+    clearGroup(slot.wearableGroup);
+    slot.wearableGroup.removeFromParent();
+    slot.baseMaterialColors.clear();
     slot.lease?.release();
     slot.lease = null;
     slot.group.removeFromParent();
@@ -757,12 +843,20 @@ export function createTable3DScene(
     const placeholder = createPlaceholder(preset);
     const group = new THREE.Group();
     group.add(placeholder.group);
+    const wearableGroup = new THREE.Group();
+    wearableGroup.name = "wearable-group";
+    group.add(wearableGroup);
     const token = ++avatarTokenSeq;
     const seatIndex = seat.seatIndex;
     const created: AvatarSlot = {
       seatIndex,
       presetId: preset.id,
       group,
+      wearableGroup,
+      baseMaterialColors: new Map(),
+      seatAnchorGroup: null,
+      cardGuardGroup: null,
+      lastSeat: seat,
       placeholder: placeholder.group,
       placeholderMaterials: placeholder.materials,
       folded: false,
@@ -796,6 +890,7 @@ export function createTable3DScene(
       current.group.add(lease.root);
       disposePlaceholder(current);
       applySlotOpacity(current);
+      applySlotAppearance(current, current.lastSeat ?? seat);
     });
     if (!settled) created.cancel = cancel;
     return created;
@@ -804,7 +899,183 @@ export function createTable3DScene(
   function clearGroup(group: THREE.Group): void {
     for (const child of [...group.children]) {
       group.remove(child);
-      disposeNode(child);
+      disposeNode(child, sharedMaterials);
+    }
+  }
+
+  const BUILTIN_ACCESSORY_NAMES = [
+    "part_glasses",
+    "part_sunglasses",
+    "part_headphones",
+    "part_earring_L",
+    "part_earring_R",
+    "part_hairpin",
+  ] as const;
+
+  function accessoryNameOf(name: string): string | null {
+    for (const target of BUILTIN_ACCESSORY_NAMES) {
+      if (name === target || name.startsWith(`${target}_`)) return target;
+    }
+    return null;
+  }
+
+  function cacheMaterialBase(
+    slot: AvatarSlot,
+    material: THREE.MeshStandardMaterial,
+  ): void {
+    if (slot.baseMaterialColors.has(material)) return;
+    slot.baseMaterialColors.set(material, {
+      color: material.color.getHex(),
+      roughness: material.roughness,
+      metalness: material.metalness,
+    });
+  }
+
+  function restoreMaterialBase(
+    slot: AvatarSlot,
+    material: THREE.MeshStandardMaterial,
+  ): void {
+    const base = slot.baseMaterialColors.get(material);
+    if (!base) return;
+    material.color.setHex(base.color);
+    material.roughness = base.roughness;
+    material.metalness = base.metalness;
+  }
+
+  function applySlotAppearance(slot: AvatarSlot, seat: Table3DSeat): void {
+    slot.lastSeat = seat;
+    const equipped = seat.equippedItems ?? [];
+    const isBroke = seat.isBroke === true;
+    const hasEyewear = equipped.some((item) => item.slot === "eyewear");
+    const hasHeadwear = equipped.some((item) => item.slot === "headwear");
+
+    if (slot.lease) {
+      slot.lease.root.traverse((obj) => {
+        const target = accessoryNameOf(obj.name);
+        if (!target) return;
+        let hide = false;
+        if (isBroke) {
+          hide = true;
+        } else {
+          if (
+            hasEyewear &&
+            (target === "part_glasses" || target === "part_sunglasses")
+          ) {
+            hide = true;
+          }
+          if (
+            hasHeadwear &&
+            (target === "part_hairpin" || target === "part_headphones")
+          ) {
+            hide = true;
+          }
+        }
+        obj.visible = !hide;
+      });
+    }
+
+    const topMaterials: THREE.MeshStandardMaterial[] = [];
+    const cuffMaterials: THREE.MeshStandardMaterial[] = [];
+    if (slot.lease) {
+      slot.lease.root.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const material = mesh.material;
+        const list = Array.isArray(material)
+          ? material
+          : material
+            ? [material]
+            : [];
+        for (const raw of list) {
+          const mat = raw as THREE.MeshStandardMaterial;
+          if (!mat || !mat.isMeshStandardMaterial) continue;
+          if (mat.name === "top") {
+            cacheMaterialBase(slot, mat);
+            topMaterials.push(mat);
+          } else if (mat.name === "cuff") {
+            cacheMaterialBase(slot, mat);
+            cuffMaterials.push(mat);
+          }
+        }
+      });
+    } else if (slot.placeholder) {
+      const top = slot.placeholderMaterials[0];
+      if (top) {
+        cacheMaterialBase(slot, top);
+        topMaterials.push(top);
+      }
+    }
+
+    const outerItem = equipped.find((item) => item.slot === "outerwear");
+    const outerStyle = outerItem
+      ? outerwearStyleForItem(outerItem.itemId)
+      : null;
+    if (isBroke) {
+      for (const mat of topMaterials) {
+        mat.color.setHex(BROKE_OUTFIT_STYLE.top);
+        mat.roughness = BROKE_OUTFIT_STYLE.roughness;
+        mat.metalness = BROKE_OUTFIT_STYLE.metalness;
+      }
+      for (const mat of cuffMaterials) {
+        mat.color.setHex(BROKE_OUTFIT_STYLE.cuff);
+        mat.roughness = BROKE_OUTFIT_STYLE.roughness;
+        mat.metalness = BROKE_OUTFIT_STYLE.metalness;
+      }
+    } else if (outerStyle) {
+      for (const mat of topMaterials) {
+        mat.color.setHex(outerStyle.top);
+        mat.roughness = outerStyle.roughness;
+        mat.metalness = outerStyle.metalness;
+      }
+      for (const mat of cuffMaterials) {
+        mat.color.setHex(outerStyle.cuff);
+        mat.roughness = outerStyle.roughness;
+        mat.metalness = outerStyle.metalness;
+      }
+    } else {
+      for (const mat of topMaterials) restoreMaterialBase(slot, mat);
+      for (const mat of cuffMaterials) restoreMaterialBase(slot, mat);
+    }
+
+    slot.group.position.y = isBroke ? -0.045 : 0;
+    slot.group.rotation.x = isBroke ? 0.12 : 0;
+
+    clearGroup(slot.wearableGroup);
+    disposeSeatCardGuard(slot);
+    if (isBroke) return;
+
+    for (const item of equipped) {
+      if (item.slot === "card_guard") continue;
+      let prop: THREE.Group;
+      if (item.slot === "headwear") {
+        prop = createItemPropMesh(item.itemId, "worn");
+        prop.position.set(0, 0.99, 0.01);
+        prop.rotation.x = -0.06;
+      } else if (item.slot === "eyewear") {
+        prop = createItemPropMesh(item.itemId, "worn");
+        prop.position.set(0, 0.815, 0.238);
+      } else if (item.slot === "outerwear") {
+        prop = createItemPropMesh(item.itemId, "worn");
+        prop.position.set(0, 0.56, 0.04);
+      } else if (item.slot === "wrist") {
+        prop = createItemPropMesh(item.itemId, "worn");
+        prop.position.set(-0.2, 0.145, 0.285);
+      } else {
+        continue;
+      }
+      slot.wearableGroup.add(prop);
+    }
+
+    const guards = equipped.filter((item) => item.slot === "card_guard");
+    if (guards.length > 0 && slot.seatAnchorGroup) {
+      const holder = new THREE.Group();
+      holder.name = "seat-card-guard";
+      holder.position.set(0, TABLE_TOP_Y + 0.012, 0.34);
+      for (const item of guards) {
+        holder.add(createItemPropMesh(item.itemId, "worn"));
+      }
+      slot.seatAnchorGroup.add(holder);
+      slot.cardGuardGroup = holder;
     }
   }
 
@@ -845,6 +1116,10 @@ export function createTable3DScene(
   }
 
   function renderSeats(): void {
+    for (const slot of avatarSlots.values()) {
+      disposeSeatCardGuard(slot);
+      slot.seatAnchorGroup = null;
+    }
     clearGroup(seatGroup);
     clearGroup(plateGroup);
     seatAnchors.length = 0;
@@ -867,6 +1142,8 @@ export function createTable3DScene(
         // 角色模型（坐姿 chibi，GLB 骨骼资产）：按座号固定预设，加载中/失败用占位人偶。
         activeSeats.add(seat.seatIndex);
         const slot = getAvatarSlot(seat);
+        slot.seatAnchorGroup = group;
+        slot.lastSeat = seat;
         slot.group.position.set(
           seat.pose.x - Math.sin(seat.pose.rotationY) * HERO_OUTWARD_OFFSET,
           0,
@@ -875,6 +1152,7 @@ export function createTable3DScene(
         slot.group.rotation.y = seat.pose.rotationY;
         slot.folded = seat.folded;
         applySlotOpacity(slot);
+        applySlotAppearance(slot, seat);
         // 他人牌背：只用计数，不含任何牌值（未授权的牌不下发到客户端）。
         if (seat.cardBacks > 0) {
           for (let i = 0; i < seat.cardBacks; i++) {
@@ -934,37 +1212,156 @@ export function createTable3DScene(
     }
   }
 
+  function addPlaqueAt(x: number, z: number, index: number): void {
+    const mats = chipTierMaterials.get("plaque_100k");
+    if (!mats) return;
+    const baseY = TABLE_TOP_Y + 0.009 + index * 0.02;
+    const base = new THREE.Mesh(
+      new THREE.BoxGeometry(0.155, 0.018, 0.092),
+      mats.main,
+    );
+    base.position.set(x, baseY, z);
+    chipGroup.add(base);
+    const band = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 0.006, 0.022),
+      mats.trim,
+    );
+    band.position.set(x, baseY + 0.008, z);
+    chipGroup.add(band);
+    plaqueCount += 1;
+  }
+
+  function addRoundChipAt(
+    tierKey: ChipTierKey,
+    x: number,
+    z: number,
+    index: number,
+  ): void {
+    const mats = chipTierMaterials.get(tierKey);
+    if (!mats) return;
+    const chipY = TABLE_TOP_Y + 0.008 + index * 0.018;
+    const chip = new THREE.Mesh(
+      new THREE.CylinderGeometry(CHIP_RADIUS, CHIP_RADIUS, 0.016, 20),
+      mats.main,
+    );
+    chip.position.set(x, chipY, z);
+    chipGroup.add(chip);
+    const rim = new THREE.Mesh(
+      new THREE.TorusGeometry(CHIP_RADIUS * 0.82, 0.007, 6, 20),
+      mats.trim,
+    );
+    rim.rotation.x = Math.PI / 2;
+    rim.position.set(x, chipY + 0.006, z);
+    chipGroup.add(rim);
+    chipMeshCount += 1;
+  }
+
   function renderChips(): void {
     clearGroup(chipGroup);
-    const potStack = Math.min(18, Math.max(0, Math.round(model.pot / 50)));
-    for (let i = 0; i < potStack; i++) {
-      const chip = new THREE.Mesh(
-        new THREE.CylinderGeometry(CHIP_RADIUS, CHIP_RADIUS, 0.016, 20),
-        chipMaterials[i % chipMaterials.length],
-      );
-      chip.position.set(
-        0.28 + (i % 3) * 0.02,
-        TABLE_TOP_Y + 0.01 + i * 0.017,
-        -0.62,
-      );
-      chipGroup.add(chip);
-    }
+    plaqueCount = 0;
+    chipMeshCount = 0;
+    const potBuckets = decomposeChips(model.pot, {
+      maxPlaques: 6,
+      maxPerChipStack: 10,
+    });
+    potBuckets.forEach((bucket, col) => {
+      const x = 0.36 + col * 0.145;
+      const z = -0.56;
+      for (let i = 0; i < bucket.count; i++) {
+        if (bucket.tier.isPlaque) addPlaqueAt(x, z, i);
+        else addRoundChipAt(bucket.tier.key, x, z, i);
+      }
+    });
     for (const seat of model.seats) {
       if (!seat.userId || seat.bet <= 0) continue;
-      const count = Math.min(10, Math.max(1, Math.round(seat.bet / 25)));
-      for (let i = 0; i < count; i++) {
-        const chip = new THREE.Mesh(
-          new THREE.CylinderGeometry(CHIP_RADIUS, CHIP_RADIUS, 0.016, 20),
-          chipMaterials[(seat.seatIndex + i) % chipMaterials.length],
-        );
-        chip.position.set(
-          seat.pose.x * 0.62,
-          TABLE_TOP_Y + 0.01 + i * 0.017,
-          seat.pose.z * 0.62,
-        );
-        chipGroup.add(chip);
-      }
+      const buckets = decomposeChips(seat.bet, {
+        maxPlaques: 3,
+        maxPerChipStack: 8,
+      });
+      const baseX = seat.pose.x * 0.62;
+      const baseZ = seat.pose.z * 0.62;
+      buckets.forEach((bucket, idx) => {
+        const offset =
+          buckets.length > 1 ? (idx - (buckets.length - 1) / 2) * 0.08 : 0;
+        const x = baseX + offset;
+        for (let i = 0; i < bucket.count; i++) {
+          if (bucket.tier.isPlaque) addPlaqueAt(x, baseZ, i);
+          else addRoundChipAt(bucket.tier.key, x, baseZ, i);
+        }
+      });
     }
+  }
+
+  function renderPledgedItems(): void {
+    clearGroup(pledgeGroup);
+    potPledgedPropCount = 0;
+    reclaimablePotCount = 0;
+    const items = [...(model.pledgedItems ?? [])]
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 8);
+    if (items.length === 0) return;
+    const positions: { x: number; z: number }[] = [];
+    if (items.length <= 4) {
+      const n = items.length;
+      for (let i = 0; i < n; i++) {
+        const ratio = n === 1 ? 0.5 : i / (n - 1);
+        const t = n === 1 ? 0 : ratio * 2 - 1;
+        positions.push({
+          x: -0.74 + ratio * 0.76,
+          z: -0.5 + Math.abs(t) * 0.06,
+        });
+      }
+    } else {
+      const placeRow = (count: number, z: number) => {
+        for (let i = 0; i < count; i++) {
+          const ratio = count === 1 ? 0.5 : i / (count - 1);
+          positions.push({ x: -0.78 + ratio * 0.82, z });
+        }
+      };
+      placeRow(4, -0.4);
+      placeRow(items.length - 4, -0.64);
+    }
+
+    items.forEach((item, index) => {
+      const pos = positions[index];
+      const holder = new THREE.Group();
+      holder.position.set(pos.x, 0, pos.z);
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.086, 0.092, 0.01, 20),
+        new THREE.MeshStandardMaterial({ color: 0x1e1c2e, roughness: 0.85 }),
+      );
+      base.position.set(0, TABLE_TOP_Y + 0.005, 0);
+      holder.add(base);
+      const isReclaimable =
+        !!item.originalOwnerId &&
+        item.originalOwnerId === model.myUserId &&
+        item.pledgedByUserId !== model.myUserId;
+      const ringMat = isReclaimable
+        ? new THREE.MeshStandardMaterial({
+            color: 0x74efd1,
+            emissive: 0x2b8f7a,
+            emissiveIntensity: 0.7,
+          })
+        : new THREE.MeshStandardMaterial({
+            color: 0xd8b678,
+            metalness: 0.65,
+            roughness: 0.35,
+          });
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.088, 0.005, 8, 24),
+        ringMat,
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(0, TABLE_TOP_Y + 0.011, 0);
+      holder.add(ring);
+      if (isReclaimable) reclaimablePotCount += 1;
+      const prop = createItemPropMesh(item.itemId, "pot");
+      prop.position.set(0, TABLE_TOP_Y + 0.012, 0);
+      prop.rotation.y = 0.25;
+      holder.add(prop);
+      potPledgedPropCount += 1;
+      pledgeGroup.add(holder);
+    });
   }
 
   function renderCards(): void {
@@ -989,6 +1386,42 @@ export function createTable3DScene(
     }
   }
 
+  function renderHeroAppearance(hero: Table3DSeat | null): void {
+    clearGroup(heroPropGroup);
+    handCuffMaterial.roughness = 0.85;
+    handCuffMaterial.metalness = 0;
+    if (!hero) return;
+    if (hero.isBroke) {
+      handCuffMaterial.color.setHex(BROKE_OUTFIT_STYLE.cuff);
+      handCuffMaterial.roughness = BROKE_OUTFIT_STYLE.roughness;
+      return;
+    }
+    const outer = hero.equippedItems?.find(
+      (item) => item.slot === "outerwear",
+    );
+    const outerStyle = outer ? outerwearStyleForItem(outer.itemId) : null;
+    if (outerStyle) {
+      handCuffMaterial.color.setHex(outerStyle.cuff);
+      handCuffMaterial.roughness = outerStyle.roughness;
+    }
+    for (const item of hero.equippedItems ?? []) {
+      if (item.slot === "card_guard") {
+        const guard = createItemPropMesh(item.itemId, "worn");
+        guard.position.set(
+          0.29,
+          TABLE_TOP_Y + 0.008,
+          TABLE_HALF_B - 0.78,
+        );
+        heroPropGroup.add(guard);
+      } else if (item.slot === "wrist") {
+        const watch = createItemPropMesh(item.itemId, "worn");
+        watch.position.set(-0.36, TABLE_TOP_Y + 0.088, 1.02 + 0.105);
+        watch.rotation.y = Math.PI / 2;
+        heroPropGroup.add(watch);
+      }
+    }
+  }
+
   function rebuild(): void {
     // 全量重建前先回收上一轮的贴图，否则每个快照都会永久留下一批 GPU 贴图。
     releaseRoundTextures();
@@ -999,9 +1432,19 @@ export function createTable3DScene(
         : avatarPresetForSeat(model.mySeatIndex);
     handSkinMaterial.color.set(heroPreset.palette.skin);
     handCuffMaterial.color.set(heroPreset.palette.cuff);
+    handCuffMaterial.roughness = 0.85;
+    handCuffMaterial.metalness = 0;
     renderSeats();
     renderChips();
+    renderPledgedItems();
     renderCards();
+    const hero =
+      model.mySeatIndex === null
+        ? null
+        : (model.seats.find(
+            (seat) => seat.seatIndex === model.mySeatIndex,
+          ) ?? null);
+    renderHeroAppearance(hero);
     refreshCamera();
   }
 
@@ -1111,6 +1554,25 @@ export function createTable3DScene(
         anchors: seatAnchors.length,
       };
     },
+    economy3DStats(): Table3DEconomyStats {
+      let wornPropCount = heroPropGroup.children.length;
+      for (const slot of avatarSlots.values()) {
+        wornPropCount += slot.wearableGroup.children.length;
+        if (slot.cardGuardGroup) {
+          wornPropCount += slot.cardGuardGroup.children.length;
+        }
+      }
+      return {
+        wornPropCount,
+        potPledgedPropCount,
+        reclaimablePotCount,
+        brokeSeatCount: model.seats.filter(
+          (seat) => !!seat.userId && seat.isBroke === true,
+        ).length,
+        plaqueCount,
+        chipMeshCount,
+      };
+    },
     dispose() {
       disposed = true;
       canvas.removeEventListener("webglcontextlost", onContextLost, false);
@@ -1118,8 +1580,10 @@ export function createTable3DScene(
       avatarSlots.clear();
       clearGroup(community);
       clearGroup(heroGroup);
+      clearGroup(heroPropGroup);
       clearGroup(seatGroup);
       clearGroup(plateGroup);
+      clearGroup(pledgeGroup);
       clearGroup(chipGroup);
       releaseRoundTextures();
       for (const texture of sharedTextures) {
@@ -1128,11 +1592,12 @@ export function createTable3DScene(
       }
       sharedTextures.length = 0;
       root.remove(envGroup);
-      disposeNode(envGroup);
+      disposeNode(envGroup, sharedMaterials);
       railMaterial.dispose();
       handSkinMaterial.dispose();
       handCuffMaterial.dispose();
-      for (const material of chipMaterials) material.dispose();
+      for (const material of sharedMaterials) material.dispose();
+      sharedMaterials.clear();
       scene.clear();
       renderer.dispose();
       renderer.forceContextLoss();
