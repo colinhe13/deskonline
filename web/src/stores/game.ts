@@ -71,6 +71,8 @@ export interface PledgedItemInPot {
   pledgedByUserId: string;
   pledgedByUsername: string;
   street: string;
+  originalOwnerId?: string | null;
+  originalOwnerName?: string;
 }
 
 export interface ItemSettlement {
@@ -83,6 +85,9 @@ export interface ItemSettlement {
   toUserId: string | null;
   action: "return" | "transfer" | "liquidate";
   reason: string;
+  originalOwnerId?: string | null;
+  originalOwnerName?: string;
+  reclaimed?: boolean;
 }
 
 export interface PokerPlayer {

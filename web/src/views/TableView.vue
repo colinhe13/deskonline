@@ -1037,11 +1037,31 @@ function handleRoomError(payload: unknown) {
 
 function winnerName(userId: string): string {
   const player = game.pokerState?.players.find((p) => p.userId === userId);
-  return player?.username || userId;
+  if (player?.username) return player.username;
+  const seat = game.room?.seats.find((s) => s.userId === userId);
+  return seat?.username || userId;
+}
+
+function isAiPlayer(userId: string | null): boolean {
+  if (!userId) return false;
+  if (game.pokerState?.players.find((p) => p.userId === userId)?.isAi) {
+    return true;
+  }
+  return !!game.room?.seats.find((s) => s.userId === userId)?.isAi;
 }
 
 function itemSettlementLine(s: ItemSettlement): string {
   const price = formatChips(s.value);
+  if (s.action === "transfer" && s.reclaimed) {
+    return `🏆 ${s.icon} ${s.name}（¥${price}）→ ${winnerName(s.toUserId ?? "")} 复仇原物夺回！`;
+  }
+  if (
+    s.action === "transfer" &&
+    s.toUserId &&
+    isAiPlayer(s.toUserId)
+  ) {
+    return `😈 ${s.icon} ${s.name}（¥${price}）→ 被 ${winnerName(s.toUserId)} 夺走并装备`;
+  }
   if (s.action === "transfer") {
     return `${s.icon} ${s.name}（¥${price}）→ 归属 ${winnerName(s.toUserId ?? "")}`;
   }

@@ -16,6 +16,7 @@ import { getAiMinTotalAssets } from "../economy/catalog.js";
 import { getSeatEconomy } from "../economy/economy.cache.js";
 import {
   getUserAssetSummary,
+  listAiOwnedItemsForPledge,
   pledgeItemsForHand,
   recoverUnsettledPledgedItems,
   refreshUserEconomyCache,
@@ -32,6 +33,7 @@ import {
   pickFreeAi,
 } from "../ai/accounts.js";
 import { decideAiAction } from "../ai/decision.js";
+import { selectAiPledgeItems } from "../ai/pledge.js";
 import { generateAdvice } from "../ai/advice/advice.js";
 import { adviceStore } from "../ai/advice/store.js";
 import type { AdvicePushPayload } from "../ai/advice/types.js";
@@ -621,6 +623,28 @@ export class LobbyHandler {
         const settlePromise = settlePledgedItems(handResult.itemSettlements)
           .then(async () => {
             await this.refreshSeatedEconomy(room);
+            const nameOf = (id: string | null | undefined): string => {
+              if (!id) return "";
+              return (
+                room.seats.find((seat) => seat.userId === id)?.username ?? id
+              );
+            };
+            for (const s of handResult.itemSettlements ?? []) {
+              if (s.action !== "transfer") continue;
+              const fromName = nameOf(s.fromUserId);
+              const toName = nameOf(s.toUserId);
+              if (s.reclaimed === true) {
+                this.broadcastSystemChat(
+                  room,
+                  `🏆 ${toName} 复仇成功！从 ${fromName} 手中原物夺回了 ${s.icon}${s.name}！`,
+                );
+              } else if (s.toUserId && isAiUserId(s.toUserId)) {
+                this.broadcastSystemChat(
+                  room,
+                  `😈 ${toName} 收下并装备了 ${fromName} 的 ${s.icon}${s.name}，等它下次押上桌再夺回来！`,
+                );
+              }
+            }
             this.publishSettledLeaderboard(room);
             this.sendRoomState(room);
             room.broadcast(this.gateway, "economy:updated", {});
@@ -831,6 +855,97 @@ export class LobbyHandler {
           const cur = st.players[st.currentPlayerIndex];
           if (!cur || cur.userId !== userId) return;
 
+          if (eng.canPlayerPledge(userId)) {
+            let ownedItems: Awaited<
+              ReturnType<typeof listAiOwnedItemsForPledge>
+            > = [];
+            try {
+              ownedItems = await listAiOwnedItemsForPledge(userId);
+            } catch (err) {
+              console.warn("[ai] list owned items for pledge failed", err);
+              ownedItems = [];
+            }
+            if (ownedItems.length > 0) {
+              const seatedHumanIds = new Set(
+                st.players
+                  .filter((p) => !p.isAi)
+                  .map((p) => p.userId),
+              );
+              const toCall = Math.max(0, st.currentBet - cur.bet);
+              const selection = selectAiPledgeItems({
+                aiUserId: userId,
+                personaSlug: personaOfUser(userId)?.slug ?? null,
+                action,
+                amount,
+                toCall,
+                aiChips: cur.chips,
+                pot: st.pot,
+                seatedHumanIds,
+                ownedItems,
+              });
+              if (selection) {
+                let pledgedItems: PledgedItemInput[] | null = null;
+                try {
+                  const handId =
+                    this.roomHandIds.get(roomId) ?? `${roomId}-hand`;
+                  pledgedItems = await pledgeItemsForHand(
+                    userId,
+                    selection.instanceIds,
+                    roomId,
+                    handId,
+                  );
+                  const pledgedOk = eng.handlePledge(userId, pledgedItems);
+                  if (pledgedOk) {
+                    await this.safeRefreshSeatEconomy(userId);
+                    this.sendRoomState(room);
+                    const names = pledgedItems
+                      .map((i) => `${i.icon}${i.name}`)
+                      .join("、");
+                    const totalStr = pledgedItems
+                      .reduce((sum, i) => sum + i.value, 0)
+                      .toLocaleString("en-US");
+                    const owners = [
+                      ...new Set(
+                        pledgedItems
+                          .map((i) => i.originalOwnerName)
+                          .filter((name): name is string => !!name),
+                      ),
+                    ].join("、");
+                    if (owners) {
+                      this.broadcastSystemChat(
+                        room,
+                        `🔥 ${cur.username} 得意地将夺自 ${owners} 的 ${names}（¥${totalStr}）拍上了牌桌，赢下底池即可原物夺回！`,
+                      );
+                    } else {
+                      this.broadcastSystemChat(
+                        room,
+                        `🔥 ${cur.username} 将 ${names}（¥${totalStr}）押上了牌桌！`,
+                      );
+                    }
+                    return;
+                  }
+                  await releasePledgedItems(
+                    pledgedItems.map((i) => i.instanceId),
+                  );
+                } catch (err) {
+                  console.warn(
+                    "[ai] pledge conversion failed, falling back to action",
+                    err,
+                  );
+                  if (pledgedItems) {
+                    try {
+                      await releasePledgedItems(
+                        pledgedItems.map((i) => i.instanceId),
+                      );
+                    } catch {
+                      // Release is best-effort; startup recovery is the backstop.
+                    }
+                  }
+                }
+              }
+            }
+          }
+
           if (!eng.handleAction(userId, action, amount)) {
             const applied = this.applyFallbackAction(eng, userId);
             console.warn(
@@ -1039,6 +1154,17 @@ export class LobbyHandler {
     });
   }
 
+  private broadcastSystemChat(room: Room, text: string) {
+    const message: ChatMessage = {
+      id: randomUUID(),
+      userId: "system",
+      username: "牌桌播报",
+      text,
+      sentAt: Date.now(),
+    };
+    room.broadcast(this.gateway, "room:chat:message", { message });
+  }
+
   // room:state is the full snapshot (also sent on reconnect); attaching the
   // profile views here lets clients rebuild their profile cache from scratch.
   // Economy info is read from the synchronously-maintained cache so this
@@ -1178,7 +1304,7 @@ export class LobbyHandler {
 
   private async refreshSeatedEconomy(room: Room) {
     for (const seat of room.seats) {
-      if (seat.userId && !seat.isAi) {
+      if (seat.userId) {
         await this.safeRefreshSeatEconomy(seat.userId);
       }
     }
@@ -2379,6 +2505,7 @@ export class LobbyHandler {
       return;
     }
     room.confirmBuyIn(account.id, room.settings.minBuyIn);
+    await this.safeRefreshSeatEconomy(account.id);
 
     this.publishSettledLeaderboard(room);
     this.broadcastLobbyList();

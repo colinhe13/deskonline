@@ -17,6 +17,35 @@ import {
 } from "./betting.js";
 import { getAvailableActions, isValidAction } from "./actions.js";
 
+function createItemSettlement(
+  it: PledgedItemInPot,
+  toUserId: string | null,
+  action: ItemSettlement["action"],
+  reason: ItemSettlement["reason"],
+): ItemSettlement {
+  const settlement: ItemSettlement = {
+    instanceId: it.instanceId,
+    itemId: it.itemId,
+    name: it.name,
+    icon: it.icon,
+    value: it.value,
+    fromUserId: it.pledgedByUserId,
+    toUserId,
+    action,
+    reason,
+  };
+  if (it.originalOwnerId) settlement.originalOwnerId = it.originalOwnerId;
+  if (it.originalOwnerName) settlement.originalOwnerName = it.originalOwnerName;
+  if (
+    action === "transfer" &&
+    toUserId !== null &&
+    it.originalOwnerId === toUserId
+  ) {
+    settlement.reclaimed = true;
+  }
+  return settlement;
+}
+
 export interface HandResult {
   winners: { userId: string; amount: number }[];
   // Uncalled excess returned to bettors; not a win and shown separately.
@@ -557,17 +586,14 @@ export class PokerEngine {
 
     if (activePlayers.length === 1) {
       const winner = activePlayers[0];
-      const itemSettlements: ItemSettlement[] = s.pledgedItems.map((it) => ({
-        instanceId: it.instanceId,
-        itemId: it.itemId,
-        name: it.name,
-        icon: it.icon,
-        value: it.value,
-        fromUserId: it.pledgedByUserId,
-        toUserId: winner.userId,
-        action: it.pledgedByUserId === winner.userId ? "return" : "transfer",
-        reason: "fold_win",
-      }));
+      const itemSettlements: ItemSettlement[] = s.pledgedItems.map((it) =>
+        createItemSettlement(
+          it,
+          winner.userId,
+          it.pledgedByUserId === winner.userId ? "return" : "transfer",
+          "fold_win",
+        ),
+      );
       const totalItemsValue = s.pledgedItems.reduce(
         (sum, it) => sum + it.value,
         0,
@@ -695,17 +721,9 @@ export class PokerEngine {
         ];
 
         if (contributedPots.some((po) => po.isSplit)) {
-          itemSettlements.push({
-            instanceId: it.instanceId,
-            itemId: it.itemId,
-            name: it.name,
-            icon: it.icon,
-            value: it.value,
-            fromUserId: it.pledgedByUserId,
-            toUserId: null,
-            action: "liquidate",
-            reason: "split_pot",
-          });
+          itemSettlements.push(
+            createItemSettlement(it, null, "liquidate", "split_pot"),
+          );
           continue;
         }
 
@@ -713,17 +731,14 @@ export class PokerEngine {
           contributedWinnerIds.includes(it.pledgedByUserId) &&
           (remainingCash.get(it.pledgedByUserId) ?? 0) >= it.value
         ) {
-          itemSettlements.push({
-            instanceId: it.instanceId,
-            itemId: it.itemId,
-            name: it.name,
-            icon: it.icon,
-            value: it.value,
-            fromUserId: it.pledgedByUserId,
-            toUserId: it.pledgedByUserId,
-            action: "return",
-            reason: "showdown_win",
-          });
+          itemSettlements.push(
+            createItemSettlement(
+              it,
+              it.pledgedByUserId,
+              "return",
+              "showdown_win",
+            ),
+          );
           remainingCash.set(
             it.pledgedByUserId,
             remainingCash.get(it.pledgedByUserId)! - it.value,
@@ -735,17 +750,14 @@ export class PokerEngine {
           (remainingRefund.get(it.pledgedByUserId) ?? 0) >= it.value &&
           (remainingCash.get(it.pledgedByUserId) ?? 0) >= it.value
         ) {
-          itemSettlements.push({
-            instanceId: it.instanceId,
-            itemId: it.itemId,
-            name: it.name,
-            icon: it.icon,
-            value: it.value,
-            fromUserId: it.pledgedByUserId,
-            toUserId: it.pledgedByUserId,
-            action: "return",
-            reason: "uncalled_refund",
-          });
+          itemSettlements.push(
+            createItemSettlement(
+              it,
+              it.pledgedByUserId,
+              "return",
+              "uncalled_refund",
+            ),
+          );
           remainingCash.set(
             it.pledgedByUserId,
             remainingCash.get(it.pledgedByUserId)! - it.value,
@@ -763,17 +775,14 @@ export class PokerEngine {
             (remainingCash.get(wid) ?? 0) >= it.value,
         );
         if (winnerId) {
-          itemSettlements.push({
-            instanceId: it.instanceId,
-            itemId: it.itemId,
-            name: it.name,
-            icon: it.icon,
-            value: it.value,
-            fromUserId: it.pledgedByUserId,
-            toUserId: winnerId,
-            action: "transfer",
-            reason: "showdown_win",
-          });
+          itemSettlements.push(
+            createItemSettlement(
+              it,
+              winnerId,
+              "transfer",
+              "showdown_win",
+            ),
+          );
           remainingCash.set(
             winnerId,
             remainingCash.get(winnerId)! - it.value,
@@ -781,17 +790,9 @@ export class PokerEngine {
           continue;
         }
 
-        itemSettlements.push({
-          instanceId: it.instanceId,
-          itemId: it.itemId,
-          name: it.name,
-          icon: it.icon,
-          value: it.value,
-          fromUserId: it.pledgedByUserId,
-          toUserId: null,
-          action: "liquidate",
-          reason: "short_pot",
-        });
+        itemSettlements.push(
+          createItemSettlement(it, null, "liquidate", "short_pot"),
+        );
       }
     }
 

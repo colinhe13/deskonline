@@ -68,9 +68,17 @@
           v-for="item in seat.equippedItems"
           :key="item.instanceId"
           class="equipped-item"
-          :title="`${item.name} (¥${formatChips(item.price)})`"
+          :class="{ stolen: !!item.originalOwnerName }"
+          :title="
+            item.originalOwnerName
+              ? `${item.name}（夺自 ${item.originalOwnerName} · ¥${formatChips(item.price)}）`
+              : `${item.name} (¥${formatChips(item.price)})`
+          "
         >
           {{ item.icon }}
+          <span v-if="item.originalOwnerName" class="stolen-from">
+            夺自 {{ item.originalOwnerName }}
+          </span>
         </span>
       </div>
 
@@ -434,6 +442,24 @@ const avatarStyle = computed(() => {
   background: var(--surface-glass);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-sm);
+}
+.equipped-item.stolen {
+  width: auto;
+  max-width: 150px;
+  height: 20px;
+  padding: 0 5px;
+  gap: 3px;
+  border-color: var(--warn);
+  background: var(--warn-soft, var(--surface-2));
+}
+.stolen-from {
+  max-width: 82px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.55rem;
+  font-weight: 600;
+  color: var(--warn);
 }
 .broke .seat-box {
   border: 1px dashed var(--text-3);

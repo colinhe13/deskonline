@@ -404,6 +404,60 @@ describe("PokerEngine pledge: showdown settlement", () => {
     expectConserved(530_000, items, engine, result);
   });
 
+  it("marks a transfer back to the original owner as reclaimed", () => {
+    const players = [
+      { userId: "ai", username: "AI", seatIndex: 0, chips: 500_000 },
+      { userId: "h1", username: "Alice", seatIndex: 1, chips: 500_000 },
+    ];
+    const broadcasts: { type: string; payload: unknown }[] = [];
+    const engine = new PokerEngine(
+      players,
+      1_000,
+      2_000,
+      0,
+      (type, payload) => {
+        broadcasts.push({ type, payload });
+      },
+    );
+    engine.startHand();
+    const s = engine.getState();
+    s.players[0].cards = [card("2", "diamonds"), card("7", "clubs")];
+    s.players[1].cards = [card("A", "hearts"), card("K", "hearts")];
+    (engine as unknown as { deck: Card[] }).deck = [
+      card("Q", "hearts"),
+      card("J", "hearts"),
+      card("10", "hearts"),
+      card("3", "clubs"),
+      card("8", "diamonds"),
+    ];
+    const items: PledgedItemInput[] = [
+      {
+        ...WATCH_100K,
+        instanceId: "watch-h1",
+        originalOwnerId: "h1",
+        originalOwnerName: "Alice",
+      },
+    ];
+
+    expect(engine.handlePledge("ai", items)).toBe(true);
+    expect(engine.handleAction("h1", "call")).toBe(true);
+    checkDown(engine);
+
+    const result = lastResult(broadcasts);
+    expect(result.reason).toBe("showdown");
+    expect(result.itemSettlements).toEqual([
+      expect.objectContaining({
+        action: "transfer",
+        fromUserId: "ai",
+        toUserId: "h1",
+        reclaimed: true,
+        originalOwnerId: "h1",
+        originalOwnerName: "Alice",
+      }),
+    ]);
+    expectConserved(1_000_000, items, engine, result);
+  });
+
   it("refunds the big item and transfers the smaller item in a mixed short side pot", () => {
     const { engine, broadcasts } = makeEngine(
       [500_000, 30_000],

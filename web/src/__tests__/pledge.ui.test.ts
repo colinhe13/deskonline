@@ -4,6 +4,7 @@ import { mount } from "@vue/test-utils";
 import { nextTick } from "vue";
 import { createPinia, setActivePinia } from "pinia";
 import ActionBar from "../components/table/ActionBar.vue";
+import PlayerSeat from "../components/table/PlayerSeat.vue";
 import PotDisplay from "../components/table/PotDisplay.vue";
 import type { PledgedItemInPot, PokerState } from "../stores/game";
 import { useAuthStore } from "../stores/auth";
@@ -292,5 +293,103 @@ describe("PotDisplay pledged items strip", () => {
     });
     expect(wrapper.find(".pot-amount").text()).toBe("2,500");
     expect(wrapper.find(".pot-pledges").exists()).toBe(false);
+  });
+});
+
+describe("PlayerSeat stolen trophy presentation", () => {
+  const baseSeat = {
+    index: 1,
+    userId: "ai1",
+    username: "AI_XiaoMei",
+    chips: 100_000,
+    buyIn: 100_000,
+    connected: true,
+    autoManaged: false,
+    confirmed: true,
+    bet: 0,
+    folded: false,
+    allIn: false,
+    isDealer: false,
+    isAi: true,
+    cards: [],
+  };
+
+  it("renders the stolen class and original owner label for equipped AI trophies", () => {
+    const wrapper = mount(PlayerSeat, {
+      props: {
+        seat: {
+          ...baseSeat,
+          equippedItems: [
+            {
+              instanceId: "t1",
+              itemId: "eyewear_gold",
+              name: "金丝奢华墨镜",
+              slot: "eyewear" as const,
+              price: 18_000,
+              icon: "✨",
+              originalOwnerName: "alice",
+            },
+          ],
+          isBroke: false,
+        },
+        isHost: false,
+        isMe: false,
+        isCurrent: false,
+        isWinner: false,
+      },
+    });
+
+    const item = wrapper.find(".equipped-item");
+    expect(item.exists()).toBe(true);
+    expect(item.classes()).toContain("stolen");
+    expect(item.text()).toContain("夺自 alice");
+    expect(item.attributes("title")).toBe(
+      "金丝奢华墨镜（夺自 alice · ¥18,000）",
+    );
+    expect(wrapper.find(".stolen-from").text()).toBe("夺自 alice");
+  });
+});
+
+describe("PotDisplay trophy perspective tags", () => {
+  const trophyItem: PledgedItemInPot = {
+    instanceId: "t1",
+    itemId: "eyewear_gold",
+    name: "金丝奢华墨镜",
+    icon: "✨",
+    slot: "eyewear",
+    value: 18_000,
+    pledgedByUserId: "ai1",
+    pledgedByUsername: "AI_XiaoMei",
+    street: "preflop",
+    originalOwnerId: "me",
+    originalOwnerName: "hero",
+  };
+
+  it("highlights reclaimable trophies for their original owner", () => {
+    const wrapper = mount(PotDisplay, {
+      props: {
+        amount: 20_000,
+        pledgedItems: [trophyItem],
+        myUserId: "me",
+      },
+    });
+    const pledge = wrapper.find(".pot-pledge");
+    expect(pledge.classes()).toContain("reclaimable");
+    expect(pledge.find(".reclaim-tag").text()).toBe("可夺回");
+    expect(pledge.find(".trophy-tag").exists()).toBe(false);
+  });
+
+  it("shows the original owner label from another player's perspective", () => {
+    const wrapper = mount(PotDisplay, {
+      props: {
+        amount: 20_000,
+        pledgedItems: [trophyItem],
+        myUserId: "other",
+      },
+    });
+    const pledge = wrapper.find(".pot-pledge");
+    expect(pledge.classes()).not.toContain("reclaimable");
+    expect(pledge.find(".reclaim-tag").exists()).toBe(false);
+    expect(pledge.find(".trophy-tag").text()).toBe("原主 hero");
   });
 });

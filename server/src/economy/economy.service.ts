@@ -15,6 +15,7 @@ import type {
   ItemSettlement,
   PledgedItemInput,
 } from "../poker/types.js";
+import { isAiUserId } from "../ai/accounts.js";
 
 export interface UserInventoryItem {
   instanceId: string;
@@ -28,6 +29,17 @@ export interface UserInventoryItem {
   status: "owned" | "pledged";
   originalOwnerId: string | null;
   createdAt: string;
+}
+
+export interface AiOwnedItem {
+  instanceId: string;
+  itemId: string;
+  name: string;
+  icon: string;
+  slot: ItemSlot;
+  purchasePrice: number;
+  originalOwnerId: string | null;
+  originalOwnerName?: string;
 }
 
 export interface BailoutStatus {
@@ -405,6 +417,26 @@ export async function pledgeItemsForHand(
       throw new Error("ITEM_NOT_AVAILABLE");
     }
 
+    const ownerNames = new Map<string, string>();
+    const ownerIds = [
+      ...new Set(
+        rows
+          .map((row) => row.originalOwnerId)
+          .filter((id): id is string => typeof id === "string" && id.length > 0),
+      ),
+    ];
+    if (ownerIds.length > 0 && typeof tx.user?.findMany === "function") {
+      const owners = await tx.user.findMany({
+        where: { id: { in: ownerIds } },
+        select: { id: true, username: true },
+      });
+      for (const owner of owners ?? []) {
+        if (owner?.id && owner.username) {
+          ownerNames.set(owner.id, owner.username);
+        }
+      }
+    }
+
     const rowById = new Map(rows.map((row) => [row.id, row]));
     const pledged: PledgedItemInput[] = [];
     for (const instanceId of uniqueIds) {
@@ -412,6 +444,10 @@ export async function pledgeItemsForHand(
       if (!row) throw new Error("ITEM_NOT_AVAILABLE");
       const catalogItem = getCatalogItem(row.itemId);
       if (!catalogItem) throw new Error("INVALID_ITEM");
+      const originalOwnerId = row.originalOwnerId ?? null;
+      const originalOwnerName = originalOwnerId
+        ? ownerNames.get(originalOwnerId)
+        : undefined;
       pledged.push({
         instanceId: row.id,
         itemId: catalogItem.id,
@@ -419,11 +455,65 @@ export async function pledgeItemsForHand(
         icon: catalogItem.icon,
         slot: catalogItem.slot,
         value: row.purchasePrice,
-        originalOwnerId: row.originalOwnerId ?? null,
+        originalOwnerId,
+        ...(originalOwnerName ? { originalOwnerName } : {}),
       });
     }
     return pledged;
   });
+}
+
+export async function listAiOwnedItemsForPledge(
+  aiUserId: string,
+): Promise<AiOwnedItem[]> {
+  if (typeof prisma.userItem?.findMany !== "function") return [];
+  const rawRows = await prisma.userItem.findMany({
+    where: { ownerId: aiUserId, status: "owned" },
+    orderBy: [{ purchasePrice: "desc" }, { createdAt: "desc" }],
+  });
+  const rows = Array.isArray(rawRows) ? (rawRows as UserItemRow[]) : [];
+  if (rows.length === 0) return [];
+
+  const ownerNames = new Map<string, string>();
+  const ownerIds = [
+    ...new Set(
+      rows
+        .map((row) => row.originalOwnerId)
+        .filter((id): id is string => typeof id === "string" && id.length > 0),
+    ),
+  ];
+  if (ownerIds.length > 0 && typeof prisma.user?.findMany === "function") {
+    const owners = await prisma.user.findMany({
+      where: { id: { in: ownerIds } },
+      select: { id: true, username: true },
+    });
+    for (const owner of owners ?? []) {
+      if (owner?.id && owner.username) {
+        ownerNames.set(owner.id, owner.username);
+      }
+    }
+  }
+
+  const items: AiOwnedItem[] = [];
+  for (const row of rows) {
+    const catalogItem = getCatalogItem(row.itemId);
+    if (!catalogItem) continue;
+    const originalOwnerId = row.originalOwnerId ?? null;
+    const originalOwnerName = originalOwnerId
+      ? ownerNames.get(originalOwnerId)
+      : undefined;
+    items.push({
+      instanceId: row.id,
+      itemId: catalogItem.id,
+      name: catalogItem.name,
+      icon: catalogItem.icon,
+      slot: catalogItem.slot,
+      purchasePrice: row.purchasePrice,
+      originalOwnerId,
+      ...(originalOwnerName ? { originalOwnerName } : {}),
+    });
+  }
+  return items;
 }
 
 export async function releasePledgedItems(
@@ -444,6 +534,28 @@ export async function settlePledgedItems(
   if (settlements.length === 0) return;
   if (typeof prisma.$transaction !== "function") return;
   await prisma.$transaction(async (tx) => {
+    const userIds = new Set<string>();
+    for (const s of settlements) {
+      if (s.action === "transfer" && s.toUserId) {
+        userIds.add(s.toUserId);
+        userIds.add(s.fromUserId);
+      }
+    }
+    const isAiById = new Map<string, boolean>();
+    if (userIds.size > 0 && typeof tx.user?.findMany === "function") {
+      const users = await tx.user.findMany({
+        where: { id: { in: [...userIds] } },
+        select: { id: true, isAi: true },
+      });
+      for (const user of users ?? []) {
+        if (user?.id) isAiById.set(user.id, user.isAi === true);
+      }
+    }
+    const resolveIsAi = (id: string): boolean =>
+      isAiById.get(id) === true || isAiUserId(id);
+
+    const aiWinnerIds = new Set<string>();
+
     for (const s of settlements) {
       if (s.action === "return") {
         await tx.userItem.updateMany({
@@ -452,20 +564,95 @@ export async function settlePledgedItems(
         });
       } else if (s.action === "transfer") {
         if (!s.toUserId) continue;
-        await tx.userItem.updateMany({
-          where: { id: s.instanceId, status: "pledged" },
-          data: {
-            ownerId: s.toUserId,
-            status: "owned",
-            equipped: false,
-            pledgedRoomId: null,
-            pledgedHandId: null,
-          },
-        });
+        const toIsAi = resolveIsAi(s.toUserId);
+        const fromIsAi = resolveIsAi(s.fromUserId);
+        let existing: { originalOwnerId?: string | null } | null = null;
+        if (typeof tx.userItem.findUnique === "function") {
+          existing = await tx.userItem.findUnique({
+            where: { id: s.instanceId },
+          });
+        }
+        if (toIsAi) {
+          const nextOriginalOwnerId = !fromIsAi
+            ? s.fromUserId
+            : (existing?.originalOwnerId ?? s.originalOwnerId ?? null);
+          await tx.userItem.updateMany({
+            where: { id: s.instanceId, status: "pledged" },
+            data: {
+              ownerId: s.toUserId,
+              status: "owned",
+              equipped: false,
+              pledgedRoomId: null,
+              pledgedHandId: null,
+              originalOwnerId: nextOriginalOwnerId,
+            },
+          });
+          aiWinnerIds.add(s.toUserId);
+        } else {
+          await tx.userItem.updateMany({
+            where: { id: s.instanceId, status: "pledged" },
+            data: {
+              ownerId: s.toUserId,
+              status: "owned",
+              equipped: false,
+              pledgedRoomId: null,
+              pledgedHandId: null,
+              originalOwnerId: null,
+            },
+          });
+        }
       } else if (s.action === "liquidate") {
         await tx.userItem.deleteMany({
           where: { id: s.instanceId, status: "pledged" },
         });
+      }
+    }
+
+    if (
+      typeof tx.userItem.findMany === "function" &&
+      typeof tx.userItem.update === "function"
+    ) {
+      for (const aiId of aiWinnerIds) {
+        const ownedRows = await tx.userItem.findMany({
+          where: { ownerId: aiId, status: "owned" },
+        });
+        if (!Array.isArray(ownedRows)) continue;
+        const groups = new Map<string, typeof ownedRows>();
+        for (const row of ownedRows) {
+          const catalogItem = getCatalogItem(row.itemId);
+          if (!catalogItem) continue;
+          const existingGroup = groups.get(catalogItem.slot);
+          if (existingGroup) existingGroup.push(row);
+          else groups.set(catalogItem.slot, [row]);
+        }
+        for (const group of groups.values()) {
+          const timeOf = (value: unknown): number =>
+            value instanceof Date ? value.getTime() : 0;
+          let best = group[0];
+          for (const row of group.slice(1)) {
+            const updatedDiff =
+              timeOf(row.updatedAt) - timeOf(best.updatedAt);
+            const newerTie =
+              updatedDiff !== 0
+                ? updatedDiff > 0
+                : timeOf(row.createdAt) > timeOf(best.createdAt);
+            if (
+              row.purchasePrice > best.purchasePrice ||
+              (row.purchasePrice === best.purchasePrice && newerTie)
+            ) {
+              best = row;
+            }
+          }
+          for (const row of group) {
+            const shouldEquip = row.id === best.id;
+            if (row.equipped !== shouldEquip) {
+              await tx.userItem.update({
+                where: { id: row.id },
+                data: { equipped: shouldEquip },
+              });
+            }
+          }
+        }
       }
     }
   });

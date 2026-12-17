@@ -720,6 +720,94 @@ describe("economy service", () => {
     expect(store.items.has("liq")).toBe(false);
   });
 
+  it("records originalOwnerId when losing to AI and auto-equips the highest-value item in each slot", async () => {
+    seedUser("u1", 0);
+    seedUser("ai1", 0, true);
+    seedItem("old-sun", "eyewear_aviator", "ai1", 2_500, true, "owned");
+    seedItem("new-sun", "eyewear_gold", "u1", 18_000, true, "pledged");
+    store.items.get("new-sun")!.pledgedRoomId = "room-1";
+    store.items.get("new-sun")!.pledgedHandId = "hand-1";
+
+    await settlePledgedItems([
+      {
+        instanceId: "new-sun",
+        itemId: "eyewear_gold",
+        name: "金丝奢华墨镜",
+        icon: "✨",
+        value: 18_000,
+        fromUserId: "u1",
+        toUserId: "ai1",
+        action: "transfer",
+        reason: "showdown_win",
+      },
+    ]);
+
+    const won = store.items.get("new-sun")!;
+    expect(won.ownerId).toBe("ai1");
+    expect(won.originalOwnerId).toBe("u1");
+    expect(won.status).toBe("owned");
+    expect(won.pledgedRoomId).toBeNull();
+    expect(won.pledgedHandId).toBeNull();
+    expect(won.equipped).toBe(true);
+    expect(store.items.get("old-sun")!.equipped).toBe(false);
+  });
+
+  it("clears originalOwnerId and unequips the item when a human wins it back from AI", async () => {
+    seedUser("u1", 0);
+    seedUser("ai1", 0, true);
+    seedItem("trophy", "eyewear_gold", "ai1", 18_000, true, "pledged");
+    const row = store.items.get("trophy")!;
+    row.originalOwnerId = "u1";
+    row.pledgedRoomId = "room-1";
+    row.pledgedHandId = "hand-1";
+
+    await settlePledgedItems([
+      {
+        instanceId: "trophy",
+        itemId: "eyewear_gold",
+        name: "金丝奢华墨镜",
+        icon: "✨",
+        value: 18_000,
+        fromUserId: "ai1",
+        toUserId: "u1",
+        action: "transfer",
+        reason: "showdown_win",
+        originalOwnerId: "u1",
+        reclaimed: true,
+      },
+    ]);
+
+    const reclaimed = store.items.get("trophy")!;
+    expect(reclaimed.ownerId).toBe("u1");
+    expect(reclaimed.originalOwnerId).toBeNull();
+    expect(reclaimed.equipped).toBe(false);
+    expect(reclaimed.status).toBe("owned");
+  });
+
+  it("fills originalOwnerName when pledging a reclaimed trophy", async () => {
+    seedUser("u1", 500_000);
+    store.users.set("u2", {
+      id: "u2",
+      username: "Alice",
+      points: 0,
+      isAi: false,
+    });
+    seedItem("trophy", "eyewear_gold", "u1", 18_000, true, "owned");
+    store.items.get("trophy")!.originalOwnerId = "u2";
+
+    const pledged = await pledgeItemsForHand(
+      "u1",
+      ["trophy"],
+      "room-1",
+      "hand-1",
+    );
+
+    expect(pledged).toHaveLength(1);
+    expect(pledged[0].originalOwnerId).toBe("u2");
+    expect(pledged[0].originalOwnerName).toBe("Alice");
+    expect(pledged[0].value).toBe(18_000);
+  });
+
   it("recovers unsettled pledged items for one room or globally", async () => {
     seedItem("a", "hat_cap", "u1", 1_500, false, "pledged");
     seedItem("b", "hat_cap", "u2", 1_500, false, "pledged");

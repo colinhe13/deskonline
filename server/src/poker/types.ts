@@ -38,6 +38,7 @@ export interface PledgedItemInput {
   slot: string;
   value: number;
   originalOwnerId?: string | null;
+  originalOwnerName?: string;
 }
 
 export interface PledgedItemInPot extends PledgedItemInput {
@@ -65,6 +66,9 @@ export interface ItemSettlement {
   toUserId: string | null;
   action: ItemSettlementAction;
   reason: ItemSettlementReason;
+  originalOwnerId?: string | null;
+  originalOwnerName?: string;
+  reclaimed?: boolean;
 }
 
 export interface PlayerState {

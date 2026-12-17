@@ -7,6 +7,7 @@
         v-for="group in pledgeGroups"
         :key="group.key"
         class="pot-pledge"
+        :class="{ reclaimable: group.isMineToReclaim }"
       >
         <span class="pledge-icon">{{ group.icon }}</span>
         <span class="pledge-name">{{ group.name }}</span>
@@ -15,6 +16,16 @@
         >
         <span class="pledge-total">¥{{ formatChips(group.total) }}</span>
         <span class="pledge-owner">{{ group.pledgedByUsername }} 押</span>
+        <span v-if="group.isMineToReclaim" class="reclaim-tag"
+          >可夺回</span
+        >
+        <span
+          v-else-if="
+            group.isTrophy && group.originalOwnerName
+          "
+          class="trophy-tag"
+          >原主 {{ group.originalOwnerName }}</span
+        >
       </div>
     </div>
   </div>
@@ -29,6 +40,7 @@ import type { PledgedItemInPot } from "../../stores/game";
 const props = defineProps<{
   amount: number;
   pledgedItems?: PledgedItemInPot[];
+  myUserId?: string | null;
 }>();
 const displayAmount = useCountUp(computed(() => props.amount));
 
@@ -39,16 +51,24 @@ interface PledgeGroup {
   count: number;
   total: number;
   pledgedByUsername: string;
+  originalOwnerId: string | null;
+  originalOwnerName?: string;
+  isMineToReclaim: boolean;
+  isTrophy: boolean;
 }
 
 const pledgeGroups = computed<PledgeGroup[]>(() => {
   const groups = new Map<string, PledgeGroup>();
   for (const item of props.pledgedItems ?? []) {
-    const key = `${item.pledgedByUserId}:${item.itemId}`;
+    const ownerId = item.originalOwnerId ?? null;
+    const key = `${item.pledgedByUserId}:${item.itemId}:${ownerId ?? ""}`;
     const existing = groups.get(key);
     if (existing) {
       existing.count += 1;
       existing.total += item.value;
+      if (!existing.originalOwnerName && item.originalOwnerName) {
+        existing.originalOwnerName = item.originalOwnerName;
+      }
     } else {
       groups.set(key, {
         key,
@@ -57,6 +77,14 @@ const pledgeGroups = computed<PledgeGroup[]>(() => {
         count: 1,
         total: item.value,
         pledgedByUsername: item.pledgedByUsername,
+        originalOwnerId: ownerId,
+        originalOwnerName: item.originalOwnerName,
+        isMineToReclaim:
+          !!ownerId &&
+          ownerId === props.myUserId &&
+          item.pledgedByUserId !== props.myUserId,
+        isTrophy:
+          !!ownerId && item.pledgedByUserId !== item.originalOwnerId,
       });
     }
   }
@@ -117,6 +145,19 @@ const pledgeGroups = computed<PledgeGroup[]>(() => {
 }
 .pledge-owner {
   color: var(--text-3);
+}
+.pot-pledge.reclaimable {
+  border-color: var(--accent);
+  background: var(--accent-soft, var(--surface-2));
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.reclaim-tag {
+  color: var(--accent);
+  font-weight: 700;
+}
+.trophy-tag {
+  color: var(--warn);
+  font-weight: 600;
 }
 @media (max-width: 768px) {
   .pot-pledges {

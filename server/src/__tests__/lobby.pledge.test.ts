@@ -33,6 +33,49 @@ const store = vi.hoisted(() => ({
   users: new Map<string, MockUser>(),
 }));
 
+const aiDecision = vi.hoisted(() => ({
+  queue: [] as { action: string; amount?: number; wait?: Promise<void> }[],
+}));
+
+vi.mock("../ai/decision.js", () => ({
+  decideAiAction: vi.fn(async () => {
+    const next = aiDecision.queue.shift();
+    if (next?.wait) await next.wait;
+    return next ?? { action: "fold" };
+  }),
+}));
+
+vi.mock("bcryptjs", () => ({
+  default: {
+    hash: vi.fn().mockResolvedValue("$2a$12$hashedpassword"),
+    compare: vi.fn(),
+  },
+}));
+
+vi.mock("../points/points.service.js", () => ({
+  deductPoints: vi.fn().mockResolvedValue(undefined),
+  addPoints: vi.fn().mockResolvedValue(undefined),
+  getPoints: vi.fn().mockResolvedValue(2_000_000),
+  createBuyInHold: vi.fn().mockResolvedValue(undefined),
+  activateBuyInHold: vi.fn().mockResolvedValue(true),
+  refundBuyInHold: vi.fn().mockResolvedValue(true),
+  settleBuyInHold: vi.fn().mockResolvedValue(true),
+  updateBuyInHoldAmount: vi.fn().mockResolvedValue(true),
+  recoverUnsettledBuyInHolds: vi.fn().mockResolvedValue(0),
+}));
+
+vi.mock("../voice/livekit.service.js", () => ({
+  livekitService: {
+    getRoomName: () => "room",
+    generateToken: async () => "token",
+    getClientUrl: () => "ws://localhost:7880",
+  },
+}));
+
+vi.mock("../ai/llm.client.js", () => ({
+  callLlm: vi.fn().mockResolvedValue(null),
+}));
+
 vi.mock("../db/client.js", () => {
   function matches(
     row: Record<string, unknown>,
@@ -78,6 +121,17 @@ vi.mock("../db/client.js", () => {
         return { count: rows.length };
       },
     ),
+    update: vi.fn(
+      async (args: {
+        where: { id: string };
+        data: Record<string, unknown>;
+      }) => {
+        const row = store.items.get(args.where.id);
+        if (!row) throw new Error("ITEM_NOT_FOUND");
+        Object.assign(row, args.data);
+        return { ...row };
+      },
+    ),
     deleteMany: vi.fn(async (args: { where: Record<string, unknown> }) => {
       const rows = [...store.items.values()].filter((row) =>
         matches(row as unknown as Record<string, unknown>, args.where),
@@ -93,16 +147,55 @@ vi.mock("../db/client.js", () => {
   };
 
   const user = {
-    findUnique: vi.fn(async (args: { where: { id: string } }) => {
-      const row = store.users.get(args.where.id);
-      return row ? { ...row } : null;
-    }),
+    findUnique: vi.fn(
+      async (args: { where: { id?: string; username?: string } }) => {
+        if (args.where.username !== undefined) {
+          return (
+            [...store.users.values()].find(
+              (row) => row.username === args.where.username,
+            ) ?? null
+          );
+        }
+        if (args.where.id === undefined) return null;
+        const row = store.users.get(args.where.id);
+        return row ? { ...row } : null;
+      },
+    ),
     findMany: vi.fn(async (args: { where?: { id?: { in: string[] } } }) => {
       const ids = args?.where?.id?.in;
       return [...store.users.values()]
         .filter((row) => !ids || ids.includes(row.id))
         .map((row) => ({ ...row }));
     }),
+    create: vi.fn(
+      async (args: {
+        data: {
+          username: string;
+          points?: number;
+          isAi?: boolean;
+          personaId?: string | null;
+        };
+      }) => {
+        const id = `ai-${args.data.username}`;
+        const row: MockUser = {
+          id,
+          username: args.data.username,
+          points: args.data.points ?? 5_000_000,
+          isAi: args.data.isAi ?? true,
+        };
+        store.users.set(id, row);
+        return { ...row };
+      },
+    ),
+    update: vi.fn(
+      async (args: { where: { id: string }; data: Record<string, unknown> }) => {
+        const row = store.users.get(args.where.id);
+        if (!row) throw new Error("USER_NOT_FOUND");
+        Object.assign(row, args.data);
+        return { ...row };
+      },
+    ),
+    updateMany: vi.fn(async () => ({ count: 0 })),
   };
 
   const dailyBailout = {
@@ -116,6 +209,18 @@ vi.mock("../db/client.js", () => {
       userItem,
       user,
       dailyBailout,
+      aiPersona: {
+        upsert: vi.fn(
+          async (args: { create: Record<string, unknown> }) => ({
+            id: `persona-${String(args.create.slug)}`,
+            ...args.create,
+          }),
+        ),
+      },
+      aiLesson: {
+        findMany: vi.fn(async () => []),
+        updateMany: vi.fn(async () => ({ count: 0 })),
+      },
       $transaction: vi.fn(
         async (callback: (client: typeof tx) => Promise<unknown>) =>
           callback(tx),
@@ -128,6 +233,16 @@ import { LobbyHandler } from "../lobby/lobby.handler.js";
 import { roomManager } from "../lobby/room.manager.js";
 import { Room } from "../lobby/room.js";
 import { clearEconomyCacheForTests } from "../economy/economy.cache.js";
+import { decideAiAction } from "../ai/decision.js";
+import {
+  ensureAiAccounts,
+  findAiAccount,
+  resetAiStateForTests,
+} from "../ai/accounts.js";
+import { config } from "../config.js";
+import { profileStore } from "../ai/profiling/store.js";
+
+const ORIGINAL_AI_ACCOUNTS = config.aiAccounts;
 
 interface SentMessage {
   userId?: string;
@@ -227,6 +342,9 @@ describe("lobby item pledge integration", () => {
     handler["disconnectedActionRooms"].clear();
     handler["roomHandIds"].clear();
     handler["pendingItemSettlementPromises"].clear();
+    handler["aiPending"].clear();
+    aiDecision.queue = [];
+    profileStore.clearRoom(room.id);
     seedUser("h1");
     seedUser("h2");
   });
@@ -234,10 +352,48 @@ describe("lobby item pledge integration", () => {
   afterEach(() => {
     vi.clearAllTimers();
     vi.useRealTimers();
+    vi.restoreAllMocks();
+    config.aiAccounts = ORIGINAL_AI_ACCOUNTS;
+    resetAiStateForTests();
+    profileStore.clearRoom(room.id);
     handler["engines"].clear();
+    handler["aiPending"].clear();
     resetRoom(room);
     clearEconomyCacheForTests();
   });
+
+  async function flushMicrotasks(rounds = 30) {
+    for (let i = 0; i < rounds; i++) {
+      await Promise.resolve();
+    }
+  }
+
+  function latestRoomStateFor(userId: string) {
+    const states = gateway.sent.filter((m) => m.type === "room:state");
+    for (let i = states.length - 1; i >= 0; i--) {
+      const payload = states[i].payload as {
+        room: { seats: { userId: string | null; equippedItems?: unknown[] }[] };
+      };
+      const seat = payload.room.seats.find((s) => s.userId === userId);
+      if (seat) return seat;
+    }
+    return null;
+  }
+
+  function systemChatTexts(): string[] {
+    return gateway.sent
+      .filter((m) => m.type === "room:chat:message")
+      .map(
+        (m) =>
+          (
+            m.payload as {
+              message: { userId: string; username: string; text: string };
+            }
+          ).message,
+      )
+      .filter((m) => m.userId === "system" && m.username === "牌桌播报")
+      .map((m) => m.text);
+  }
 
   function setupHeadsUp() {
     room.addPlayer("h1", "alice");
@@ -325,6 +481,162 @@ describe("lobby item pledge integration", () => {
           (m.userIds ?? []).includes("h1"),
       ),
     ).toBe(true);
+  });
+
+  it("runs the AI trophy, AI pledge broadcast, and human revenge reclaim loop end to end", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    config.aiAccounts = "AI_XiaoMei";
+    resetAiStateForTests();
+    await ensureAiAccounts();
+    const ai = findAiAccount("AI_XiaoMei");
+    expect(ai).not.toBeNull();
+    expect(ai).toBeTruthy();
+    store.users.get("h1")!.username = "alice";
+    seedItem("trophy", "eyewear_gold", "h1", 18_000);
+
+    room.addPlayer("h1", "alice");
+    room.confirmBuyIn("h1", 100_000);
+    room.addPlayer(ai!.id, ai!.username, true);
+    room.confirmBuyIn(ai!.id, 100_000);
+    room.hostId = "h1";
+    room.status = "playing";
+
+    // Phase 1: human pledges, AI calls/checks, human folds -> AI steals the item.
+    aiDecision.queue = [{ action: "call" }, { action: "check" }];
+    handler["startEngine"](room);
+    const firstEngine = handler["engines"].get(room.id)!;
+    expect(
+      firstEngine.getState().players[firstEngine.getState().currentPlayerIndex]
+        .userId,
+    ).toBe("h1");
+
+    await handler.handleMessage("h1", "alice", "poker:action", {
+      action: "pledge",
+      itemInstanceIds: ["trophy"],
+    });
+    await flushMicrotasks();
+    expect(store.items.get("trophy")!.status).toBe("pledged");
+    expect(firstEngine.getState().phase).toBe("flop");
+    expect(
+      firstEngine.getState().players[firstEngine.getState().currentPlayerIndex]
+        .userId,
+    ).toBe("h1");
+
+    await handler.handleMessage("h1", "alice", "poker:action", {
+      action: "fold",
+    });
+    const firstSettle = handler["pendingItemSettlementPromises"].get(room.id);
+    expect(firstSettle).toBeDefined();
+    await firstSettle;
+    await flushMicrotasks();
+
+    const stolen = store.items.get("trophy")!;
+    expect(stolen.ownerId).toBe(ai!.id);
+    expect(stolen.originalOwnerId).toBe("h1");
+    expect(stolen.equipped).toBe(true);
+    expect(stolen.status).toBe("owned");
+    expect(systemChatTexts()).toContain(
+      "😈 AI_XiaoMei 收下并装备了 alice 的 ✨金丝奢华墨镜，等它下次押上桌再夺回来！",
+    );
+    expect(latestRoomStateFor(ai!.id)?.equippedItems).toEqual([
+      expect.objectContaining({
+        instanceId: "trophy",
+        originalOwnerName: "alice",
+      }),
+    ]);
+
+    // Phase 2: AI returns wearing the trophy; hold its first decision so we can
+    // assert the new hand starts with the AI visibly equipped.
+    let releaseAiDecision!: () => void;
+    const aiDecisionGate = new Promise<void>((resolve) => {
+      releaseAiDecision = resolve;
+    });
+    aiDecision.queue = [
+      { action: "raise", amount: 18_000, wait: aiDecisionGate },
+      { action: "fold" },
+    ];
+    const gen1 = handler["engineGeneration"].get(room.id)!;
+    await handler["handleHandEnd"](room, gen1);
+    const secondEngine = handler["engines"].get(room.id)!;
+    expect(latestRoomStateFor(ai!.id)?.equippedItems).toEqual([
+      expect.objectContaining({
+        instanceId: "trophy",
+        originalOwnerName: "alice",
+      }),
+    ]);
+
+    releaseAiDecision();
+    await flushMicrotasks();
+    expect(secondEngine.getState().pledgedItems).toHaveLength(1);
+    expect(secondEngine.getState().pledgedItems[0]).toMatchObject({
+      instanceId: "trophy",
+      pledgedByUserId: ai!.id,
+      originalOwnerId: "h1",
+      originalOwnerName: "alice",
+    });
+    const pledgedAgain = store.items.get("trophy")!;
+    expect(pledgedAgain.status).toBe("pledged");
+    expect(pledgedAgain.pledgedRoomId).toBe(room.id);
+    expect(systemChatTexts()).toContain(
+      "🔥 AI_XiaoMei 得意地将夺自 alice 的 ✨金丝奢华墨镜（¥18,000）拍上了牌桌，赢下底池即可原物夺回！",
+    );
+
+    await handler.handleMessage("h1", "alice", "poker:action", {
+      action: "call",
+    });
+    await handler.handleMessage("h1", "alice", "poker:action", {
+      action: "check",
+    });
+    await flushMicrotasks();
+    expect(secondEngine.getState().phase).toBe("settled");
+    const secondSettle = handler["pendingItemSettlementPromises"].get(room.id);
+    expect(secondSettle).toBeDefined();
+    await secondSettle;
+    await flushMicrotasks();
+
+    const reclaimResult = gateway.sent
+      .filter((m) => m.type === "poker:hand_result")
+      .at(-1)?.payload as {
+      itemSettlements?: { action: string; reclaimed?: boolean; toUserId?: string }[];
+    };
+    expect(reclaimResult.itemSettlements).toEqual([
+      expect.objectContaining({
+        action: "transfer",
+        toUserId: "h1",
+        reclaimed: true,
+        originalOwnerId: "h1",
+      }),
+    ]);
+    const restored = store.items.get("trophy")!;
+    expect(restored.ownerId).toBe("h1");
+    expect(restored.originalOwnerId).toBeNull();
+    expect(restored.equipped).toBe(false);
+    expect(restored.status).toBe("owned");
+    expect(restored.pledgedRoomId).toBeNull();
+    expect(systemChatTexts()).toContain(
+      "🏆 alice 复仇成功！从 AI_XiaoMei 手中原物夺回了 ✨金丝奢华墨镜！",
+    );
+    expect(latestRoomStateFor(ai!.id)?.equippedItems).toEqual([]);
+
+    // AI profiling keeps structured actions only, and the pledge layer never
+    // adds an extra LLM decision call.
+    const records = profileStore.getRecentRecords(room.id, ai!.id);
+    expect(records).toHaveLength(2);
+    const allowed = new Set([
+      "fold",
+      "check",
+      "call",
+      "raise",
+      "allin",
+      "blind",
+    ]);
+    for (const record of records) {
+      for (const action of record.actions) {
+        expect(allowed.has(action.action)).toBe(true);
+      }
+    }
+    expect(vi.mocked(decideAiAction)).toHaveBeenCalledTimes(4);
   });
 
   it("voidHandToSeats excludes pledgedValue from chips and triggers pledged item recovery", async () => {
