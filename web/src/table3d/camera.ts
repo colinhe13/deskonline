@@ -1,12 +1,12 @@
 import {
-  AVATAR_SETBACK,
   CAMERA_DISTANCE,
+  AVATAR_SETBACK,
   seatPose,
   CAMERA_PITCH_BASE,
   CAMERA_PITCH_PEEK,
   CAMERA_YAW_LIMIT,
 } from "./layout";
-import type { Table3DCameraState } from "./types";
+import type { SeatPose, Table3DCameraState } from "./types";
 
 /** 回正动画时长（§3.3-3：约 200 毫秒）。 */
 export const CAMERA_RESET_MS = 200;
@@ -80,47 +80,88 @@ export function yawScale(maxPlayers: number, spectator: boolean) {
     : 1 + 0.024 * Math.max(0, Math.min(5, maxPlayers - 4));
 }
 
-// 眼睛关节约在桌面以上 0.75。留少量高度看清牌面，入座后视点不随桌型或屏幕升降。
+// 近景绕桌沿内侧的支点转头。横向位移在侧身时收小，避免穿过另一侧邻座。
 const SEATED_EYE_HEIGHT = 0.85;
+const TURN_PIVOT = 1.18;
+const SIDE_RADIUS = 0.55;
+const OVERVIEW_TURN = 0.36;
+const SPECTATOR_TURN = Math.PI / CAMERA_YAW_LIMIT;
 
-// 取景和座位导航共用视点。只有全景和观战模式拉高镜头。
+function facingYaw(pose: SeatPose, pivot: number) {
+  const x = pose.x - AVATAR_SETBACK * Math.sin(pose.rotationY);
+  const z = pose.z - AVATAR_SETBACK * Math.cos(pose.rotationY);
+  return Math.atan2(x, pivot - z);
+}
+
+function portraitWeight(aspect: number) {
+  return Math.min(1, Math.max(0, (1.36 - aspect) / 0.56));
+}
+
+// 奇数大桌中线正对两人之间。竖屏以中线左侧的人为中心，给两侧各留一席。
+function neutralYaw(aspect: number, count: number) {
+  if (count < 7 || count % 2 === 0) return 0;
+  const opposite = seatPose(Math.floor(count / 2), count);
+  return facingYaw(opposite, TURN_PIVOT) * portraitWeight(aspect);
+}
+
+// 到达转头极限时消除竖屏偏移，确保左右邻座都能看清。导航与拖动用同一映射。
+function turnScale(count: number, center: number, direction: number) {
+  return (
+    yawScale(count, false) - (Math.sign(direction) * center) / CAMERA_YAW_LIMIT
+  );
+}
+
+export function turnToSeat(
+  pose: SeatPose,
+  aspect: number,
+  count: number,
+  spectator: boolean,
+) {
+  if (spectator) return clampYaw(facingYaw(pose, 0) / SPECTATOR_TURN);
+  const center = neutralYaw(aspect, count);
+  const delta = facingYaw(pose, TURN_PIVOT) - center;
+  return clampYaw(delta / turnScale(count, center, delta));
+}
+
+// 相对于画面宽度的焦距。少人桌的侧座更远，九人桌只需拍到对面的三至四席。
+function seatedFocal(aspect: number, count: number, portrait: number) {
+  const horizontal = count === 4 ? 0.47 : count === 7 ? 0.505 : 0.625;
+  const vertical =
+    count === 4 ? 0.47 : Math.min(0.81, Math.max(0.6, 0.07 * count + 0.18));
+  return Math.min(
+    1.08,
+    aspect * (horizontal + (vertical - horizontal) * portrait),
+  );
+}
+
 export function tableFrame(
   aspect: number,
   count: number,
   spectator: boolean,
   overview: number,
+  turn = 0,
 ) {
+  const portrait = portraitWeight(aspect);
+  const center = neutralYaw(aspect, count);
+  const yaw = center + turn * turnScale(count, center, turn);
+  const distance = count === 4 ? 2.85 : CAMERA_DISTANCE + 0.27 * (1 - portrait);
+  const c = Math.cos(yaw);
+  const radius = SIDE_RADIUS + (distance - TURN_PIVOT - SIDE_RADIUS) * c * c;
+
+  // 只有全景和观战按整张桌子取景。横拖时绕桌心转，始终朝向桌面。
   const wide = spectator ? 1 : overview;
-  // 按最近侧座、头发和耳饰的实际宽度留出画面边距。窄屏只向后退，不升高。
-  const seatedDistance = CAMERA_DISTANCE + Math.max(0, 0.78 - aspect) * 2;
-  const side = seatPose(1, count);
-  const depth =
-    seatedDistance - side.z + AVATAR_SETBACK * Math.cos(side.rotationY);
-  const halfWidth =
-    Math.abs(side.x - AVATAR_SETBACK * Math.sin(side.rotationY)) + 0.55;
-  const seatedFocal = Math.min(
-    0.86,
-    aspect * Math.min(0.64, (0.45 * depth) / halfWidth),
-  );
-
-  // 保留全景和观战原有的俯视构图。
-  const crowded = count <= 4 ? 0 : Math.min(1, 0.62 + (count - 5) * 0.21);
-  const portrait = Math.min(1, Math.max(0, (1.42 - aspect) / 0.9));
-  const wideHeight =
-    (spectator ? 3.84 + 0.59 * crowded : 2.73 + 1.27 * crowded) +
-    1.15 * portrait;
-  const wideDistance = 3.12 + 0.32 * crowded + 0.48 * portrait;
+  const wideYaw = turn * (spectator ? SPECTATOR_TURN : OVERVIEW_TURN);
+  const wideHeight = 4.2 + 1.15 * portrait;
+  const wideDistance = 3.44 + 0.48 * portrait;
   const widePitch = Math.atan2(wideHeight - 0.31, wideDistance);
-  const wideFocal = Math.min(
-    0.88,
-    aspect * (0.698 - 0.158 * crowded + 0.086 * portrait),
-  );
-
+  const wideFocal = Math.min(0.86, aspect * (0.69 + 0.15 * portrait));
   const mix = (low: number, high: number) => low + (high - low) * wide;
-  const focal = mix(seatedFocal, wideFocal);
+  const focal = mix(seatedFocal(aspect, count, portrait), wideFocal);
   return {
+    x: mix(-Math.sin(yaw) * radius, -Math.sin(wideYaw) * wideDistance),
     y: mix(SEATED_EYE_HEIGHT, wideHeight),
-    z: mix(seatedDistance, wideDistance),
+    z: mix(TURN_PIVOT + c * radius, Math.cos(wideYaw) * wideDistance),
+    yaw: mix(yaw, wideYaw),
     pitch: mix(CAMERA_PITCH_BASE, widePitch),
     fov: (360 / Math.PI) * Math.atan(0.5 / focal),
   };

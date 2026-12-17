@@ -8,11 +8,11 @@ export const TABLE_HALF_B = 1.53;
 export const CAMERA_FOV = 60;
 export const CAMERA_PITCH_BASE = (10.5 * Math.PI) / 180;
 export const CAMERA_PITCH_PEEK = (47 * Math.PI) / 180;
-export const CAMERA_DISTANCE = 2.56;
+export const CAMERA_DISTANCE = 2.14;
 /** 人物相对桌沿的后移量，取景和摆放共用。 */
 export const AVATAR_SETBACK = 0.187;
-/** 初始左右各约 38°（§3.3-3）。 */
-export const CAMERA_YAW_LIMIT = (38 * Math.PI) / 180;
+/** 允许看向相邻座位，保留原有每像素转角。 */
+export const CAMERA_YAW_LIMIT = (89 * Math.PI) / 180;
 
 /**
  * 座位相对序号：(i - S + N) % N。与在座人数无关，空位同样占位，
@@ -40,11 +40,11 @@ export function seatPose(
   halfB: number = TABLE_HALF_B,
 ): SeatPose {
   const n = Math.max(1, Math.trunc(maxPlayers));
-  // 四人及以上将对手沿远侧桌沿对称展开，给平视镜头留出近端视线。
-  // 间距只与容量有关，空位仍占位，三人及以下保留等分布局。
-  const step = (n <= 3 ? 2 * Math.PI : 4.2) / n;
+  // 用椭圆弧长反解的二阶近似等距布座。本人和空位都占一份，不按镜头重新排人。
+  const t = (relativeIndex * Math.PI * 2) / n;
+  const k = (halfA - halfB) / (halfA + halfB);
   const theta =
-    relativeIndex === 0 ? 0 : Math.PI + (relativeIndex - n / 2) * step;
+    t - (k / 2) * Math.sin(2 * t) + ((5 * k * k) / 16) * Math.sin(4 * t);
   const x = -halfA * Math.sin(theta);
   const z = halfB * Math.cos(theta);
   // 本地 +Z 指向桌心：atan2(-x, -z)。

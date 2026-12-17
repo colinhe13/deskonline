@@ -5,7 +5,7 @@ import {
   CAMERA_PITCH_BASE,
   CAMERA_PITCH_PEEK,
 } from "./layout";
-import { tableFrame, yawScale } from "./camera";
+import { tableFrame } from "./camera";
 import { heroSeat } from "./model";
 import { cardBackTexture, cardFaceTexture, plateTexture } from "./artwork";
 import { mesh, oval, finish, cylinder, buildLounge } from "./lounge";
@@ -367,29 +367,33 @@ export function createTable3DScene(
     }
   }
 
-  // 拖动只改变朝向。按住看牌时使用独立近景，松开后恢复原来的取景和方位。
+  // 按住看牌时先回到座位正前方，松开后恢复原来的取景和方位。
   function refreshCamera() {
     const spectator = model.mySeatIndex === null;
+    const close = smooth(peek);
     const frame = tableFrame(
       camera.aspect,
       model.maxPlayers,
       spectator,
       overview,
+      cameraState.yaw,
     );
-    const close = smooth(peek);
-    const yaw =
-      cameraState.yaw * yawScale(model.maxPlayers, spectator) * (1 - close);
+    const yaw = frame.yaw * (1 - close);
     const mix = (base: number, target: number) =>
       base + (target - base) * close;
     const fov = mix(
-      Math.max(frame.fov, height < 420 ? 68 : 0),
+      frame.fov,
       Math.min(78, CAMERA_FOV + Math.max(0, 1 - camera.aspect) * 30),
     );
     if (camera.fov !== fov) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
-    camera.position.set(0, mix(frame.y, 1.095), mix(frame.z, 1.82));
+    camera.position.set(
+      mix(frame.x, 0),
+      mix(frame.y, 1.095),
+      mix(frame.z, 1.82),
+    );
     camera.rotation.set(
       -mix(frame.pitch, CAMERA_PITCH_PEEK) -
         dip * 0.125 * (1 - close) * Math.max(0, 1 - 2 * Math.abs(yaw)),
@@ -958,13 +962,18 @@ export function createTable3DScene(
   }
   // 让名牌平行于画面并按 CSS 像素定宽，距离变化不会把文字缩成一条线。
   function billboardPlates() {
-    const compact = width < 125 * (model.maxPlayers - 1) || height < 440;
+    const fullTable = overview > 0.5 || model.mySeatIndex === null;
+    const compact =
+      width < (fullTable ? 125 * (model.maxPlayers - 1) : 640) || height < 440;
     const pixel = compact
-      ? Math.min(58, (width * 0.86) / Math.max(1, model.maxPlayers - 1))
+      ? Math.min(
+          58,
+          (width * 0.86) / (fullTable ? Math.max(1, model.maxPlayers - 1) : 3),
+        )
       : Math.min(
           148,
           width *
-            (model.maxPlayers >= 7
+            (fullTable && model.maxPlayers >= 7
               ? 0.85 / model.maxPlayers
               : model.maxPlayers >= 5
                 ? 0.18

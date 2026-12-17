@@ -190,10 +190,8 @@ import "./lounge.css";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { loadTable3DScene } from "../../../table3d/loader";
 import {
-  clampYaw,
+  turnToSeat,
   yawAfterDrag,
-  yawScale,
-  tableFrame,
   cameraState,
   resetYawAt,
   CAMERA_RESET_MS,
@@ -286,20 +284,29 @@ function selectSeat(seat: Table3DSeat) {
   if (seat.userId && !seat.isMe) emit("show-profile", seat.userId);
   else if (seat.selectable) emit("sit", seat.seatIndex);
 }
-function lookAtSeat(seat: Table3DSeat) {
-  listing.value = false;
+function seatTurn(seat: Table3DSeat) {
   const canvas = canvasEl.value;
   const aspect = canvas
     ? canvas.clientWidth / Math.max(1, canvas.clientHeight)
     : 1.6;
-  const { z: cameraZ } = tableFrame(
-    aspect,
-    props.model.maxPlayers,
-    !hero.value,
-    Number(overview.value),
-  );
-  const angle = Math.atan2(seat.pose.x, cameraZ - seat.pose.z);
-  moveTo(clampYaw(angle / yawScale(props.model.maxPlayers, !hero.value)));
+  return turnToSeat(seat.pose, aspect, props.model.maxPlayers, !hero.value);
+}
+
+function lookAtSeat(seat: Table3DSeat) {
+  listing.value = false;
+  overview.value = false;
+  moveTo(seatTurn(seat));
+}
+
+// 稀疏房间若只有一名侧座对手，首次进入时稍向他转头，避免只看见空桌。
+// 后续快照不抢镜头，回正仍看向对面。
+function initialTurn() {
+  if (!hero.value || props.model.phase !== "waiting" || occupied.value !== 2)
+    return 0;
+  const other = props.model.seats.find((s) => s.userId && !s.isMe);
+  if (!other) return 0;
+  const angle = seatTurn(other);
+  return Math.abs(angle) > 0.7 ? angle * 0.7 : 0;
 }
 
 const gesture = new Table3DGesture();
@@ -590,6 +597,7 @@ async function init(): Promise<void> {
       onContextLost: () => failWith("context-lost"),
     });
     scene.resize(canvas.clientWidth || 1, canvas.clientHeight || 1);
+    yaw.value = initialTurn();
     applyCamera();
     scene.render();
     syncSceneMeta();

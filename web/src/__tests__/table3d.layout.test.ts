@@ -18,6 +18,7 @@ import {
   clampYaw,
   resetYawAt,
   tableFrame,
+  turnToSeat,
   yawScale,
   yawAfterDrag,
   yawFromKey,
@@ -59,6 +60,17 @@ describe("B 九座定位：(i - S + N) % N，不按在线人数重排", () => {
     expect(empty.pose.x).not.toBeCloseTo(0, 3);
   });
 
+  it("九人桌上本人和八名对手等距围坐，包含首尾之间的距离", () => {
+    for (let me = 0; me < 9; me++) {
+      const seats = seatPoses(9, me);
+      const gaps = seats.map(({ pose }, i) => {
+        const next = seats[(i + 1) % seats.length].pose;
+        return Math.hypot(next.x - pose.x, next.z - pose.z);
+      });
+      expect(Math.max(...gaps) / Math.min(...gaps)).toBeLessThan(1.08);
+    }
+  });
+
   it("沿椭圆排布且所有人朝向桌心", () => {
     for (const total of [2, 4, 6, 9]) {
       for (const entry of seatPoses(total, 1)) {
@@ -94,9 +106,9 @@ describe("B 九座定位：(i - S + N) % N，不按在线人数重排", () => {
   });
 });
 
-describe("B 相机：左右各约 38°、回正约 200ms、看牌下俯 47°", () => {
-  it("拖动被限制在 ±38°", () => {
-    expect(CAMERA_YAW_LIMIT).toBeCloseTo((38 * Math.PI) / 180, 6);
+describe("B 相机：左右转头、回正约 200ms、看牌下俯 47°", () => {
+  it("转头范围允许看向最近的左右两席", () => {
+    expect(CAMERA_YAW_LIMIT).toBeCloseTo((89 * Math.PI) / 180, 6);
     expect(clampYaw(10)).toBeCloseTo(CAMERA_YAW_LIMIT, 9);
     expect(clampYaw(-10)).toBeCloseTo(-CAMERA_YAW_LIMIT, 9);
     expect(yawAfterDrag(0, 10000)).toBeCloseTo(CAMERA_YAW_LIMIT, 9);
@@ -202,7 +214,38 @@ describe("牌桌取景", () => {
       }
     }
   });
-  it("常见横竖屏默认容纳对手头部轮廓和自己的牌背，全景提高视点", () => {
+  // 将眼睛或牌背投影到标准化画幅，横纵坐标在 [-1,1] 内表示可见。
+  function project(
+    frame: ReturnType<typeof tableFrame>,
+    aspect: number,
+    pose: ReturnType<typeof seatPose> | { x: number; z: number; y: number },
+  ) {
+    const target =
+      "rotationY" in pose
+        ? {
+            x: pose.x - AVATAR_SETBACK * Math.sin(pose.rotationY),
+            y: 0.783,
+            z: pose.z - AVATAR_SETBACK * Math.cos(pose.rotationY),
+          }
+        : pose;
+    const x = target.x - frame.x;
+    const dz = frame.z - target.z;
+    const dy = frame.y - target.y;
+    const side = x * Math.cos(frame.yaw) - dz * Math.sin(frame.yaw);
+    const ahead = x * Math.sin(frame.yaw) + dz * Math.cos(frame.yaw);
+    const depth = ahead * Math.cos(frame.pitch) + dy * Math.sin(frame.pitch);
+    const halfHeight = depth * Math.tan((frame.fov * Math.PI) / 360);
+    return {
+      x: side / (halfHeight * aspect),
+      y:
+        (ahead * Math.sin(frame.pitch) - dy * Math.cos(frame.pitch)) /
+        halfHeight,
+      depth,
+      halfWidth: halfHeight * aspect,
+    };
+  }
+
+  it("默认视角保留自己的牌背和桌心", () => {
     for (const aspect of [
       390 / 795,
       390 / 590,
@@ -210,29 +253,92 @@ describe("牌桌取景", () => {
       1.42,
       1280 / 751,
       16 / 9,
+      2.5,
+    ]) {
+      for (let count = 2; count <= 9; count++) {
+        const frame = tableFrame(aspect, count, false, 0);
+        for (const z of [0, 1.19]) {
+          const p = project(frame, aspect, { x: 0, y: 0, z });
+          expect(Math.abs(p.x) + 0.42 / p.halfWidth).toBeLessThan(1);
+          expect(Math.abs(p.y)).toBeLessThan(1);
+        }
+      }
+    }
+  });
+
+  it("九人桌竖屏聚焦三席，横屏约四席，默认不挤入全部对手", () => {
+    for (const aspect of [
+      390 / 795,
+      390 / 590,
+      1.42,
+      1280 / 751,
+      16 / 9,
       2.3,
     ]) {
-      for (const count of [2, 3, 4, 5, 6, 7, 8, 9]) {
-        const frame = tableFrame(aspect, count, false, 0);
-        expect(tableFrame(aspect, count, false, 1).y).toBeGreaterThan(frame.y);
-        const tan = Math.tan((frame.fov * Math.PI) / 360);
-        const c = Math.cos(frame.pitch),
-          s = Math.sin(frame.pitch);
-        for (const { pose, relativeIndex } of seatPoses(count, 0)) {
-          // 按相机俯角将座位视点投影到标准化画幅。
+      const frame = tableFrame(aspect, 9, false, 0);
+      const visible = seatPoses(9, 0)
+        .slice(1)
+        .map(({ pose }) => project(frame, aspect, pose))
+        .filter((p) => p.depth > 0 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1);
+      if (aspect < 1) {
+        expect(visible).toHaveLength(3);
+        expect(visible[1].x).toBeCloseTo(0);
+      } else {
+        expect(visible.length).toBeGreaterThanOrEqual(4);
+        expect(visible.length).toBeLessThanOrEqual(6);
+      }
+    }
+  });
+
+  it("全景转动时也容纳整桌，近景能从每个座位看向任何对手", () => {
+    for (const aspect of [
+      390 / 795,
+      390 / 590,
+      1,
+      1.42,
+      1280 / 751,
+      16 / 9,
+      2.5,
+    ]) {
+      for (let count = 2; count <= 9; count++) {
+        for (const { pose } of seatPoses(count, 0).slice(1)) {
+          const turn = turnToSeat(pose, aspect, count, false);
+          const focused = project(
+            tableFrame(aspect, count, false, 0, turn),
+            aspect,
+            pose,
+          );
+          expect(focused.depth).toBeGreaterThan(0);
+          expect(focused.x).toBeCloseTo(0, 5);
+          for (const yaw of [-CAMERA_YAW_LIMIT, 0, CAMERA_YAW_LIMIT]) {
+            const full = project(
+              tableFrame(aspect, count, false, 1, yaw),
+              aspect,
+              pose,
+            );
+            expect(Math.abs(full.x) + 0.42 / full.halfWidth).toBeLessThan(1);
+            expect(Math.abs(full.y)).toBeLessThan(1);
+          }
+        }
+      }
+    }
+  });
+
+  it("九人桌连续转头不会穿过任一玩家的头部", () => {
+    const seats = seatPoses(9, 0).slice(1);
+    for (const aspect of [390 / 795, 16 / 9]) {
+      for (let i = -90; i <= 90; i++) {
+        const frame = tableFrame(
+          aspect,
+          9,
+          false,
+          0,
+          (CAMERA_YAW_LIMIT * i) / 90,
+        );
+        for (const { pose } of seats) {
           const x = pose.x - AVATAR_SETBACK * Math.sin(pose.rotationY);
-          const dz =
-            frame.z -
-            (relativeIndex
-              ? pose.z - AVATAR_SETBACK * Math.cos(pose.rotationY)
-              : 1.19);
-          const dy = frame.y - (relativeIndex ? 0.783 : 0);
-          const depth = c * dz + s * dy;
-          expect(
-            (Math.abs(x) + 0.42) / (depth * tan * aspect),
-            [count, aspect, relativeIndex].join("/"),
-          ).toBeLessThan(1);
-          expect(Math.abs(s * dz - c * dy) / (depth * tan)).toBeLessThan(1);
+          const z = pose.z - AVATAR_SETBACK * Math.cos(pose.rotationY);
+          expect(Math.hypot(frame.x - x, frame.z - z)).toBeGreaterThan(0.6);
         }
       }
     }
