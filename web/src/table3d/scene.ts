@@ -378,6 +378,9 @@ export function createTable3DScene(
       overview,
       cameraState.yaw,
     );
+    // 全景下同步放大公共牌、翻牌背面和阴影，收近看手牌时恢复比例。
+    const wide = spectator ? 1 : overview;
+    community.scale.setScalar(1 + 0.28 * wide * (1 - close));
     const yaw = frame.yaw * (1 - close);
     const mix = (base: number, target: number) =>
       base + (target - base) * close;
@@ -403,9 +406,9 @@ export function createTable3DScene(
     camera.updateMatrixWorld();
   }
 
-  function cardMesh(card?: Table3DCard, back = false) {
+  function cardMesh(card?: Table3DCard, back = false, board = false) {
     const mat = new THREE.MeshBasicMaterial({
-      map: card ? trackRound(cardFaceTexture(card)) : backTexture,
+      map: card ? trackRound(cardFaceTexture(card, board)) : backTexture,
       side: back ? THREE.BackSide : THREE.FrontSide,
     });
     const obj = new THREE.Mesh(new THREE.PlaneGeometry(CARD_W, CARD_H), mat);
@@ -841,7 +844,7 @@ export function createTable3DScene(
   function renderCards(prev: Table3DModel | undefined, delay: number) {
     heroSurfaces.length = 0;
     for (const [i, card] of model.communityCards.entries()) {
-      const obj = cardMesh(card);
+      const obj = cardMesh(card, false, true);
       obj.scale.setScalar(1.21);
       obj.position.set((i - 2) * 0.286, 0.008, 0.099);
       community.add(obj);

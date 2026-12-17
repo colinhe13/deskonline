@@ -467,6 +467,41 @@ describe("B 点击与拖动：只认同点短按", () => {
     wrapper.unmount();
   });
 
+  it("按住看牌跨到本人行动时保留原指针，另一根手指不能收牌", async () => {
+    const wrapper = await ready();
+    const button = wrapper.find(".hud-peek");
+    const capture = vi.fn();
+    Object.assign(button.element, {
+      setPointerCapture: capture,
+      hasPointerCapture: () => true,
+    });
+    await button.trigger("pointerdown", { pointerId: 7 });
+    expect(capture).toHaveBeenCalledWith(7);
+    const updated = makeModel();
+    updated.seats.forEach((seat) => (seat.isCurrent = seat.isMe));
+    await wrapper.setProps({ model: updated });
+    await button.trigger("pointerleave", { pointerId: 7 });
+    await button.trigger("pointerup", { pointerId: 9 });
+    expect(wrapper.find(".hud-peek").element).toBe(button.element);
+    expect(button.attributes("aria-pressed")).toBe("true");
+    await button.trigger("pointerup", { pointerId: 7 });
+    expect(button.attributes("aria-pressed")).toBe("false");
+    wrapper.unmount();
+  });
+
+  it.each(["pointercancel", "lostpointercapture"])(
+    "%s 时立即收牌，下一次可以重新按住",
+    async (event) => {
+      const wrapper = await ready();
+      const button = wrapper.find(".hud-peek");
+      await button.trigger("pointerdown", { pointerId: 5 });
+      await button.trigger(event, { pointerId: 5 });
+      expect(button.attributes("aria-pressed")).toBe("false");
+      await button.trigger("pointerdown", { pointerId: 6 });
+      expect(button.attributes("aria-pressed")).toBe("true");
+      wrapper.unmount();
+    },
+  );
   it("换手与窗口失焦都会清掉看牌态", async () => {
     const wrapper = await ready();
     await wrapper.find(".hud-peek").trigger("pointerdown");

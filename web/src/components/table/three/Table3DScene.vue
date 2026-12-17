@@ -1,5 +1,13 @@
 <template>
-  <div class="table-3d" :class="{ 'is-ready': ready }">
+  <div
+    class="table-3d"
+    :class="{
+      'is-ready': ready,
+      'in-hand':
+        hero && !fitting && !['waiting', 'settled'].includes(model.phase),
+      'in-overview': overview || !hero,
+    }"
+  >
     <canvas
       ref="canvasEl"
       class="table-3d-canvas"

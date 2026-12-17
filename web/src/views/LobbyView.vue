@@ -28,8 +28,10 @@
       role="status"
     >
       <span>
-        当前处于吃土状态，可领取今日低保
-        +{{ formatChips(economy.summary.bailout.amount) }} 翻身
+        当前处于吃土状态，可领取今日低保 +{{
+          formatChips(economy.summary.bailout.amount)
+        }}
+        翻身
       </span>
       <button
         type="button"
@@ -326,48 +328,91 @@ onUnmounted(() => {
   transform: translate(-50%, 16px);
 }
 
-@media (max-width: 768px) {
+/* 积分与资产占独立空间，窄屏下工具栏移到下一行。 */
+.lobby-header h1,
+.user-info > button {
+  flex: none;
+  white-space: nowrap;
+}
+.user-info {
+  min-width: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.user-name {
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 1000px) {
   .lobby-header {
-    padding: 0.75rem 1rem;
+    padding: 8px max(12px, env(safe-area-inset-right)) 8px
+      max(12px, env(safe-area-inset-left));
+    gap: 12px;
+  }
+  .user-info {
+    gap: 6px;
   }
   .user-name {
     display: none;
   }
+  .user-info > button:not(.theme-toggle),
+  .points-pill,
+  .assets-pill {
+    padding-inline: 10px;
+  }
   .lobby-content {
-    padding: 1.25rem 1rem;
+    padding: 14px
+      max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
   }
 }
-
-@media (max-width: 480px) {
+@media (max-width: 730px) {
   .lobby-header {
-    padding: 0.6rem 0.75rem;
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) minmax(0, 0.77fr) auto;
+    gap: 8px;
   }
   .lobby-header h1 {
-    font-size: var(--fs-md);
+    font-size: 18px;
   }
   .user-info {
-    gap: 0.5rem;
+    display: contents;
   }
-  .points-pill {
-    padding: 0.25rem 0.6rem;
-    font-size: var(--fs-xs);
+  .points-pill,
+  .assets-pill {
+    justify-content: center;
+    gap: 5px;
+    padding: 5px;
+    font-size: 12px;
+    line-height: 1.4;
+    border-radius: 11px;
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
   }
-  .logout-btn {
-    min-height: 40px;
-    padding: 0.3rem 0.7rem;
-    font-size: var(--fs-xs);
+
+  .points-label {
+    white-space: nowrap;
   }
-  .leaderboard-btn {
-    min-height: 40px;
-    padding: 0.3rem 0.7rem;
-    font-size: var(--fs-xs);
+  .user-info > button {
+    grid-row: 2;
+    font-size: 13px;
   }
-  .lobby-content {
-    padding: 0.9rem 0.75rem;
+
+  .assets-pill {
+    grid-column: 3 / -1;
   }
-  .room-info {
-    gap: 0.6rem;
-    font-size: var(--fs-xs);
+  .lobby-header:not(:has(.assets-pill)) .points-pill {
+    grid-column: 2/-1;
+  }
+  .user-info > button:not(.theme-toggle) {
+    padding-inline: 5px;
+    border-radius: 12px;
+  }
+}
+@media (max-height: 500px) {
+  .lobby-header {
+    position: static;
   }
 }
 </style>

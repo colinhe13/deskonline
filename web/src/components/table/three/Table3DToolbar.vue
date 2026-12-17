@@ -63,10 +63,12 @@
       @keyup.space.prevent="$emit('peek-end')"
       @blur="$emit('peek-end')"
       @contextmenu.prevent
-      @pointerdown.prevent="$emit('peek-start')"
-      @pointerup="$emit('peek-end')"
-      @pointercancel="$emit('peek-end')"
-      @pointerleave="$emit('peek-end')"
+      @pointerdown.prevent="beginHold"
+      @pointerup="endHold"
+      @pointercancel="endHold"
+      @lostpointercapture="endHold"
+      @pointerleave="leaveHold"
+      @touchend.prevent
     >
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="m9 20-3 1L1 6l9-3 1 3" />
@@ -79,7 +81,9 @@
 </template>
 
 <script setup lang="ts">
-defineProps<{
+import { watch } from "vue";
+
+const props = defineProps<{
   ready: boolean;
   overview: boolean;
   seated: boolean;
@@ -87,13 +91,44 @@ defineProps<{
   canPeek: boolean;
 }>();
 
-defineEmits<{
+const emit = defineEmits<{
   reset: [];
   overview: [];
   "peek-start": [];
   "peek-end": [];
   "switch-classic": [];
 }>();
+// 只让发起看牌的指针收牌，避免回合切换或第二根手指误触。
+let holding: number | null = null;
+watch(
+  () => props.peeking,
+  (active) => {
+    // 切到后台或换手时也可能不再收到原指针的抬起事件。
+    if (!active) holding = null;
+  },
+);
+function beginHold(event: PointerEvent) {
+  if (holding !== null || event.button > 0) return;
+  const button = event.currentTarget as HTMLButtonElement;
+  holding = event.pointerId;
+  try {
+    button.setPointerCapture?.(event.pointerId);
+  } catch {
+    // 指针已取消，不能在缺少后续释放事件的情况下亮牌。
+    holding = null;
+    return;
+  }
+  emit("peek-start");
+}
+function endHold(event: PointerEvent) {
+  if (event.pointerId !== holding) return;
+  holding = null;
+  emit("peek-end");
+}
+function leaveHold(event: PointerEvent) {
+  const button = event.currentTarget as HTMLButtonElement;
+  if (!button.hasPointerCapture?.(event.pointerId)) endHold(event);
+}
 </script>
 
 <style scoped>

@@ -154,7 +154,8 @@ export function tableFrame(
   const wideHeight = 4.2 + 1.15 * portrait;
   const wideDistance = 3.44 + 0.48 * portrait;
   const widePitch = Math.atan2(wideHeight - 0.31, wideDistance);
-  const wideFocal = Math.min(0.86, aspect * (0.69 + 0.15 * portrait));
+  // 竖屏用足两侧空间，仍给转动全景时最靠边的玩家留出头部宽度。
+  const wideFocal = Math.min(0.89, aspect * (0.69 + 0.24 * portrait));
   const mix = (low: number, high: number) => low + (high - low) * wide;
   const focal = mix(seatedFocal(aspect, count, portrait), wideFocal);
   return {

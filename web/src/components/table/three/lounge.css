@@ -511,14 +511,12 @@
     flex: none;
     padding-block: 2px;
   }
-  .table-page.has-action-bar:has(.table-3d.is-ready) {
+  .table-page:has(.table-3d.is-ready.in-hand) {
     --side: clamp(212px, 34vw, 316px);
+    --board-height: clamp(48px, 15dvh, 64px);
     --chat-offset: 7px;
   }
-  .table-page.has-action-bar:has(.table-3d.is-ready) .table-body {
-    padding-right: var(--side);
-  }
-  .table-page.has-action-bar:has(.table-3d.is-ready)
+  .table-page:has(.table-3d.is-ready.in-hand)
     :is(.chat-toggle, .chat-container) {
     right: calc(var(--side) + 8px);
     max-width: calc(100vw - var(--side) - 12px);
@@ -529,19 +527,28 @@
     left: auto;
     width: var(--side);
     max-height: none;
-    gap: 5px;
-    padding: 6px 8px max(6px, env(safe-area-inset-bottom));
+    gap: 3px;
+    padding: 4px 8px max(4px, env(safe-area-inset-bottom));
     border-left: 1px solid var(--desk-line);
+  }
+  .table-page:has(.table-3d.in-hand .mini-board) .action-bar {
+    top: calc(49px + var(--board-height));
+  }
+  .table-page:has(.table-3d.in-hand) .action-bar .raise-panel {
+    gap: 2px;
   }
   .table-page:has(.table-3d.is-ready) .action-bar .presets {
     display: grid;
     gap: 4px;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    overflow: auto;
+    padding: 0;
+    overflow: visible;
   }
   .table-page:has(.table-3d.is-ready) .presets .action-btn {
     flex: 1 0 auto;
-    padding-inline: 4px;
+    min-height: 34px;
+    padding: 2px;
+    line-height: 1.2;
   }
   .table-page:has(.table-3d.is-ready) .raise-control input[type="number"] {
     width: 86px;
@@ -554,6 +561,7 @@
   }
   .table-page:has(.table-3d.is-ready) .actions .action-btn {
     padding: 4px;
+    min-height: 40px;
   }
   .table-page:has(.table-3d.is-ready) .chat-toggle {
     min-height: 36px;
@@ -651,4 +659,226 @@
 }
 .table-page:has(.table-3d.is-ready) :is(.banner-main, .banner-comparison) {
   gap: 4px 12px;
+}
+
+/* 对局过程中固定画布和看牌触点，操作区只替换内容，不再推挤牌桌。 */
+@media (max-width: 999px) and (min-height: 501px),
+  (max-width: 559px),
+  (pointer: coarse) and (min-height: 501px) {
+  .table-page:has(.table-3d.is-ready.in-hand) {
+    --dock: max(10px, env(safe-area-inset-bottom));
+    --controls: calc(58px + var(--dock));
+    --turn-space: clamp(175px, 30dvh, 186px);
+    --chat-offset: 10px;
+  }
+  .table-3d.is-ready.in-hand .table-3d-canvas {
+    height: calc(100% - var(--turn-space) - var(--dock) - 26px);
+  }
+  .table-page:has(.table-3d.is-ready.in-hand) .action-bar {
+    position: fixed;
+    bottom: var(--controls);
+    max-height: var(--turn-space);
+    padding: 6px 8px;
+    gap: 4px;
+    overscroll-behavior: contain;
+  }
+  .table-page:has(.table-3d.is-ready.in-hand) .action-bar .raise-panel {
+    gap: 3px;
+  }
+  .table-page:has(.table-3d.is-ready.in-hand) .action-bar .presets {
+    padding: 0;
+  }
+  .table-3d.in-hand .mini-board {
+    bottom: calc(var(--controls) + 58px);
+    gap: 5px;
+  }
+  .table-3d.in-hand .desk-info {
+    bottom: calc(var(--controls) + 4px);
+  }
+  .table-page:has(.table-3d.in-hand) .hero-info {
+    flex-wrap: nowrap;
+    gap: 5px;
+    padding-inline: 6px;
+  }
+  .table-page:has(.table-3d.in-hand) .hero-info strong {
+    overflow-wrap: anywhere;
+  }
+  .table-page:has(.table-3d.in-hand) .hero-info .try-on {
+    flex-shrink: 0;
+  }
+  .table-page:has(.table-3d.in-hand) .action-bar .actions .action-btn {
+    padding: 4px;
+  }
+
+  .table-page.has-action-bar .table-3d.in-hand .mini-board,
+  .table-3d.in-hand:has(.hud-peek.is-active) .mini-board {
+    bottom: calc(var(--controls) + var(--turn-space) + 6px);
+  }
+
+  .table-3d.in-hand .hero-info {
+    max-width: calc(56% - 62px);
+  }
+
+  .table-page:has(.table-3d.is-ready.in-hand) .actions {
+    flex-shrink: 0;
+  }
+  .table-page.has-action-bar .table-3d.in-hand .desk-info {
+    bottom: calc(var(--controls) + var(--turn-space) + 64px);
+  }
+}
+@media (max-width: 939px) {
+  .table-3d.in-overview .mini-board span {
+    min-width: clamp(35px, 11vw, 48px);
+    height: clamp(46px, 7dvh, 64px);
+    font-size: clamp(18px, 5vw, 21px);
+    box-shadow: 0 3px 5px #0003;
+  }
+  .table-3d.in-hand .mini-board span {
+    font-size: 17px;
+    min-width: 34px;
+    height: 44px;
+  }
+  .table-3d.in-hand.in-overview .mini-board span {
+    font-size: 20px;
+    min-width: 40px;
+    height: 54px;
+  }
+}
+/* 横屏右栏保留给公共牌和操作，轮到自己后看牌按钮仍在同一位置。 */
+@media (max-height: 500px) and (min-width: 560px) {
+  .table-3d.is-ready.in-hand .table-3d-canvas {
+    width: calc(100% - var(--side));
+  }
+  .table-3d.is-ready.in-hand .hud-peek {
+    min-height: 42px;
+  }
+  .table-3d.is-ready.in-hand .hero-info {
+    max-width: calc((100% - var(--side)) / 2 - 52px);
+  }
+  .table-page.has-action-bar .table-3d.in-hand .desk-info {
+    right: var(--side);
+    bottom: 56px;
+    width: auto;
+  }
+
+  .table-3d.in-hand .table-3d-hud {
+    right: var(--side);
+  }
+  .table-3d.in-hand .desk-info {
+    display: flex;
+    bottom: 32%;
+    left: auto;
+    right: 6px;
+    width: calc(var(--side) - 12px);
+    max-width: none;
+  }
+
+  .table-3d.is-ready.in-hand .mini-board {
+    display: flex;
+    bottom: auto;
+    top: calc(50% - var(--board-height));
+    left: auto;
+    right: 0;
+    width: var(--side);
+    height: var(--board-height);
+    align-items: center;
+    justify-content: center;
+    transform: none;
+  }
+  .table-page.has-action-bar .table-3d.is-ready.in-hand .mini-board,
+  .table-3d.is-ready.in-hand:has(.hud-peek.is-active) .mini-board {
+    top: 0;
+  }
+  .table-3d.is-ready.in-hand .mini-board span {
+    font-size: 18px;
+    min-width: clamp(32px, 4.6vw, 44px);
+    height: calc(var(--board-height) - 10px);
+  }
+  /* 右栏占用的一部分宽度不能计入桌面顶部工具的可用空间。 */
+  .table-3d.in-hand .table-3d-status {
+    left: 0;
+    margin-inline: auto;
+    right: var(--side);
+  }
+  .table-3d.is-ready.in-hand .table-readout {
+    display: contents;
+  }
+  .table-3d.in-hand .table-3d-hud .hud-btn span {
+    display: none;
+  }
+  .table-page:has(.table-3d.in-hand) .action-bar .actions {
+    flex-shrink: 0;
+  }
+}
+@media (max-width: 559px) and (max-height: 740px) {
+  .table-3d.is-ready.in-hand .table-3d-canvas {
+    height: calc(100% - var(--turn-space) - var(--dock) - 50px);
+  }
+  .table-3d.in-hand.is-ready .table-3d-status {
+    font-size: 11px;
+    min-height: 22px;
+    top: 44px;
+    padding: 1px 8px;
+  }
+  .table-3d.in-hand .table-3d-hud {
+    padding-top: 3px;
+  }
+  /* 极矮屏幕的近景桌面已能看清点数，保留牌背空间。全景、转头、看牌始终有大字牌。 */
+  .table-page.has-action-bar
+    .table-3d.in-hand:not(.in-overview)
+    .mini-board:not(.expanded) {
+    display: none;
+  }
+  .table-3d.in-hand.is-ready .mini-board span {
+    height: 36px;
+    min-width: 32px;
+    font-size: 17px;
+  }
+  .table-page:has(.table-3d.in-hand) .action-bar .btn-preset {
+    min-height: 34px;
+    padding-block: 2px;
+  }
+  .table-page:has(.table-3d.in-hand)
+    .action-bar
+    .raise-control
+    input[type="number"] {
+    min-height: 32px;
+    padding-block: 1px;
+  }
+}
+@media (max-width: 768px) {
+  .table-3d.in-hand .hero-info:has(> span:not(.dealer)) {
+    flex-wrap: wrap;
+  }
+  .table-3d.in-hand .hero-info > span:not(.dealer) {
+    font-size: 11px;
+    line-height: 1.1;
+  }
+}
+@media (pointer: coarse) {
+  .table-page:has(.table-3d.in-hand)
+    .action-bar
+    .raise-control
+    input[type="number"] {
+    font-size: 16px;
+  }
+}
+/* 较短的横屏只留一行快捷金额，给四个行动按钮留出完整触控区。 */
+@media (min-width: 560px) and (max-height: 360px) {
+  .table-page:has(.table-3d.in-hand) .action-bar .presets {
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .table-page:has(.table-3d.in-hand) .presets .btn-preset {
+    flex: none;
+    padding-inline: 8px;
+  }
+}
+@media (min-width: 560px) and (max-width: 650px) and (max-height: 500px) {
+  .table-3d.is-ready.in-hand .table-3d-status {
+    top: 41px;
+    min-height: 22px;
+    padding-block: 1px;
+  }
 }

@@ -148,4 +148,42 @@ defineEmits<{ join: [room: RoomSummary] }>();
 .room-status.playing .status-dot {
   background: var(--accent);
 }
+/* 房号和状态同排，房间参数在卡片内部换行，不受父组件 scoped 样式限制。 */
+@media (max-width: 1000px) {
+  .room-list {
+    gap: 10px;
+  }
+  .room-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 9px;
+    padding: 14px 16px;
+  }
+  .room-id {
+    overflow-wrap: anywhere;
+  }
+  .room-status {
+    grid-column: 2;
+    grid-row: 1;
+    white-space: nowrap;
+  }
+  .room-info {
+    grid-column: 1/-1;
+    gap: 5px 16px;
+    font-size: 13px;
+  }
+  .room-info span {
+    overflow-wrap: anywhere;
+    max-width: 100%;
+  }
+}
+@media (max-width: 390px) {
+  .room-card {
+    padding: 12px;
+  }
+  .room-info {
+    gap: 5px 12px;
+    font-size: 12px;
+  }
+}
 </style>

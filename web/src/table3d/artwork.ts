@@ -172,7 +172,7 @@ export function cardBackTexture() {
     text(g, "♠", 160, 226, 98, "#ffdc92");
   });
 }
-export function cardFaceTexture(card: Table3DCard) {
+export function cardFaceTexture(card: Table3DCard, board = false) {
   return texture(320, 448, (g) => {
     const col = ["hearts", "diamonds"].includes(card.suit)
       ? "#d5213b"
@@ -180,6 +180,12 @@ export function cardFaceTexture(card: Table3DCard) {
     const suit = SUIT_SYMBOLS[card.suit] ?? "";
     g.fillStyle = "#fffaf0";
     g.fillRect(0, 0, 320, 448);
+    if (board) {
+      // 公共牌在全景里只有几十像素，点数与花色分行居中，避免依赖角标。
+      text(g, card.rank, 160, 126, card.rank === "10" ? 200 : 238, col, 800);
+      text(g, suit, 160, 325, 210, col);
+      return;
+    }
     for (let i = 0; i < 2; i++) {
       text(g, card.rank, 53, 57, card.rank === "10" ? 76 : 94, col, 800);
       text(g, suit, 53, 139, 72, col);
