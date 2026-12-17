@@ -1,4 +1,7 @@
 import {
+  AVATAR_SETBACK,
+  CAMERA_DISTANCE,
+  seatPose,
   CAMERA_PITCH_BASE,
   CAMERA_PITCH_PEEK,
   CAMERA_YAW_LIMIT,
@@ -77,7 +80,10 @@ export function yawScale(maxPlayers: number, spectator: boolean) {
     : 1 + 0.024 * Math.max(0, Math.min(5, maxPlayers - 4));
 }
 
-// 取景和座位导航使用同一视点。以桌宽限制焦距，竖屏增加俯角，避免两侧裁切。
+// 眼睛关节约在桌面以上 0.75。留少量高度看清牌面，入座后视点不随桌型或屏幕升降。
+const SEATED_EYE_HEIGHT = 0.85;
+
+// 取景和座位导航共用视点。只有全景和观战模式拉高镜头。
 export function tableFrame(
   aspect: number,
   count: number,
@@ -85,24 +91,37 @@ export function tableFrame(
   overview: number,
 ) {
   const wide = spectator ? 1 : overview;
-  // 五人桌开始出现贴近横轴的侧座，镜头提前退让出头发和耳饰的宽度。
+  // 按最近侧座、头发和耳饰的实际宽度留出画面边距。窄屏只向后退，不升高。
+  const seatedDistance = CAMERA_DISTANCE + Math.max(0, 0.78 - aspect) * 2;
+  const side = seatPose(1, count);
+  const depth =
+    seatedDistance - side.z + AVATAR_SETBACK * Math.cos(side.rotationY);
+  const halfWidth =
+    Math.abs(side.x - AVATAR_SETBACK * Math.sin(side.rotationY)) + 0.55;
+  const seatedFocal = Math.min(
+    0.86,
+    aspect * Math.min(0.64, (0.45 * depth) / halfWidth),
+  );
+
+  // 保留全景和观战原有的俯视构图。
   const crowded = count <= 4 ? 0 : Math.min(1, 0.62 + (count - 5) * 0.21);
   const portrait = Math.min(1, Math.max(0, (1.42 - aspect) / 0.9));
-  const y =
-    1.49 +
-    1.27 * crowded +
-    (spectator ? 2.35 - 0.68 * crowded : 1.24) * wide +
+  const wideHeight =
+    (spectator ? 3.84 + 0.59 * crowded : 2.73 + 1.27 * crowded) +
     1.15 * portrait;
-  const z = 2.68 + 0.32 * crowded + 0.44 * wide + 0.48 * portrait;
-  const pitch = Math.atan2(y - 0.31, z) - 0.034 * (1 - wide);
-  const focal = Math.min(
+  const wideDistance = 3.12 + 0.32 * crowded + 0.48 * portrait;
+  const widePitch = Math.atan2(wideHeight - 0.31, wideDistance);
+  const wideFocal = Math.min(
     0.88,
-    aspect * (0.646 - 0.158 * crowded + 0.052 * wide + 0.086 * portrait),
+    aspect * (0.698 - 0.158 * crowded + 0.086 * portrait),
   );
+
+  const mix = (low: number, high: number) => low + (high - low) * wide;
+  const focal = mix(seatedFocal, wideFocal);
   return {
-    y,
-    z,
-    pitch,
-    fov: Math.min(114, (360 / Math.PI) * Math.atan(0.5 / focal)),
+    y: mix(SEATED_EYE_HEIGHT, wideHeight),
+    z: mix(seatedDistance, wideDistance),
+    pitch: mix(CAMERA_PITCH_BASE, widePitch),
+    fov: (360 / Math.PI) * Math.atan(0.5 / focal),
   };
 }

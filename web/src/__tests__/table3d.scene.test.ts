@@ -5,6 +5,7 @@ import { nextTick } from "vue";
 import Table3DScene from "../components/table/three/Table3DScene.vue";
 import type {
   SeatAnchor,
+  Table3DCameraState,
   Table3DModel,
   Table3DSceneHandle,
   Table3DSceneOptions,
@@ -18,7 +19,7 @@ const h = vi.hoisted(() => {
     updates: 0,
     renders: 0,
     resizes: 0,
-    cameras: [] as { yaw: number; pitch: number }[],
+    cameras: [] as Table3DCameraState[],
     contextLost: null as null | (() => void),
     anchors: [] as SeatAnchor[],
   };
@@ -479,6 +480,27 @@ describe("B 点击与拖动：只认同点短按", () => {
     window.dispatchEvent(new Event("blur"));
     await nextTick();
     expect(wrapper.find(".hud-peek").classes()).not.toContain("is-active");
+    wrapper.unmount();
+  });
+
+  it("从观战入座时不继承全景和偏航", async () => {
+    const wrapper = await ready();
+    await wrapper.find(".hud-overview").trigger("click");
+    expect(h.scene.cameras.at(-1)?.overview).toBe(true);
+    await wrapper.setProps({ model: makeModel({ mySeatIndex: null }) });
+    await wrapper.find("canvas").trigger("pointerdown", {
+      clientX: 100,
+      clientY: 100,
+      pointerId: 6,
+    });
+    await wrapper.find("canvas").trigger("pointermove", {
+      clientX: 180,
+      clientY: 100,
+      pointerId: 6,
+    });
+    expect(h.scene.cameras.at(-1)?.yaw).toBeGreaterThan(0);
+    await wrapper.setProps({ model: makeModel({ mySeatIndex: 2 }) });
+    expect(h.scene.cameras.at(-1)).toMatchObject({ overview: false, yaw: 0 });
     wrapper.unmount();
   });
 

@@ -1,5 +1,10 @@
 import * as THREE from "three";
-import { CAMERA_FOV, CAMERA_PITCH_BASE } from "./layout";
+import {
+  AVATAR_SETBACK,
+  CAMERA_FOV,
+  CAMERA_PITCH_BASE,
+  CAMERA_PITCH_PEEK,
+} from "./layout";
 import { tableFrame, yawScale } from "./camera";
 import { heroSeat } from "./model";
 import { cardBackTexture, cardFaceTexture, plateTexture } from "./artwork";
@@ -386,7 +391,7 @@ export function createTable3DScene(
     }
     camera.position.set(0, mix(frame.y, 1.095), mix(frame.z, 1.82));
     camera.rotation.set(
-      -mix(frame.pitch, 0.821) -
+      -mix(frame.pitch, CAMERA_PITCH_PEEK) -
         dip * 0.125 * (1 - close) * Math.max(0, 1 - 2 * Math.abs(yaw)),
       -yaw,
       0,
@@ -487,9 +492,9 @@ export function createTable3DScene(
       activeSeats.add(seat.seatIndex);
       const slot = getAvatarSlot(seat);
       slot.group.position.set(
-        x - Math.sin(rotationY) * 0.187,
+        x - Math.sin(rotationY) * AVATAR_SETBACK,
         0,
-        z - Math.cos(rotationY) * 0.187,
+        z - Math.cos(rotationY) * AVATAR_SETBACK,
       );
       slot.group.rotation.y = rotationY;
       slot.seat = seat;
@@ -955,12 +960,12 @@ export function createTable3DScene(
   function billboardPlates() {
     const compact = width < 125 * (model.maxPlayers - 1) || height < 440;
     const pixel = compact
-      ? Math.min(58, width / Math.max(1, model.maxPlayers - 1))
+      ? Math.min(58, (width * 0.86) / Math.max(1, model.maxPlayers - 1))
       : Math.min(
           148,
           width *
             (model.maxPlayers >= 7
-              ? 0.112
+              ? 0.85 / model.maxPlayers
               : model.maxPlayers >= 5
                 ? 0.18
                 : 0.29),

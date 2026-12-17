@@ -220,8 +220,8 @@
   container: desk / size;
   --desk-edge: clamp(8px, 1.5cqw, 22px);
 }
-.table-3d .mini-board.expanded {
-  display: flex;
+.table-3d .table-readout {
+  display: contents;
 }
 .table-3d.is-ready .table-3d-status {
   inset: 12px 0 auto;
@@ -312,7 +312,7 @@
   color: #74efd1;
 }
 .table-3d .mini-board {
-  display: none;
+  display: flex;
   position: absolute;
   bottom: calc(var(--dock) + 58px);
   left: 50%;
@@ -424,6 +424,24 @@
 .table-page.has-action-bar:has(.table-3d.is-ready) {
   --chat-offset: calc(var(--actionbar-h, 145px) + var(--dock));
 }
+/* 平视时牌面纵向缩短，宽屏把公共牌放在状态旁，避开手牌与看牌按钮。 */
+@container desk (width >= 940px) and (height >= 420px) {
+  .table-3d.is-ready .table-readout {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    z-index: 29;
+    pointer-events: none;
+  }
+  .table-3d.is-ready .table-readout :is(.mini-board, .table-3d-status) {
+    position: static;
+    transform: none;
+  }
+}
 @container desk (width < 940px) {
   .table-3d .hero-info {
     gap: 6px;
@@ -454,9 +472,6 @@
   }
   .table-3d .desk-info {
     right: 98px;
-  }
-  .table-3d .mini-board {
-    display: flex;
   }
   .table-3d .mini-board span {
     height: 32px;

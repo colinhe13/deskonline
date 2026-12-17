@@ -4,11 +4,13 @@ import type { SeatPose } from "./types";
 export const TABLE_HALF_A = 2.17;
 export const TABLE_HALF_B = 1.53;
 
-/** 相机：标准视点、视场角、初始下俯与看牌下俯（§3.2）。 */
+/** 入座视点、视场角与按住看牌时的俯角。 */
 export const CAMERA_FOV = 60;
-export const CAMERA_PITCH_BASE = (24 * Math.PI) / 180;
-export const CAMERA_PITCH_PEEK = (50 * Math.PI) / 180;
-export const CAMERA_DISTANCE = 2.42;
+export const CAMERA_PITCH_BASE = (10.5 * Math.PI) / 180;
+export const CAMERA_PITCH_PEEK = (47 * Math.PI) / 180;
+export const CAMERA_DISTANCE = 2.56;
+/** 人物相对桌沿的后移量，取景和摆放共用。 */
+export const AVATAR_SETBACK = 0.187;
 /** 初始左右各约 38°（§3.3-3）。 */
 export const CAMERA_YAW_LIMIT = (38 * Math.PI) / 180;
 
@@ -28,7 +30,7 @@ export function relativeSeatIndex(
 }
 
 /**
- * 沿椭圆排布并朝向桌心：x = -a·sin(θ)，z = b·cos(θ)，θ = 相对序号 × 2π / N。
+ * 沿椭圆排布并朝向桌心：x = -a·sin(θ)，z = b·cos(θ)。
  * 相对序号 0 位于正 Z（本人近端）。
  */
 export function seatPose(
@@ -38,11 +40,11 @@ export function seatPose(
   halfB: number = TABLE_HALF_B,
 ): SeatPose {
   const n = Math.max(1, Math.trunc(maxPlayers));
-  // 少人桌侧座向远端展开。七人以上让最近的两人留在前排，避免挡住邻座。
-  const angle = (2 * Math.PI * relativeIndex) / n;
-  const offsets = [0, 0, 0, 0, 0.49, 0.4, 0.32];
-  const spread = n < 7 ? offsets[n] : Math.cos(angle) > 0.58 ? 0 : 0.28;
-  const theta = angle + spread * Math.sin(angle);
+  // 四人及以上将对手沿远侧桌沿对称展开，给平视镜头留出近端视线。
+  // 间距只与容量有关，空位仍占位，三人及以下保留等分布局。
+  const step = (n <= 3 ? 2 * Math.PI : 4.2) / n;
+  const theta =
+    relativeIndex === 0 ? 0 : Math.PI + (relativeIndex - n / 2) * step;
   const x = -halfA * Math.sin(theta);
   const z = halfB * Math.cos(theta);
   // 本地 +Z 指向桌心：atan2(-x, -z)。

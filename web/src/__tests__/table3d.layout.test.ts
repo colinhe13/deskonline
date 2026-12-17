@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import {
+  AVATAR_SETBACK,
   CAMERA_PITCH_BASE,
   CAMERA_PITCH_PEEK,
   CAMERA_YAW_LIMIT,
@@ -93,7 +94,7 @@ describe("B 九座定位：(i - S + N) % N，不按在线人数重排", () => {
   });
 });
 
-describe("B 相机：左右各约 38°、回正约 200ms、看牌下俯 50°", () => {
+describe("B 相机：左右各约 38°、回正约 200ms、看牌下俯 47°", () => {
   it("拖动被限制在 ±38°", () => {
     expect(CAMERA_YAW_LIMIT).toBeCloseTo((38 * Math.PI) / 180, 6);
     expect(clampYaw(10)).toBeCloseTo(CAMERA_YAW_LIMIT, 9);
@@ -114,8 +115,24 @@ describe("B 相机：左右各约 38°、回正约 200ms、看牌下俯 50°", (
     expect(CAMERA_RESET_MS).toBe(200);
   });
 
-  // 方案 §3.2 记 21°/47°，按「牌面可读优先」上调为实测值 24°/50°（授权偏离，见返修单 T1）。
-  it("看牌只改本机下俯角：24° → 50°（方案 §3.2 记 21°/47°，按牌面可读优先上调），偏航不变", () => {
+  it("入座时保持人物眼高，桌型与窗口比例只影响取景范围", () => {
+    const reference = tableFrame(1710 / 1155, 9, false, 0);
+    expect(reference.y).toBeGreaterThanOrEqual(0.75);
+    expect(reference.y).toBeLessThanOrEqual(0.9);
+    expect(reference.pitch).toBeCloseTo((10.5 * Math.PI) / 180);
+    for (const aspect of [390 / 795, 1, 1710 / 1155, 1280 / 751, 2.3]) {
+      for (let count = 2; count <= 9; count++) {
+        const seated = tableFrame(aspect, count, false, 0);
+        expect(seated.y).toBe(reference.y);
+        expect(seated.pitch).toBe(cameraState(0, false).pitch);
+        const spectator = tableFrame(aspect, count, true, 0);
+        expect(spectator.y).toBeGreaterThan(seated.y);
+        expect(spectator.pitch).toBeGreaterThan(seated.pitch);
+      }
+    }
+  });
+
+  it("看牌时增加下俯角，偏航不变", () => {
     const base = cameraState(0.2, false);
     const peek = cameraState(0.2, true);
     expect(base.pitch).toBeCloseTo(CAMERA_PITCH_BASE, 9);
@@ -203,10 +220,12 @@ describe("牌桌取景", () => {
           s = Math.sin(frame.pitch);
         for (const { pose, relativeIndex } of seatPoses(count, 0)) {
           // 按相机俯角将座位视点投影到标准化画幅。
-          const x = pose.x - 0.187 * Math.sin(pose.rotationY);
+          const x = pose.x - AVATAR_SETBACK * Math.sin(pose.rotationY);
           const dz =
             frame.z -
-            (relativeIndex ? pose.z - 0.187 * Math.cos(pose.rotationY) : 1.19);
+            (relativeIndex
+              ? pose.z - AVATAR_SETBACK * Math.cos(pose.rotationY)
+              : 1.19);
           const dy = frame.y - (relativeIndex ? 0.783 : 0);
           const depth = c * dz + s * dy;
           expect(

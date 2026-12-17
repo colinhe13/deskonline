@@ -152,25 +152,27 @@
           行动中 · {{ acting.username }}
         </button>
       </div>
-      <div
-        class="mini-board"
-        :class="{ expanded: Math.abs(yaw) > 0.25 || peeking || overview }"
-        v-if="ready && !listing && model.communityCards.length"
-        aria-label="公共牌"
-      >
-        <span
-          v-for="card in model.communityCards"
-          :key="card.rank + card.suit"
-          :class="{ red: ['hearts', 'diamonds'].includes(card.suit) }"
-          >{{ card.rank }}{{ SUIT_SYMBOLS[card.suit] }}</span
+      <div class="table-readout">
+        <Table3DStatusBar
+          :phase="phase"
+          :pot="pot"
+          :small-blind="smallBlind"
+          :big-blind="bigBlind"
+        />
+        <div
+          class="mini-board"
+          :class="{ expanded: Math.abs(yaw) > 0.25 || peeking || overview }"
+          v-if="ready && !listing && model.communityCards.length"
+          aria-label="公共牌"
         >
+          <span
+            v-for="card in model.communityCards"
+            :key="card.rank + card.suit"
+            :class="{ red: ['hearts', 'diamonds'].includes(card.suit) }"
+            >{{ card.rank }}{{ SUIT_SYMBOLS[card.suit] }}</span
+          >
+        </div>
       </div>
-      <Table3DStatusBar
-        :phase="phase"
-        :pot="pot"
-        :small-blind="smallBlind"
-        :big-blind="bigBlind"
-      />
     </template>
     <p v-if="!ready" class="table-3d-loading" role="status">
       正在加载 3D 牌桌…
@@ -618,10 +620,14 @@ watch(
 watch(
   () => props.model.mySeatIndex,
   (next, prev) => {
-    // 同 handNumber 下换座/换人：视角所属的座位变了，看牌态必须立即失效。
+    // 换座或从观战入座后，从新座位平视，清除旧座位的看牌与转头状态。
     if (next !== prev) {
       closePreview();
-      stopPeek();
+      overview.value = false;
+      resetFrom = null;
+      yaw.value = 0;
+      releaseAllInput();
+      applyCamera();
     }
   },
 );
