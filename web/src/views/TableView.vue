@@ -39,6 +39,17 @@
           aria-label="商店"
           @click="showShop = true"
         >
+          <svg
+            class="shop-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M4 8h16l1 13H3L4 8Z M8 11V7a4 4 0 0 1 8 0v4" />
+          </svg>
           <span class="btn-label">商店</span>
         </button>
         <ThemeToggle class="header-secondary header-theme" />
@@ -968,7 +979,10 @@ function observeActionBar() {
   }
   if (typeof ResizeObserver !== "undefined") {
     actionBarObserver = new ResizeObserver((entries) => {
-      const height = entries[0]?.contentRect?.height ?? 0;
+      // 聊天入口须避开操作栏的内边距和安全区。
+      const height =
+        entries[0]?.borderBoxSize?.[0]?.blockSize ??
+        el.getBoundingClientRect().height;
       actionBarHeight.value = Math.round(height);
     });
     actionBarObserver.observe(el);
@@ -1370,6 +1384,9 @@ onUnmounted(() => {
   min-height: 44px;
   flex: 0 0 auto;
   border-radius: var(--radius-pill) !important;
+}
+.header-btn svg.shop-icon {
+  display: none;
 }
 .header-btn svg {
   width: 18px;

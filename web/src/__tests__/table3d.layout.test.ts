@@ -16,6 +16,8 @@ import {
   cameraState,
   clampYaw,
   resetYawAt,
+  tableFrame,
+  yawScale,
   yawAfterDrag,
   yawFromKey,
 } from "../table3d/camera";
@@ -154,11 +156,66 @@ describe("B 手势：超过 8 CSS 像素才算拖动", () => {
 
   it("命中测试按半径取最近座位，超出半径返回 null", () => {
     const anchors = [
-      { seatIndex: 3, x: 100, y: 100, radius: 40 },
+      {
+        seatIndex: 3,
+        x: 100,
+        y: 100,
+        radius: 40,
+        face: { x: 112, y: 200, radius: 32 },
+      },
       { seatIndex: 5, x: 180, y: 100, radius: 40 },
     ];
+    expect(hitSeatAnchor(anchors, { x: 115, y: 215 })).toBe(3);
     expect(hitSeatAnchor(anchors, { x: 110, y: 105 })).toBe(3);
     expect(hitSeatAnchor(anchors, { x: 175, y: 100 })).toBe(5);
     expect(hitSeatAnchor(anchors, { x: 300, y: 300 })).toBeNull();
+  });
+});
+
+describe("牌桌取景", () => {
+  it("普通拖动仅微调方位，满桌和小屏不会把短拖动放大成大幅转头", () => {
+    for (const width of [375, 768, 1280, 1920]) {
+      for (const count of [4, 6, 9]) {
+        const angle = yawAfterDrag(0, 100, width) * yawScale(count, false);
+        expect(angle).toBeGreaterThan(0.1);
+        expect(angle).toBeLessThan(0.25);
+        expect(
+          yawAfterDrag(yawAfterDrag(0, 100, width), -100, width),
+        ).toBeCloseTo(0);
+      }
+    }
+  });
+  it("常见横竖屏默认容纳对手头部轮廓和自己的牌背，全景提高视点", () => {
+    for (const aspect of [
+      390 / 795,
+      390 / 590,
+      1,
+      1.42,
+      1280 / 751,
+      16 / 9,
+      2.3,
+    ]) {
+      for (const count of [2, 3, 4, 5, 6, 7, 8, 9]) {
+        const frame = tableFrame(aspect, count, false, 0);
+        expect(tableFrame(aspect, count, false, 1).y).toBeGreaterThan(frame.y);
+        const tan = Math.tan((frame.fov * Math.PI) / 360);
+        const c = Math.cos(frame.pitch),
+          s = Math.sin(frame.pitch);
+        for (const { pose, relativeIndex } of seatPoses(count, 0)) {
+          // 按相机俯角将座位视点投影到标准化画幅。
+          const x = pose.x - 0.187 * Math.sin(pose.rotationY);
+          const dz =
+            frame.z -
+            (relativeIndex ? pose.z - 0.187 * Math.cos(pose.rotationY) : 1.19);
+          const dy = frame.y - (relativeIndex ? 0.783 : 0);
+          const depth = c * dz + s * dy;
+          expect(
+            (Math.abs(x) + 0.42) / (depth * tan * aspect),
+            [count, aspect, relativeIndex].join("/"),
+          ).toBeLessThan(1);
+          expect(Math.abs(s * dz - c * dy) / (depth * tan)).toBeLessThan(1);
+        }
+      }
+    }
   });
 });

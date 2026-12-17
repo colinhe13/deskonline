@@ -80,7 +80,7 @@
             :class="{ selected: selected === 'minRaise' }"
             @click="selectQuick('minRaise')"
           >
-            最小加注 ({{ minRaiseCommit }})
+            最小加注 <span>({{ minRaiseCommit }})</span>
           </button>
           <button
             v-if="showTwoPointFiveBb"
@@ -89,7 +89,7 @@
             :class="{ selected: selected === 'twoPointFiveBb' }"
             @click="selectQuick('twoPointFiveBb')"
           >
-            2.5BB ({{ twoPointFiveBbCommit }})
+            2.5BB <span>({{ twoPointFiveBbCommit }})</span>
           </button>
           <button
             v-if="showThreeBb"
@@ -98,7 +98,7 @@
             :class="{ selected: selected === 'threeBb' }"
             @click="selectQuick('threeBb')"
           >
-            3BB ({{ threeBbCommit }})
+            3BB <span>({{ threeBbCommit }})</span>
           </button>
           <button
             v-if="showFourBb"
@@ -107,7 +107,7 @@
             :class="{ selected: selected === 'fourBb' }"
             @click="selectQuick('fourBb')"
           >
-            4BB ({{ fourBbCommit }})
+            4BB <span>({{ fourBbCommit }})</span>
           </button>
           <button
             v-if="showMultTwoPointFive"
@@ -116,7 +116,7 @@
             :class="{ selected: selected === 'multTwoPointFive' }"
             @click="selectQuick('multTwoPointFive')"
           >
-            2.5倍 ({{ multTwoPointFiveCommit }})
+            2.5倍 <span>({{ multTwoPointFiveCommit }})</span>
           </button>
           <button
             v-if="showMultThree"
@@ -125,7 +125,7 @@
             :class="{ selected: selected === 'multThree' }"
             @click="selectQuick('multThree')"
           >
-            3倍 ({{ multThreeCommit }})
+            3倍 <span>({{ multThreeCommit }})</span>
           </button>
           <button
             v-if="showMultFour"
@@ -134,7 +134,7 @@
             :class="{ selected: selected === 'multFour' }"
             @click="selectQuick('multFour')"
           >
-            4倍 ({{ multFourCommit }})
+            4倍 <span>({{ multFourCommit }})</span>
           </button>
         </template>
         <template v-else>
@@ -145,7 +145,7 @@
             :class="{ selected: selected === 'third' }"
             @click="selectQuick('third')"
           >
-            1/3池 ({{ thirdCommit }})
+            1/3池 <span>({{ thirdCommit }})</span>
           </button>
           <button
             v-if="showHalfPot"
@@ -154,7 +154,7 @@
             :class="{ selected: selected === 'half' }"
             @click="selectQuick('half')"
           >
-            1/2池 ({{ halfCommit }})
+            1/2池 <span>({{ halfCommit }})</span>
           </button>
           <button
             v-if="showTwoThirdsPot"
@@ -163,7 +163,7 @@
             :class="{ selected: selected === 'twoThirds' }"
             @click="selectQuick('twoThirds')"
           >
-            2/3池 ({{ twoThirdsCommit }})
+            2/3池 <span>({{ twoThirdsCommit }})</span>
           </button>
           <button
             v-if="showPotSize"
@@ -172,7 +172,7 @@
             :class="{ selected: selected === 'pot' }"
             @click="selectQuick('pot')"
           >
-            满池 ({{ potCommit }})
+            满池 <span>({{ potCommit }})</span>
           </button>
           <button
             v-if="showOverbet"
@@ -181,7 +181,7 @@
             :class="{ selected: selected === 'overbet' }"
             @click="selectQuick('overbet')"
           >
-            1.5倍池 ({{ overbetCommit }})
+            1.5倍池 <span>({{ overbetCommit }})</span>
           </button>
         </template>
         <button
@@ -191,7 +191,7 @@
           :class="{ selected: selected === 'allin' }"
           @click="selectQuick('allin')"
         >
-          全下 ({{ chips }})
+          全下 <span>({{ chips }})</span>
         </button>
       </div>
       <div class="raise-control">

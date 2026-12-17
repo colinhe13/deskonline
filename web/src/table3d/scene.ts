@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { CAMERA_FOV, CAMERA_PITCH_BASE } from "./layout";
-import { yawScale } from "./camera";
+import { tableFrame, yawScale } from "./camera";
 import { heroSeat } from "./model";
 import { cardBackTexture, cardFaceTexture, plateTexture } from "./artwork";
 import { mesh, oval, finish, cylinder, buildLounge } from "./lounge";
@@ -101,7 +101,7 @@ export function createTable3DScene(
   scene.background = new THREE.Color(0x19182b);
   const camera = new THREE.PerspectiveCamera(CAMERA_FOV, 16 / 9, 0.025, 40);
   camera.rotation.order = "YXZ";
-  scene.add(new THREE.HemisphereLight(0xfff3ff, 0xffb1aa, 1.37));
+  scene.add(new THREE.HemisphereLight(0xfff3ff, 0xffd6ac, 1.65));
   function sun(
     color: number,
     intensity: number,
@@ -227,14 +227,20 @@ export function createTable3DScene(
   }
   const heroSurfaces: THREE.Mesh<THREE.PlaneGeometry>[] = [];
   const seatAnchors: { seatIndex: number; anchor: THREE.Object3D }[] = [];
-  const visiblePlates: { seatIndex: number; plate: THREE.Mesh }[] = [];
+  const visiblePlates: {
+    seatIndex: number;
+    plate: THREE.Mesh;
+    anchor: THREE.Object3D;
+    map: THREE.CanvasTexture;
+  }[] = [];
   let renderedReservedRings = 0;
   let disposed = false,
     model = options.model;
   let cameraState: Table3DCameraState = { yaw: 0, pitch: CAMERA_PITCH_BASE };
   const reduced =
     window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
-  let dip = 0;
+  let dip = 0,
+    overview = 0;
   let peek = 0,
     previousFrame = performance.now(),
     height = 720,
@@ -356,31 +362,35 @@ export function createTable3DScene(
     }
   }
 
-  // 第一人称转头只绕眼睛偏航。牌与人物始终锁定在桌面坐标。
+  // 拖动只改变朝向。按住看牌时使用独立近景，松开后恢复原来的取景和方位。
   function refreshCamera() {
-    const narrow = Math.max(0, 1.46 - camera.aspect);
+    const spectator = model.mySeatIndex === null;
+    const frame = tableFrame(
+      camera.aspect,
+      model.maxPlayers,
+      spectator,
+      overview,
+    );
+    const close = smooth(peek);
     const yaw =
-      cameraState.yaw *
-      yawScale(model.maxPlayers, model.mySeatIndex === null) *
-      (1 - peek);
-    if (model.mySeatIndex === null) {
-      camera.position.set(0, 2.96, 3.16 + narrow * 1.9);
-      camera.lookAt(0, 0.15, 0);
-      camera.rotateY(-yaw);
-    } else {
-      camera.position.set(
-        0.19 * Math.sin(yaw),
-        1.15 - 0.055 * peek,
-        1.82 + 0.48 * narrow * (1 - peek),
-      );
-      camera.rotation.set(
-        -0.355 -
-          0.466 * peek -
-          dip * 0.31 * (1 - peek) * Math.max(0, 1 - 2 * Math.abs(yaw)),
-        -yaw,
-        0,
-      );
+      cameraState.yaw * yawScale(model.maxPlayers, spectator) * (1 - close);
+    const mix = (base: number, target: number) =>
+      base + (target - base) * close;
+    const fov = mix(
+      Math.max(frame.fov, height < 420 ? 68 : 0),
+      Math.min(78, CAMERA_FOV + Math.max(0, 1 - camera.aspect) * 30),
+    );
+    if (camera.fov !== fov) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
     }
+    camera.position.set(0, mix(frame.y, 1.095), mix(frame.z, 1.82));
+    camera.rotation.set(
+      -mix(frame.pitch, 0.821) -
+        dip * 0.125 * (1 - close) * Math.max(0, 1 - 2 * Math.abs(yaw)),
+      -yaw,
+      0,
+    );
     camera.updateMatrixWorld();
   }
 
@@ -448,10 +458,11 @@ export function createTable3DScene(
       // 投影锚点即点击区域，空座用实际圆环中心。
       const anchor = new THREE.Object3D();
       anchor.name = "seat-anchor-" + seat.seatIndex;
+      const near = z > 0.82;
       anchor.position.set(
         0,
-        seat.userId ? 0.294 : 0.01,
-        seat.userId ? 0.16 : 0.26,
+        seat.userId ? (near ? 0.025 : 1.51) : 0.01,
+        seat.userId ? (near ? -0.35 : -0.14) : 0.26,
       );
       group.add(anchor);
       seatAnchors.push({ seatIndex: seat.seatIndex, anchor });
@@ -483,7 +494,20 @@ export function createTable3DScene(
       slot.group.rotation.y = rotationY;
       slot.seat = seat;
       dress(slot);
-      oval(group, finish(0x231a2a), 0, 0.15, -0.455, 0.51, 0.59, 0.14);
+      const upholstery = finish(0x2b2236);
+      oval(group, upholstery, 0, 0.11, -0.475, 0.47, 0.58, 0.135);
+      oval(group, upholstery, 0, -0.305, -0.224, 0.464, 0.134, 0.427);
+      cylinder(
+        group,
+        finish(0x49384a, 0.38, 0.35),
+        0,
+        -0.615,
+        -0.24,
+        0.171,
+        0.48,
+        0.24,
+      );
+      stacks.shadow(group, 0, -0.24, 1.57, 1.3).position.y = -0.854;
       stacks.shadow(group, 0, 0.17, 0.97, 0.55);
       const old = prev?.seats.find(
         (s) => s.userId === seat.userId && s.seatIndex === seat.seatIndex,
@@ -531,11 +555,12 @@ export function createTable3DScene(
             slot.foldProgress = t;
           });
       }
+      const map = trackRound(plateTexture(seat));
       const plate = mesh(
         plateGroup,
         new THREE.PlaneGeometry(),
         new THREE.MeshBasicMaterial({
-          map: trackRound(plateTexture(seat)),
+          map,
           transparent: true,
           depthTest: false,
           depthWrite: false,
@@ -547,7 +572,7 @@ export function createTable3DScene(
       plate.name = "nameplate";
       plate.renderOrder = 10;
       anchor.getWorldPosition(plate.position);
-      visiblePlates.push({ seatIndex: seat.seatIndex, plate });
+      visiblePlates.push({ seatIndex: seat.seatIndex, plate, anchor, map });
     }
     for (const [seatIndex, slot] of avatarSlots)
       if (slot !== fitting && !activeSeats.has(seatIndex)) {
@@ -808,17 +833,13 @@ export function createTable3DScene(
     heroSurfaces.length = 0;
     for (const [i, card] of model.communityCards.entries()) {
       const obj = cardMesh(card);
-      obj.position.set((i - 2) * 0.253, 0.008, 0.099);
+      obj.scale.setScalar(1.21);
+      obj.position.set((i - 2) * 0.286, 0.008, 0.099);
       community.add(obj);
-      const shadow = stacks.shadow(
-        community,
-        obj.position.x,
-        0.11,
-        0.31,
-        0.405,
-      );
+      const shadow = stacks.shadow(community, obj.position.x, 0.11, 0.36, 0.47);
       if (prev && i >= prev.communityCards.length) {
         const back = cardMesh(undefined, true);
+        back.scale.copy(obj.scale);
         community.add(back);
         motions.push((elapsed) => {
           const t = smooth(
@@ -912,7 +933,7 @@ export function createTable3DScene(
     clearGroup(watchBand);
     const watch = hero?.equippedItems?.find((i) => i.slot === "wrist");
     if (watch && !hero?.isBroke) {
-      const prop = wearable(watch);
+      const prop = wearable(watch, "first-person");
       prop.position.set(0, 0.132, 0.211);
       watchBand.add(prop);
     }
@@ -932,18 +953,42 @@ export function createTable3DScene(
   }
   // 让名牌平行于画面并按 CSS 像素定宽，距离变化不会把文字缩成一条线。
   function billboardPlates() {
-    const pixel = Math.min(
-      width < 600 ? 116 : 155,
-      width * 0.32,
-      Math.max(90, height * (model.maxPlayers >= 7 ? 0.219 : 0.32)),
-    );
-    const pos = new THREE.Vector3();
-    for (const { plate } of visiblePlates) {
-      pos.copy(plate.position).applyMatrix4(camera.matrixWorldInverse);
-      const w =
-        (pixel * 2 * -pos.z * Math.tan((camera.fov * Math.PI) / 360)) / height;
-      plate.visible = pos.z < -0.1 && peek < 0.36;
-      plate.scale.set(w, (w * 232) / 640, 1);
+    const compact = width < 125 * (model.maxPlayers - 1) || height < 440;
+    const pixel = compact
+      ? Math.min(58, width / Math.max(1, model.maxPlayers - 1))
+      : Math.min(
+          148,
+          width *
+            (model.maxPlayers >= 7
+              ? 0.112
+              : model.maxPlayers >= 5
+                ? 0.18
+                : 0.29),
+          height * 0.22,
+        );
+    const ratio = compact ? 120 / 312 : 232 / 640;
+    const unit = (2 * Math.tan((camera.fov * Math.PI) / 360)) / height;
+    for (const { plate, anchor, map } of visiblePlates) {
+      map.repeat.set(compact ? 312 / 640 : 1, compact ? 120 / 360 : 232 / 360);
+      map.offset.y = compact ? 0 : 128 / 360;
+      anchor.getWorldPosition(plate.position);
+      const pos = plate.position.applyMatrix4(camera.matrixWorldInverse);
+      const scale = -pos.z * unit;
+      plate.visible =
+        pos.z < -0.1 && peek < 0.36 && Math.abs(pos.x) < (width * scale) / 2;
+      // 仅对画面内的座位做边缘留白，转出画面的玩家随镜头消失。
+      if (plate.visible) {
+        const bound = Math.max(0, (width - pixel) / 2 - 4) * scale;
+        pos.x = THREE.MathUtils.clamp(pos.x, -bound, bound);
+        const top =
+          height < 420 ? (width < 460 ? 67 : 42) : width < 768 ? 94 : 58;
+        pos.y = Math.min(
+          pos.y,
+          (height / 2 - top - (pixel * ratio) / 2) * scale,
+        );
+      }
+      pos.applyMatrix4(camera.matrixWorld);
+      plate.scale.set(pixel * scale, pixel * scale * ratio, 1);
       plate.quaternion.copy(camera.quaternion);
     }
   }
@@ -959,6 +1004,14 @@ export function createTable3DScene(
       : reduced
         ? 0
         : Math.max(0, peek - (now - previousFrame) / 200);
+    const target = cameraState.overview ? 1 : 0;
+    if (overview !== target) {
+      const step = reduced ? 1 : Math.min(1, (now - previousFrame) / 310);
+      overview = target
+        ? Math.min(1, overview + step)
+        : Math.max(0, overview - step);
+      refreshCamera();
+    }
     previousFrame = now;
     if (prior !== peek || (hold && !heroSurfaces[0].visible)) {
       for (const front of heroSurfaces)
@@ -1022,13 +1075,40 @@ export function createTable3DScene(
       if (rect.width <= 0 || rect.height <= 0) return [];
       const vector = new THREE.Vector3();
       return seatAnchors.map((entry) => {
-        entry.anchor.getWorldPosition(vector);
+        const label = visiblePlates.find(
+          (p) => p.seatIndex === entry.seatIndex,
+        );
+        // 名签移到头顶后，脸部保留独立的点击区。只在点击时做投影。
+        const avatar = avatarSlots.get(entry.seatIndex);
+        let face: SeatAnchor["face"];
+        if (avatar && !fitting && peek < 0.36) {
+          vector
+            .set(0, 0.79, 0)
+            .applyMatrix4(avatar.group.matrixWorld)
+            .applyMatrix4(camera.matrixWorldInverse);
+          const depth = -vector.z;
+          vector.applyMatrix4(camera.projectionMatrix);
+          if (vector.z >= -1 && vector.z <= 1) {
+            const radius =
+              (0.32 * rect.height * camera.projectionMatrix.elements[5]) /
+              (2 * depth);
+            face = {
+              x: ((vector.x + 1) * rect.width) / 2,
+              y: ((1 - vector.y) * rect.height) / 2,
+              radius: Math.max(18, radius),
+            };
+          }
+        }
+        (label?.plate.visible ? label.plate : entry.anchor).getWorldPosition(
+          vector,
+        );
         vector.project(camera);
         return {
           seatIndex: entry.seatIndex,
           x: ((vector.x + 1) / 2) * rect.width,
           y: ((1 - vector.y) / 2) * rect.height,
           radius: 46,
+          face,
         };
       });
     },
@@ -1042,11 +1122,6 @@ export function createTable3DScene(
       );
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
-      // 窄屏（竖屏）加大竖直视角，避免左右玩家被裁出画面。
-      camera.fov =
-        camera.aspect >= 1
-          ? CAMERA_FOV
-          : Math.min(76, CAMERA_FOV + (1 - camera.aspect) * 26);
       camera.updateProjectionMatrix();
       refreshCamera();
     },

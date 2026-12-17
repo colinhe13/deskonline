@@ -109,9 +109,9 @@ if (!economy.catalog.length) void economy.fetchCatalog();
   padding: clamp(14px, 2.3vw, 36px);
   z-index: 32;
   color: #fff6e8;
-  background: #181729f5;
+  background: var(--desk-panel, #152334f5);
   border: 1px solid #fff3;
-  border-radius: 26px;
+  border-radius: 18px;
   box-shadow: 0 18px 48px #0b0a2344;
 }
 header,
@@ -131,14 +131,14 @@ h2 {
   font-size: clamp(20px, 2.1vw, 32px);
 }
 small {
-  color: #ffcf74;
+  color: var(--desk-gold, #ffcf74);
 }
 button {
-  background: #38344c;
+  background: #26374a;
   border: 1px solid #ffffff28;
   color: #fff6e8;
   cursor: pointer;
-  border-radius: 14px;
+  border-radius: 10px;
   min-height: 42px;
   padding: 6px 12px;
   font-size: 13px;

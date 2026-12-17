@@ -78,12 +78,14 @@ export interface SeatAnchor {
   x: number;
   y: number;
   radius: number;
+  face?: { x: number; y: number; radius: number };
 }
 
 export type Table3DFailureReason =
   "import-failed" | "no-webgl" | "context-lost" | "timeout" | "init-failed";
 
 export interface Table3DCameraState {
+  overview?: boolean;
   /** 水平转头（弧度，0 为回正，右转为正）。 */
   yaw: number;
   /** 下俯角（弧度）。 */

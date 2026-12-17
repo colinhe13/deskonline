@@ -1,3 +1,4 @@
+import type { SeatAnchor } from "./types";
 /**
  * 指针手势判定：只有“同一点按下—抬起且始终没超过阈值”才算点击。
  * 拖动一旦超过阈值就不可回退成点击（避免拖过按钮松手误触）。
@@ -96,15 +97,17 @@ export class Table3DGesture {
 
 /** 命中测试：取按下点最近的座位锚点，超出半径不算命中。 */
 export function hitSeatAnchor(
-  anchors: { seatIndex: number; x: number; y: number; radius: number }[],
+  anchors: SeatAnchor[],
   point: { x: number; y: number },
 ): number | null {
   let best: { seatIndex: number; distance: number } | null = null;
   for (const anchor of anchors) {
-    const distance = Math.hypot(anchor.x - point.x, anchor.y - point.y);
-    if (distance > Math.max(anchor.radius, 1)) continue;
-    if (!best || distance < best.distance) {
-      best = { seatIndex: anchor.seatIndex, distance };
+    for (const target of [anchor, anchor.face]) {
+      if (!target) continue;
+      const distance = Math.hypot(target.x - point.x, target.y - point.y);
+      if (distance > Math.max(target.radius, 1)) continue;
+      if (!best || distance < best.distance)
+        best = { seatIndex: anchor.seatIndex, distance };
     }
   }
   return best ? best.seatIndex : null;

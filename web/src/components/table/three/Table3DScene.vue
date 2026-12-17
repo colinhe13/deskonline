@@ -19,6 +19,9 @@
     <template v-else>
       <Table3DToolbar
         :ready="ready"
+        :overview="overview"
+        :seated="!!hero"
+        @overview="toggleOverview"
         :peeking="peeking"
         :can-peek="canPeek"
         @reset="resetView"
@@ -32,7 +35,13 @@
           :aria-expanded="listing"
           @click="toggleSeats"
         >
-          全桌 {{ occupied }}/{{ model.maxPlayers }}
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="9" cy="8" r="3.5" />
+            <path
+              d="M2 20v-2a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v2M16 5a3 3 0 0 1 0 6m2 3q4 1 4 6"
+            />
+          </svg>
+          座位 {{ occupied }}/{{ model.maxPlayers }}
         </button>
       </Table3DToolbar>
       <section v-if="listing" class="roster" aria-label="全桌座位">
@@ -142,20 +151,19 @@
         >
           行动中 · {{ acting.username }}
         </button>
-        <div
-          class="mini-board"
-          v-if="
-            model.communityCards.length && (Math.abs(yaw) > 0.25 || peeking)
-          "
-          aria-label="公共牌"
+      </div>
+      <div
+        class="mini-board"
+        :class="{ expanded: Math.abs(yaw) > 0.25 || peeking || overview }"
+        v-if="ready && !listing && model.communityCards.length"
+        aria-label="公共牌"
+      >
+        <span
+          v-for="card in model.communityCards"
+          :key="card.rank + card.suit"
+          :class="{ red: ['hearts', 'diamonds'].includes(card.suit) }"
+          >{{ card.rank }}{{ SUIT_SYMBOLS[card.suit] }}</span
         >
-          <span
-            v-for="card in model.communityCards"
-            :key="card.rank + card.suit"
-            :class="{ red: ['hearts', 'diamonds'].includes(card.suit) }"
-            >{{ card.rank }}{{ SUIT_SYMBOLS[card.suit] }}</span
-          >
-        </div>
       </div>
       <Table3DStatusBar
         :phase="phase"
@@ -183,6 +191,7 @@ import {
   clampYaw,
   yawAfterDrag,
   yawScale,
+  tableFrame,
   cameraState,
   resetYawAt,
   CAMERA_RESET_MS,
@@ -237,6 +246,7 @@ const canvasEl = ref<HTMLCanvasElement | null>(null);
 const ready = ref(false);
 const peeking = ref(false);
 const yaw = ref(0);
+const overview = ref(false);
 
 const listing = ref(false);
 const fitting = ref(false);
@@ -280,8 +290,12 @@ function lookAtSeat(seat: Table3DSeat) {
   const aspect = canvas
     ? canvas.clientWidth / Math.max(1, canvas.clientHeight)
     : 1.6;
-  const narrow = Math.max(0, 1.46 - aspect);
-  const cameraZ = hero.value ? 1.82 + 0.48 * narrow : 3.16 + 1.9 * narrow;
+  const { z: cameraZ } = tableFrame(
+    aspect,
+    props.model.maxPlayers,
+    !hero.value,
+    Number(overview.value),
+  );
   const angle = Math.atan2(seat.pose.x, cameraZ - seat.pose.z);
   moveTo(clampYaw(angle / yawScale(props.model.maxPlayers, !hero.value)));
 }
@@ -302,7 +316,10 @@ let lastHandNumber = props.model.handNumber;
 const RESIZE_EVENTS = ["resize", "orientationchange"] as const;
 
 function applyCamera(): void {
-  scene?.setCamera(cameraState(yaw.value, peeking.value));
+  scene?.setCamera({
+    ...cameraState(yaw.value, peeking.value),
+    overview: overview.value,
+  });
 }
 
 function releaseCapture(): void {
@@ -334,6 +351,13 @@ function startPeek(): void {
 function stopPeek(): void {
   if (!peeking.value) return;
   peeking.value = false;
+  applyCamera();
+}
+
+function toggleOverview() {
+  overview.value = !overview.value;
+  listing.value = false;
+  resetView();
   applyCamera();
 }
 
@@ -423,7 +447,11 @@ function onPointerMove(event: PointerEvent): void {
   if (!ready.value) return;
   const step = gesture.move(canvasPoint(event));
   if (!step.dragging || step.deltaX === 0) return;
-  yaw.value = yawAfterDrag(yaw.value, step.deltaX);
+  yaw.value = yawAfterDrag(
+    yaw.value,
+    step.deltaX,
+    canvasEl.value?.clientWidth || 960,
+  );
   applyCamera();
 }
 

@@ -62,7 +62,10 @@ export function tableItem(item: Item) {
   return prop;
 }
 // 道具保持商店模型，按新骨架的头围、肩宽和腕围校准。
-export function wearable(item: Item) {
+export function wearable(
+  item: Item,
+  view: "avatar" | "first-person" = "avatar",
+) {
   const prop = createItemPropMesh(item.itemId, "worn");
   prop.userData.worn = true;
   switch (item.slot) {
@@ -73,10 +76,10 @@ export function wearable(item: Item) {
       prop.scale.set(1.97, item.itemId === "eyewear_gold" ? 2.8 : 2, 2);
       break;
     case "outerwear":
-      prop.scale.setScalar(1.39);
+      prop.scale.setScalar(item.itemId === "outerwear_cashmere" ? 1.04 : 1.2);
       break;
     case "wrist": {
-      prop.scale.setScalar(1.86);
+      prop.scale.setScalar(view === "avatar" ? 1.15 : 1.86);
       // 表带环绕手腕，表盘朝上并略偏向镜头。
       const band = prop.getObjectByName("watch-band");
       if (band) {
@@ -116,7 +119,9 @@ export function dress(slot: AvatarMotion) {
   slot.signature = signature;
   const root = slot.lease.root;
   const added: T.Group[] = [];
-  const head = root.getObjectByName("head"),
+  const torso = root.getObjectByName("torso"),
+    upperArm = root.getObjectByName("shoulder_L"),
+    head = root.getObjectByName("head"),
     elbow = root.getObjectByName("elbow_L"),
     wrist = root.getObjectByName("wrist_L");
   // 手掌贴近桌毡，肘部仍由桌沿支撑。绝对位移避免切换装备后累加。
@@ -151,6 +156,8 @@ export function dress(slot: AvatarMotion) {
       const m = o.material;
       const look = looks[seat.seatIndex];
       if (look && m instanceof T.MeshStandardMaterial) {
+        if (m.name === "glint")
+          m.color.setHex([0x60b6a1, 0xd89659, 0x89aee2][seat.seatIndex % 3]);
         if (m.name === "skin") m.color.setHex(look.skin);
         if (m.name === "skin_dark")
           m.color.setHex(look.skin).multiplyScalar(0.66);
@@ -176,7 +183,35 @@ export function dress(slot: AvatarMotion) {
     const style = new T.Group();
     const hair = finish(looks[seat.seatIndex].hair);
     if (seat.seatIndex === 4 || seat.seatIndex === 8) {
-      oval(style, hair, 0.095, 0.387, -0.12, 0.17, 0.16, 0.18);
+      const twin = seat.seatIndex === 8;
+      const ribbon = finish(twin ? 0xe5a2c6 : 0xffd483);
+      if (!twin) oval(style, hair, 0.095, 0.379, -0.12, 0.162, 0.16, 0.18);
+      for (const side of [-1, 1]) {
+        if (twin) {
+          oval(
+            style,
+            hair,
+            side * 0.356,
+            -0.057,
+            -0.2,
+            0.108,
+            0.224,
+            0.108,
+          ).rotation.z = 0.27 * side;
+          oval(style, ribbon, side * 0.326, 0.071, -0.18, 0.102, 0.04, 0.103);
+        } else {
+          oval(
+            style,
+            ribbon,
+            side * 0.248,
+            0.17,
+            0.269,
+            0.052,
+            0.014,
+            0.014,
+          ).rotation.z = side * 0.42;
+        }
+      }
       for (const side of [-1, 1])
         oval(style, hair, side * 0.338, 0.015, -0.052, 0.082, 0.237, 0.147);
     } else {
@@ -190,30 +225,29 @@ export function dress(slot: AvatarMotion) {
           0.118,
           0.138,
           0.154,
-        );
+        ).rotation.z = seat.seatIndex === 7 ? -0.65 : 0.26;
+      if (seat.seatIndex === 7)
+        oval(style, hair, -0.19, 0.276, -0.23, 0.158, 0.206, 0.161).rotation.z =
+          0.42;
     }
     head.add(style);
     added.push(style);
   }
   for (const item of items) {
     const parent =
-      item.slot === "outerwear"
-        ? root.getObjectByName("torso")
-        : item.slot === "wrist"
-          ? wrist
-          : head;
+      item.slot === "outerwear" ? torso : item.slot === "wrist" ? wrist : head;
     if (!parent || item.slot === "card_guard") continue;
     const prop = wearable(item);
     if (item.slot === "outerwear")
       prop.position.set(
         0,
         item.itemId === "outerwear_cashmere" ? 0.282 : 0.207,
-        0.193,
+        item.itemId === "outerwear_cashmere" ? 0.052 : 0.157,
       );
     if (item.slot === "headwear")
       prop.position.set(0, seat.seatIndex === 1 ? 0.36 : 0.298, -0.01);
     if (item.slot === "eyewear") prop.position.set(0, -0.033, 0.362);
-    if (item.slot === "wrist") prop.position.set(0, 0.107, 0.048);
+    if (item.slot === "wrist") prop.position.set(0.007, 0.069, -0.012);
     parent.add(prop);
     added.push(prop);
   }
@@ -228,12 +262,13 @@ export function dress(slot: AvatarMotion) {
     const beat = time + current.seatIndex * 1.37;
     if (head) {
       head.rotation.x =
-        0.104 +
+        0.055 +
         (current.isBroke ? 0.19 : current.folded ? 0.126 : 0) +
         Math.sin(beat * 2.2) * 0.028 +
         slot.reach * 0.36;
       head.rotation.y =
-        Math.sin(beat * 0.92) * 0.092 + Math.sign(current.pose.x) * 0.287;
+        Math.sin(beat * 0.92) * 0.092 +
+        Math.sign(current.pose.x) * (current.pose.z > 0.8 ? 0.51 : 0.287);
       head.rotation.z = 0.037 * Math.sin(beat * 1.47);
     }
     for (const eye of eyes)
@@ -241,15 +276,17 @@ export function dress(slot: AvatarMotion) {
         eye.scale.y =
           1 - 0.963 * Math.pow(Math.max(0, Math.cos(beat * 1.94)), 110);
     const extension = slot.reach + 0.26 * Math.sin(Math.PI * slot.foldProgress);
-    // 袖口随前臂伸展，手掌抵消父骨骼缩放，保持指长不变。
-    const stretch = 1 + extension * 2.65;
+    // 推筹时上身和肩膀一同前探，手腕抵消父骨骼缩放，保持手指和表盘的长度。
+    if (torso) torso.position.z = extension * 0.18;
+    if (upperArm) upperArm.position.z = 0.127 + extension * 0.1;
+    const stretch = 1 + extension * 3.25;
     if (wrist) {
       wrist.scale.z = 1 / stretch;
       wrist.rotation.x = -slot.tap * 0.39;
     }
     if (elbow) {
       elbow.scale.z = stretch;
-      elbow.position.z = 0.084 + extension * 0.467;
+      elbow.position.z = 0.084 + extension * 0.06;
       elbow.rotation.x = -0.09 * extension;
     }
   };

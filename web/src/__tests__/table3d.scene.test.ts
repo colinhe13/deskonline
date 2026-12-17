@@ -438,8 +438,21 @@ describe("B 点击与拖动：只认同点短按", () => {
     wrapper.unmount();
   });
 
-  // 实值 24° ↔ 50°；方案 §3.2 记 21°/47°，按「牌面可读优先」上调（授权偏离）。
-  it("按住看牌只改相机，松开恢复 24°（方案记 21°，按牌面可读优先上调）；不写任何消息", async () => {
+  it("全景看牌后保留全景，再次切换恢复默认视角", async () => {
+    const wrapper = await ready();
+    const wide = wrapper.find(".hud-overview");
+    await wide.trigger("click");
+    expect(wide.attributes("aria-pressed")).toBe("true");
+    const peek = wrapper.find(".hud-peek");
+    await peek.trigger("pointerdown");
+    expect(h.scene.cameras.at(-1)).toMatchObject({ overview: true });
+    await peek.trigger("pointerup");
+    expect(h.scene.cameras.at(-1)).toMatchObject({ overview: true });
+    await wide.trigger("click");
+    expect(h.scene.cameras.at(-1)).toMatchObject({ overview: false });
+    wrapper.unmount();
+  });
+  it("按住看牌只改相机，松开恢复默认取景，不写任何消息", async () => {
     const wrapper = await ready();
     const peekButton = wrapper.find(".hud-peek");
     await peekButton.trigger("pointerdown");
@@ -503,7 +516,7 @@ describe("B 点击与拖动：只认同点短按", () => {
       clientY: 100,
       pointerId: 6,
     });
-    expect(h.scene.cameras.at(-1)?.yaw).toBeGreaterThan(0.2);
+    expect(h.scene.cameras.at(-1)?.yaw).toBeCloseTo(0.112, 3);
 
     await wrapper.find(".hud-reset").trigger("click");
     await new Promise((resolve) => setTimeout(resolve, 260));

@@ -10,8 +10,13 @@ export function playerHand(side: 1 | -1) {
     nail = finish(0xffcfb6);
   oval(p, skin, 0, 0.007, 0.023, 0.109, 0.071, 0.139);
   oval(p, skin, 0, 0, 0.189, 0.093, 0.062, 0.151);
-  oval(p, coat, side * 0.044, -0.019, 0.56, 0.156, 0.144, 0.41);
-  cylinder(p, cuff, 0.009 * side, 0.001, 0.226, 0.124, 0.087).rotation.x =
+  cylinder(p, coat, side * 0.04, -0.01, 0.64, 0.131, 0.81, 0.103).rotation.set(
+    Math.PI / 2,
+    0,
+    -side * 0.07,
+    "YXZ",
+  );
+  cylinder(p, cuff, 0.009 * side, 0.001, 0.226, 0.112, 0.087).rotation.x =
     Math.PI / 2;
   cylinder(p, gold, 0.009 * side, 0, 0.17, 0.104, 0.018).rotation.x =
     Math.PI / 2;

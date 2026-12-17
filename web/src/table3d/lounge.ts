@@ -67,14 +67,14 @@ export function buildLounge(root: T.Group, textures: T.Texture[]) {
     const p = new T.Group();
     p.rotation.y = (i * Math.PI * 2) / 13;
     root.add(p);
-    mesh(p, new T.BoxGeometry(0.094, 5, 0.14), dark, 0, 1, -4.6);
-    mesh(p, new T.BoxGeometry(0.014, 5, 0.04), gold, 0.052, 1, -4.55);
+    mesh(p, new T.BoxGeometry(0.094, 12, 0.14), dark, 0, 1, -4.6);
+    mesh(p, new T.BoxGeometry(0.014, 12, 0.04), gold, 0.052, 1, -4.55);
     mesh(p, new T.BoxGeometry(2.34, 1.5, 0.2), wall, 0, -0.47, -4.55);
     mesh(p, new T.BoxGeometry(2.34, 0.026, 0.24), gold, 0, 0.28, -4.55);
     if (Math.abs(i) > 4) continue;
     if (i % 2) {
       const y = 1.51 + 0.08 * Math.cos(i * 4);
-      cylinder(p, dark, 0.23, 3, -3.42, 0.012, 2.91);
+      cylinder(p, dark, 0.23, 4.7, -3.42, 0.012, 6.3);
       cylinder(p, gold, 0.23, y + 0.17, -3.42, 0.063, 0.23);
       oval(p, globe, 0.23, y, -3.42, 0.173, 0.165, 0.173);
       cylinder(p, dark, 0.23, y + 0.08, -3.42, 0.12, 0.14, 0.24);
@@ -99,6 +99,8 @@ export function buildLounge(root: T.Group, textures: T.Texture[]) {
   }
   mesh(root, new T.CircleGeometry(7, 60), wall, 0, -0.86, 0).rotation.x =
     -Math.PI / 2;
+  cylinder(root, dark, 0, -0.548, 0, 1, 0.58, 0.85).scale.set(1.94, 1, 1.42);
+  cylinder(root, gold, 0, -0.313, 0, 1, 0.023).scale.set(1.99, 1, 1.46);
   const cloth = mesh(
     root,
     new T.CircleGeometry(1, 144),

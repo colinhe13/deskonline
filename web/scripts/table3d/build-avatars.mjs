@@ -315,28 +315,38 @@ function torus({
   return geo;
 }
 
-/** 两点之间的胶囊状肢体（沿线段方向的椭球）。 */
-function limb(
-  p0,
-  p1,
-  { rx = 0.07, rz = rx, overhang = 0.035, segU = 10, segV = 7 } = {},
-) {
-  const dir = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
-  const len = Math.hypot(...dir);
-  const center = [
-    (p0[0] + p1[0]) / 2,
-    (p0[1] + p1[1]) / 2,
-    (p0[2] + p1[2]) / 2,
-  ];
-  return ellipsoid({
-    rx,
-    ry: len / 2 + overhang,
-    rz,
-    center,
-    rot: alignY(dir),
-    segU,
-    segV,
-  });
+// 按截面放样。衣身和发束从上往下，袖筒沿 +Z 走向腕部。
+// 相邻截面的差分与环切线求叉积，接缝两侧共用顶点和法线。
+function loft(rows, forward = false, steps = 18) {
+  const geo = emptyGeo();
+  const point = ([x, y, z, w, h], c, s) =>
+    forward ? [x + w * c, y + h * s, z] : [x + w * c, y, z + h * s];
+  for (let i = 0; i < rows.length; i++) {
+    const [, , , w, h] = rows[i];
+    for (let k = 0; k < steps; k++) {
+      const a = (Math.PI * 2 * k) / steps,
+        c = Math.cos(a),
+        s = Math.sin(a);
+      const start = point(rows[Math.max(0, i - 1)], c, s);
+      const end = point(rows[Math.min(rows.length - 1, i + 1)], c, s);
+      const [dx, dy, dz] = end.map((v, j) => v - start[j]);
+      const u = -w * s,
+        v = h * c;
+      geo.pos.push(...point(rows[i], c, s));
+      geo.nor.push(
+        ...normalize3(
+          forward
+            ? [v * dz, -u * dz, u * dy - v * dx]
+            : [-v * dy, v * dx - u * dz, u * dy],
+        ),
+      );
+      if (i === 0) continue;
+      const l = (i - 1) * steps + k,
+        r = (i - 1) * steps + ((k + 1) % steps);
+      geo.idx.push(l, r, l + steps, r, r + steps, l + steps);
+    }
+  }
+  return geo;
 }
 
 /** 两点之间的细圆杆（眼镜腿/镜桥/发夹等）。 */
@@ -375,6 +385,7 @@ const PRESETS = [
       accent: "#e2b646",
       dark: "#2a2432",
       blush: "#e98d82",
+      glint: "#53a699",
       iris: "#2a1a1c",
       brow: "#3d1524",
       mouth: "#5a2b2b",
@@ -389,7 +400,7 @@ const PRESETS = [
     traits: [
       "双丸子头",
       "金色圆框眼镜",
-      "青绿卫衣白内搭",
+      "青绿翻领短衫",
       "金色耳环",
       "金色发夹",
     ],
@@ -407,13 +418,14 @@ const PRESETS = [
       accent: "#c9ced6",
       dark: "#17151b",
       blush: "#96543c",
+      glint: "#d58444",
       iris: "#1a1210",
       brow: "#151011",
       mouth: "#4a2418",
       eyeWhite: "#fbf7ef",
     },
     accessories: ["accessory_headphones"],
-    traits: ["深肤色", "黑色短卷发", "头戴耳机", "橙色卫衣"],
+    traits: ["深肤色", "黑色短卷发", "头戴耳机", "橙色运动衫"],
   },
   {
     id: "leon",
@@ -428,13 +440,14 @@ const PRESETS = [
       accent: "#d8b964",
       dark: "#26232c",
       blush: "#e39a8e",
+      glint: "#d58444",
       iris: "#3a3440",
       brow: "#aeb3bd",
       mouth: "#5a2b2b",
       eyeWhite: "#fbf7ef",
     },
     accessories: ["accessory_sunglasses"],
-    traits: ["银色侧分", "墨镜", "紫色卫衣"],
+    traits: ["银色侧分", "墨镜", "紫色开领衫"],
   },
   {
     id: "generic",
@@ -449,6 +462,7 @@ const PRESETS = [
       accent: "#b9bfc9",
       dark: "#2a2a30",
       blush: "#d99082",
+      glint: "#d58444",
       iris: "#2a2220",
       brow: "#2e2521",
       mouth: "#54302a",
@@ -465,6 +479,7 @@ const MATERIAL_ORDER = [
   "blush",
   "eye_white",
   "iris",
+  "glint",
   "brow",
   "mouth",
   "hair",
@@ -480,6 +495,7 @@ const MATERIAL_ROUGHNESS = {
   blush: 0.95,
   eye_white: 0.35,
   iris: 0.3,
+  glint: 0.46,
   brow: 0.9,
   mouth: 0.8,
   hair: 0.82,
@@ -580,11 +596,111 @@ function buildAvatarParts(B, preset) {
     for (let i = 1; i < points.length; i++)
       add(joint, material, bar(points[i - 1], points[i], r, 9), part);
   }
-  oval("torso", "top", [0, 0.073, -0.046], [0.422, 0.432, 0.258], IDENTITY, 24);
-  oval("neck", "skin", [0, 0.439, 0], [0.148, 0.199, 0.144]);
-  oval("torso", "inner", [0, 0.259, 0.117], [0.188, 0.212, 0.125]);
-  oval("head", "skin", [0, 0.783, 0.013], [0.364, 0.371, 0.34], IDENTITY, 36);
-  oval("nose", "skin", [0, 0.697, 0.343], [0.039, 0.029, 0.026]);
+  // 插肩薄衫、翻领和门襟。颈部保留负空间，肩线自然下落。
+  add(
+    "torso",
+    "top",
+    loft(
+      [
+        [0, 0.377, -0.013, 0.108, 0.109],
+        [0, 0.349, -0.015, 0.194, 0.123],
+        [0, 0.305, -0.014, 0.275, 0.151],
+        [0, 0.26, -0.012, 0.302, 0.164],
+        [0, 0.13, -0.018, 0.284, 0.163],
+        [0, -0.04, -0.033, 0.255, 0.165],
+        [0, -0.27, -0.046, 0.266, 0.176],
+        [0, -0.272, -0.046, 0.001, 0.001],
+      ],
+      false,
+      28,
+    ),
+  );
+  add(
+    "neck",
+    "skin",
+    loft([
+      [0, 0.56, 0, 0.092, 0.095],
+      [0, 0.34, 0, 0.085, 0.09],
+    ]),
+  );
+  if (afro) {
+    add(
+      "torso",
+      "inner",
+      loft([
+        [0, 0.39, 0, 0.106, 0.106],
+        [0, 0.354, 0, 0.151, 0.131],
+        [0, 0.331, 0, 0.142, 0.134],
+        [0, 0.307, 0, 0.092, 0.115],
+      ]),
+    );
+    stroke(
+      "torso",
+      "inner",
+      [
+        [-0.206, 0.191, 0.107],
+        [-0.12, 0.191, 0.14],
+        [0, 0.191, 0.159],
+        [0.12, 0.191, 0.14],
+        [0.206, 0.191, 0.107],
+      ],
+      0.012,
+    );
+  } else {
+    add(
+      "torso",
+      "inner",
+      loft([
+        [0, 0.388, 0, 0.108, 0.109],
+        [0, 0.348, 0, 0.154, 0.129],
+        [0, 0.28, 0.084, 0.095, 0.086],
+        [0, 0.184, 0.147, 0.005, 0.012],
+      ]),
+    );
+    for (const y of [0.146, 0.071])
+      oval(
+        "torso",
+        "accent",
+        [0, y, 0.148],
+        [0.013, 0.013, 0.008],
+        IDENTITY,
+        8,
+      );
+  }
+  if (xia) {
+    for (const sign of [-1, 1])
+      oval(
+        "torso",
+        "cuff",
+        [sign * 0.049, 0.267, 0.176],
+        [0.053, 0.032, 0.02],
+        rotZ(sign * 0.28),
+      );
+    oval("torso", "accent", [0, 0.264, 0.191], [0.024, 0.024, 0.017]);
+  }
+  // 圆润面颊和收窄的下颌。
+  add(
+    "head",
+    "skin",
+    loft(
+      [
+        [0, 1.15, 0, 0.01, 0.01],
+        [0, 1.105, 0, 0.197, 0.175],
+        [0, 1, 0, 0.3, 0.283],
+        [0, 0.87, 0.008, 0.354, 0.328],
+        [0, 0.765, 0.012, 0.36, 0.339],
+        [0, 0.686, 0.022, 0.354, 0.329],
+        [0, 0.618, 0.03, 0.332, 0.299],
+        [0, 0.559, 0.042, 0.287, 0.245],
+        [0, 0.514, 0.064, 0.21, 0.178],
+        [0, 0.487, 0.082, 0.116, 0.097],
+        [0, 0.481, 0.091, 0.001, 0.001],
+      ],
+      false,
+      40,
+    ),
+  );
+  oval("nose", "skin", [0, 0.686, 0.35], [0.021, 0.013, 0.013]);
   oval(
     "hair_top",
     "hair",
@@ -596,25 +712,17 @@ function buildAvatarParts(B, preset) {
   for (const sign of [-1, 1]) {
     const s = sign === 1 ? "L" : "R";
     const side = (name) => name + "_" + s;
-    oval(
-      "torso",
-      "top",
-      [sign * 0.213, 0.358, 0.04],
-      [0.195, 0.136, 0.207],
-      rotZ(sign * 0.43),
-      18,
-    );
-    stroke(
-      "torso",
-      "inner",
-      [
-        [sign * 0.241, 0.421, 0.153],
-        [sign * 0.17, 0.346, 0.241],
-        [sign * 0.1, 0.162, 0.26],
-      ],
-      0.012,
-    );
-    oval("torso", "accent", [sign * 0.1, 0.156, 0.26], [0.019, 0.033, 0.019]);
+    if (!afro)
+      add(
+        "torso",
+        "inner",
+        loft([
+          [0.091 * sign, 0.38, 0.067, 0.024, 0.023],
+          [0.11 * sign, 0.332, 0.104, 0.055, 0.032],
+          [0.106 * sign, 0.268, 0.14, 0.026, 0.018],
+          [0.093 * sign, 0.247, 0.153, 0.001, 0.002],
+        ]),
+      );
     oval(
       side("ear"),
       "skin",
@@ -627,61 +735,76 @@ function buildAvatarParts(B, preset) {
       [sign * 0.377, 0.724, 0.053],
       [0.029, 0.048, 0.021],
     );
-    const eye = side("eye");
+    const eye = side("eye"),
+      tilt = rotY(sign * 0.36);
+    const irisX = sign * 0.137;
     oval(
       eye,
-      "iris",
-      [sign * 0.137, 0.747, 0.331],
-      [0.029, 0.049, 0.017],
-      rotY(sign * 0.38),
+      "eye_white",
+      [irisX, 0.745, 0.32],
+      [0.066, 0.075, 0.022],
+      tilt,
+      18,
+    );
+    oval(eye, "iris", [irisX, 0.749, 0.333], [0.054, 0.071, 0.022], tilt, 18);
+    oval(eye, "glint", [irisX, 0.717, 0.347], [0.036, 0.026, 0.01], tilt);
+    oval(eye, "iris", [irisX, 0.749, 0.35], [0.033, 0.048, 0.012], tilt);
+    oval(
+      eye,
+      "eye_white",
+      [irisX - 0.014, 0.772, 0.362 + sign * 0.006],
+      [0.016, 0.017, 0.008],
+      tilt,
+      10,
     );
     oval(
       eye,
       "eye_white",
-      [sign * 0.137 - 0.005, 0.763, 0.346],
-      [0.008, 0.009, 0.006],
-      IDENTITY,
+      [irisX + 0.016, 0.718, 0.357 - sign * 0.005],
+      [0.007, 0.007, 0.004],
+      tilt,
       8,
+    );
+    stroke(
+      eye,
+      "iris",
+      [
+        [sign * 0.087, 0.789, 0.345],
+        [sign * 0.114, 0.815, 0.338],
+        [sign * 0.159, 0.817, 0.32],
+        [sign * 0.193, 0.792, 0.305],
+        [sign * 0.208, 0.803, 0.29],
+      ],
+      xia ? 0.011 : 0.008,
     );
     stroke(
       side("brow"),
       "brow",
       [
-        [sign * 0.078, 0.841, 0.341],
-        [sign * 0.134, 0.856, 0.321],
-        [sign * 0.19, 0.842, 0.296],
+        [sign * 0.083, 0.862, 0.33],
+        [sign * 0.137, 0.879, 0.315],
+        [sign * 0.18, 0.867, 0.293],
       ],
-      xia ? 0.012 : 0.017,
+      xia ? 0.008 : 0.011,
+    );
+    oval(
+      side("blush"),
+      "blush",
+      [sign * 0.224, 0.673, 0.277],
+      [0.05, 0.019, 0.009],
+      rotY(sign * 0.69),
     );
     if (xia) {
-      stroke(
-        eye,
-        "iris",
-        [
-          [sign * 0.145, 0.772, 0.333],
-          [sign * 0.181, 0.791, 0.318],
-        ],
-        0.009,
-      );
-      oval(
-        side("blush"),
-        "blush",
-        [sign * 0.219, 0.689, 0.268],
-        [0.049, 0.02, 0.011],
-        rotY(sign * 0.72),
-      );
-      oval(
+      add(
         side("hair_side"),
         "hair",
-        [sign * 0.31, 0.806, -0.112],
-        [0.106, 0.298, 0.226],
-      );
-      oval(
-        side("hair_side"),
-        "hair",
-        [sign * 0.31, 0.863, 0.17],
-        [0.064, 0.221, 0.085],
-        rotZ(sign * 0.16),
+        loft([
+          [sign * 0.25, 1.11, 0, 0.047, 0.067],
+          [sign * 0.31, 0.94, 0.008, 0.103, 0.216],
+          [sign * 0.338, 0.761, 0.024, 0.086, 0.194],
+          [sign * 0.338, 0.61, -0.055, 0.069, 0.125],
+          [sign * 0.294, 0.497, -0.111, 0.005, 0.01],
+        ]),
       );
       const bun = side("hair_bun");
       oval(bun, "accent", [sign * 0.302, 1.073, -0.098], [0.174, 0.125, 0.159]);
@@ -754,50 +877,58 @@ function buildAvatarParts(B, preset) {
       pad(0.451, "top", 0.069, 0.142);
       pad(0.478, "dark", 0.054, 0.113);
     }
-    // 上臂靠近身体，肘部支撑在桌沿，指腹与桌面平行。
-    oval(
-      side("shoulder"),
-      "top",
-      [sign * 0.327, 0.229, 0.127],
-      [0.154, 0.18, 0.198],
-      rotZ(sign * 0.27),
-      18,
-    );
-    add(
-      side("elbow"),
-      "top",
-      limb([sign * 0.368, 0.188, 0.211], [sign * 0.241, 0.15, 0.412], {
-        rx: 0.119,
-        overhang: 0.077,
-        segU: 18,
-        segV: 12,
-      }),
-    );
-    oval(
-      side("wrist"),
-      "cuff",
-      [sign * 0.226, 0.15, 0.412],
-      [0.098, 0.085, 0.069],
-    );
-    oval(
-      side("wrist"),
-      "skin",
-      [sign * 0.207, 0.137, 0.484],
-      [0.093, 0.067, 0.103],
-    );
+    // 袖山连至肘尖，短袖下露出前臂。腕骨运行时压低贴桌，末端按压低后的坐标对齐。
+    const arm = (joint, mat, rows) =>
+      add(
+        side(joint),
+        mat,
+        loft(
+          rows.map(([x, ...rest]) => [sign * x, ...rest]),
+          true,
+        ),
+      );
+    arm("shoulder", "top", [
+      [0.222, 0.233, -0.082, 0.01, 0.02],
+      [0.239, 0.233, -0.033, 0.086, 0.09],
+      [0.265, 0.218, 0.05, 0.092, 0.099],
+      [0.304, 0.192, 0.119, 0.083, 0.093],
+      [0.328, 0.162, 0.19, 0.081, 0.081],
+      [0.332, 0.151, 0.223, 0.07, 0.072],
+      [0.329, 0.149, 0.237, 0.006, 0.009],
+    ]);
+    arm("elbow", "cuff", [
+      [0.33, 0.156, 0.184, 0.082, 0.085],
+      [0.327, 0.147, 0.22, 0.085, 0.081],
+      [0.32, 0.142, 0.238, 0.081, 0.079],
+      [0.32, 0.142, 0.24, 0.001, 0.001],
+    ]);
+    arm("elbow", "skin", [
+      [0.322, 0.14, 0.209, 0.06, 0.061],
+      [0.317, 0.134, 0.251, 0.068, 0.065],
+      [0.273, 0.107, 0.323, 0.061, 0.056],
+      [0.222, 0.081, 0.42, 0.049, 0.045],
+      [0.212, 0.079, 0.439, 0.032, 0.03],
+    ]);
+    arm("wrist", "skin", [
+      [0.225, 0.149, 0.403, 0.047, 0.042],
+      [0.209, 0.139, 0.462, 0.073, 0.05],
+      [0.203, 0.131, 0.511, 0.071, 0.041],
+      [0.204, 0.126, 0.537, 0.048, 0.025],
+      [0.204, 0.123, 0.542, 0.001, 0.001],
+    ]);
     oval(
       side("thumb"),
       "skin",
-      [sign * 0.132, 0.12, 0.51],
-      [0.033, 0.041, 0.064],
-      rotY(-sign * 0.52),
+      [sign * 0.143, 0.125, 0.484],
+      [0.023, 0.027, 0.051],
+      rotY(-sign * 0.62),
     );
     for (let k = 1; k <= 4; k++)
       oval(
         "finger_" + s + "_" + k,
         "skin",
-        [sign * (0.205 + (k - 2.5) * 0.038), 0.118, 0.553],
-        [0.023, 0.037, 0.084 - Math.abs(k - 2.5) * 0.01],
+        [sign * (0.202 + (k - 2.5) * 0.034), 0.115, 0.539],
+        [0.018, 0.024, 0.068 - Math.abs(k - 2) * 0.009],
         rotX(0.19),
         10,
         side("hand"),
@@ -818,8 +949,8 @@ function buildAvatarParts(B, preset) {
     );
   }
   if (xia) {
-    oval("mouth", "mouth", [0, 0.612, 0.32], [0.061, 0.037, 0.015]);
-    oval("mouth", "eye_white", [0, 0.624, 0.331], [0.048, 0.014, 0.007]);
+    oval("mouth", "mouth", [0, 0.61, 0.326], [0.048, 0.03, 0.011]);
+    oval("mouth", "eye_white", [0, 0.623, 0.335], [0.038, 0.01, 0.006]);
     for (let k = 0; k < 2; k++)
       stroke(
         "accessory_hairpin",
@@ -836,32 +967,39 @@ function buildAvatarParts(B, preset) {
       "mouth",
       "mouth",
       [
-        [-0.058, 0.628, 0.315],
-        [0, 0.605, 0.327],
-        [0.058, 0.631, 0.315],
+        [-0.05, 0.628, 0.33],
+        [-0.024, 0.614, 0.33],
+        [0, 0.61, 0.329],
+        [0.024, 0.614, 0.33],
+        [0.05, 0.631, 0.332],
       ],
-      0.01,
+      0.008,
     );
   }
   if (afro) {
-    for (let j = 0; j < 4; j++)
-      for (let k = 0; k < 14; k++) {
-        const a = (k * Math.PI) / 7 + j * 0.2,
-          r = 0.322 - 0.063 * j,
-          w = 0.12 + 0.017 * Math.sin(k * 17 + j);
-        oval(
-          "hair_top",
-          "hair",
-          [
-            r * Math.cos(a),
-            0.98 + j * 0.085 + 0.021 * Math.cos(k * 7),
-            r * Math.sin(a) - 0.039,
-          ],
-          [w, w, w],
-          IDENTITY,
-          10,
-        );
-      }
+    oval(
+      "hair_top",
+      "hair",
+      [0, 1.056, -0.016],
+      [0.384, 0.258, 0.359],
+      IDENTITY,
+      24,
+    );
+    for (let k = 0; k < 12; k++) {
+      const a = (Math.PI * k) / 6;
+      oval(
+        "hair_top",
+        "hair",
+        [
+          0.309 * Math.cos(a),
+          1.047 + 0.04 * Math.cos(3 * a),
+          0.286 * Math.sin(a) - 0.01,
+        ],
+        [0.111, 0.143, 0.109],
+        rotZ(0.36),
+        12,
+      );
+    }
     const arch = Array.from({ length: 29 }, (_, j) => [
       0.45 * Math.cos((Math.PI * j) / 28),
       0.795 + 0.566 * Math.sin((Math.PI * j) / 28),
@@ -869,19 +1007,52 @@ function buildAvatarParts(B, preset) {
     ]);
     stroke("accessory_headphones", "top", arch, 0.04, "headphones");
   } else {
+    // 发束沿额头弧面分缝，发梢收尖，保留眉眼的空间。
+    const sweep = leon ? -1 : 1;
+    oval(
+      "hair_top",
+      "hair",
+      [0, 1.068, 0.033],
+      [0.342, 0.194, 0.251],
+      IDENTITY,
+      24,
+    );
     for (let k = -3; k <= 3; k++) {
-      const rot = xia ? (k < 2 ? -0.44 : 0.39) : leon ? -0.82 : 0.62;
-      oval(
+      const x = k * 0.098,
+        depth = 0.342 - 0.013 * k * k;
+      const dir = xia ? (k > 0 ? 1 : -1) : sweep;
+      const y = 0.881 - 0.008 * k * k + 0.024 * Math.sin(k * 2);
+      add(
         "hair_top",
         "hair",
-        [k * 0.084, 1.061 - 0.037 * Math.abs(k), 0.226 - 0.012 * k * k],
-        [0.104, xia ? 0.164 : 0.204, 0.118],
-        rotZ(rot),
-        16,
+        loft(
+          [
+            [x * 0.43 - dir * 0.072, 1.224, 0.058, 0.012, 0.01],
+            [
+              x * 0.65 - dir * 0.077,
+              1.159 - 0.009 * k * k,
+              depth * 0.51,
+              0.148,
+              0.124,
+            ],
+            [
+              x * 0.88 - dir * 0.046,
+              1.058 - 0.009 * k * k,
+              depth * 0.79,
+              0.124,
+              0.099,
+            ],
+            [x, y + 0.071, depth * 0.958, 0.077, 0.061],
+            [x + dir * 0.038, y + 0.021, depth, 0.037, 0.033],
+            [x + dir * 0.07, y, depth - 0.018, 0.001, 0.001],
+          ],
+          false,
+          14,
+        ),
       );
     }
   }
-  if (leon) oval("head", "brow", [0, 0.472, 0.194], [0.094, 0.042, 0.034]);
+  if (leon) oval("head", "brow", [0, 0.512, 0.217], [0.079, 0.028, 0.027]);
 }
 
 function buildPresetGlb(preset) {
@@ -1163,14 +1334,16 @@ function thumbnailSvg(preset) {
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">`,
     `<rect width="160" height="160" rx="24" fill="#241f35"/>`,
-    `<ellipse cx="80" cy="156" rx="54" ry="34" fill="${c.top}"/>`,
-    `<ellipse cx="80" cy="150" rx="26" ry="22" fill="${c.inner}"/>`,
+    `<path d="M36 160Q36 128 70 124H90Q124 128 124 160" fill="${c.top}"/><path d="M71 115h18v16H71Z" fill="${c.skin}"/><path d="M62 127L71 123L80 132L89 123L98 127L91 141L80 133L69 141Z" fill="${c.inner}"/>`,
     `<ellipse cx="80" cy="60" rx="44" ry="33" fill="${c.hair}"/>`,
     hairExtras,
     `<circle cx="80" cy="82" r="38" fill="${c.skin}"/>`,
     `<circle cx="42" cy="84" r="7" fill="${c.skin}"/><circle cx="118" cy="84" r="7" fill="${c.skin}"/>`,
     `<ellipse cx="64" cy="80" rx="7" ry="10" fill="${c.eyeWhite}"/><ellipse cx="96" cy="80" rx="7" ry="10" fill="${c.eyeWhite}"/>`,
-    `<circle cx="65" cy="82" r="4" fill="${c.iris}"/><circle cx="95" cy="82" r="4" fill="${c.iris}"/>`,
+    ...[64, 96].map(
+      (x) =>
+        `<ellipse cx="${x}" cy="80" rx="6" ry="9" fill="${c.iris}"/><ellipse cx="${x}" cy="85" rx="4" ry="2" fill="${c.glint}"/><circle cx="${x - 2}" cy="77" r="2.5" fill="white"/>`,
+    ),
     `<rect x="54" y="62" width="18" height="4" rx="2" fill="${c.brow}" transform="rotate(-8 63 64)"/>`,
     `<rect x="88" y="62" width="18" height="4" rx="2" fill="${c.brow}" transform="rotate(8 97 64)"/>`,
     `<ellipse cx="55" cy="98" rx="8" ry="4" fill="${c.blush}" opacity="0.8"/><ellipse cx="105" cy="98" rx="8" ry="4" fill="${c.blush}" opacity="0.8"/>`,

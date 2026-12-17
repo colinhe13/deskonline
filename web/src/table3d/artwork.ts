@@ -190,17 +190,18 @@ export function cardFaceTexture(card: Table3DCard) {
   });
 }
 export function plateTexture(seat: Table3DSeat) {
-  return texture(640, 232, (g) => {
+  // 同一张图集底部放窄屏名签，横竖屏切换只改变采样区域。
+  return texture(640, 360, (g) => {
     const mint = "#74efd1",
       gold = "#ffcf74",
-      dark = "#19182bf5";
+      dark = "#152334f5";
     box(
       g,
       5,
       5,
       630,
       128,
-      64,
+      38,
       dark,
       seat.isCurrent ? mint : seat.isWinner ? gold : "#ffffff60",
       seat.isCurrent ? 9 : 4,
@@ -262,6 +263,16 @@ export function plateTexture(seat: Table3DSeat) {
       g.fillStyle = seat.isCurrent ? "#15142b" : seat.folded ? "#d9d4e4" : mint;
       g.fillText(badges, 320, 186, w - 32);
     }
+    box(g, 4, 240, 304, 116, 35, seat.isCurrent ? mint : dark);
+    g.fillStyle = seat.isCurrent ? dark : seat.folded ? "#b9bfc9" : "#fff6e8";
+    g.textAlign = "center";
+    g.font = "bold 72px Arial, sans-serif";
+    g.fillText(
+      name.length > 4 ? name.slice(0, 3).join("") + "…" : name.join(""),
+      156,
+      301,
+      282,
+    );
   });
 }
 export function contactTexture() {

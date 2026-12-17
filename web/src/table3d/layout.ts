@@ -38,9 +38,11 @@ export function seatPose(
   halfB: number = TABLE_HALF_B,
 ): SeatPose {
   const n = Math.max(1, Math.trunc(maxPlayers));
-  // 四人桌把侧座稍移向远端，保留近端的第一人称操作区。
+  // 少人桌侧座向远端展开。七人以上让最近的两人留在前排，避免挡住邻座。
   const angle = (2 * Math.PI * relativeIndex) / n;
-  const theta = angle + (n === 4 ? 0.49 : n >= 5 ? 0.19 : 0) * Math.sin(angle);
+  const offsets = [0, 0, 0, 0, 0.49, 0.4, 0.32];
+  const spread = n < 7 ? offsets[n] : Math.cos(angle) > 0.58 ? 0 : 0.28;
+  const theta = angle + spread * Math.sin(angle);
   const x = -halfA * Math.sin(theta);
   const z = halfB * Math.cos(theta);
   // 本地 +Z 指向桌心：atan2(-x, -z)。
