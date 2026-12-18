@@ -7,26 +7,22 @@ import type { AiAccountOption } from "../stores/game";
 const options: AiAccountOption[] = [
   {
     username: "AI_XiaoZhi",
-    displayName: "紧凶",
-    styleLabel: "TAG",
+    difficultyStars: 3,
     available: true,
   },
   {
     username: "AI_LaoWang",
-    displayName: "松凶",
-    styleLabel: "LAG",
+    difficultyStars: 2,
     available: false,
   },
   {
     username: "AI_XiaoMei",
-    displayName: "疯狂型",
-    styleLabel: "MANIAC",
+    difficultyStars: 1,
     available: true,
   },
   {
     username: "AI_AQiang",
-    displayName: "均衡型",
-    styleLabel: "BALANCED",
+    difficultyStars: 4,
     available: true,
   },
 ];
@@ -37,23 +33,31 @@ describe("AiPickerModal", () => {
 
     expect(wrapper.findAll(".ai-option")).toHaveLength(4);
     expect(wrapper.text()).toContain("AI_XiaoZhi");
-    expect(wrapper.text()).toContain("紧凶 · TAG");
     expect(wrapper.text()).toContain("已在本桌");
     expect(wrapper.findAll(".ai-option")[1].attributes("disabled")).toBe("");
+
+    // 仅用星星数量表达难度（3★/2★/1★/4★），不出现类型描述文案。
+    expect(wrapper.findAll(".option-stars").map((node) => node.text())).toEqual(
+      ["★★★", "★★", "★", "★★★★"],
+    );
+    expect(wrapper.text()).not.toContain("紧凶");
+    expect(wrapper.text()).not.toContain("TAG");
+    expect(wrapper.text()).not.toContain("松凶");
+    expect(wrapper.text()).not.toContain("LAG");
+    expect(wrapper.text()).not.toContain("疯狂");
+    expect(wrapper.text()).not.toContain("均衡");
   });
 
   it("shows no asset threshold and keeps every unseated AI selectable", () => {
     const mixed: AiAccountOption[] = [
       {
         username: "AI_XiaoMei",
-        displayName: "疯狂型",
-        styleLabel: "MANIAC",
+        difficultyStars: 1,
         available: true,
       },
       {
         username: "AI_AQiang",
-        displayName: "均衡型",
-        styleLabel: "BALANCED",
+        difficultyStars: 4,
         available: false,
       },
     ];
@@ -62,10 +66,14 @@ describe("AiPickerModal", () => {
 
     expect(buttons[0].attributes("disabled")).toBeUndefined();
     expect(buttons[0].text()).toContain("可添加");
+    expect(buttons[0].text()).toContain("★");
     expect(buttons[0].text()).not.toContain("门槛");
     expect(buttons[1].attributes("disabled")).toBe("");
     expect(buttons[1].text()).toContain("已在本桌");
+    expect(buttons[1].text()).toContain("★★★★");
     expect(wrapper.text()).not.toContain("总资产");
+    expect(wrapper.text()).not.toContain("MANIAC");
+    expect(wrapper.text()).not.toContain("BALANCED");
   });
 
   it("emits the selected account name and close event", async () => {

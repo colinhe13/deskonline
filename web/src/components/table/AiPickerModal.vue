@@ -23,8 +23,11 @@
         >
           <span class="option-main">
             <span class="option-name">{{ option.username }}</span>
-            <span class="option-style">
-              {{ option.displayName }} · {{ option.styleLabel }}
+            <span
+              class="option-stars"
+              :aria-label="`难度 ${option.difficultyStars} 星`"
+            >
+              {{ "★".repeat(option.difficultyStars) }}
             </span>
           </span>
           <span v-if="!option.available" class="option-state">已在本桌</span>
@@ -131,9 +134,11 @@ defineEmits<{
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.option-style {
-  color: var(--text-3);
-  font-size: var(--fs-xs);
+.option-stars {
+  color: #f2c14e;
+  font-size: var(--fs-sm);
+  letter-spacing: 0.08em;
+  line-height: 1.2;
 }
 .option-state {
   flex: 0 0 auto;

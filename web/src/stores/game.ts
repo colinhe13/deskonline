@@ -31,8 +31,8 @@ export interface PendingSeatReservationInfo {
 
 export interface AiAccountOption {
   username: string;
-  displayName: string;
-  styleLabel: string;
+  /** 难度星级：选择器仅以星星数量展示。 */
+  difficultyStars: number;
   available: boolean;
 }
 

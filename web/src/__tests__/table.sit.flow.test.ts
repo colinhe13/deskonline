@@ -61,14 +61,12 @@ interface SentMessage {
 const aiOptions: AiAccountOption[] = [
   {
     username: "AI_XiaoZhi",
-    displayName: "小智",
-    styleLabel: "紧凶",
+    difficultyStars: 3,
     available: true,
   },
   {
     username: "AI_Abb",
-    displayName: "阿布",
-    styleLabel: "松凶",
+    difficultyStars: 2,
     available: false,
   },
 ];

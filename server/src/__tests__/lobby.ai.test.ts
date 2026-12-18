@@ -350,10 +350,11 @@ describe("lobby AI lifecycle", () => {
           aiOptions: { username: string; available: boolean }[];
         }
       ).aiOptions;
+      // 按难度星级由易到难排序：小美 1★、老王 2★、小志 3★、阿强 4★。
       expect(beforeOptions.map((option) => option.username)).toEqual([
-        "AI_XiaoZhi",
-        "AI_LaoWang",
         "AI_XiaoMei",
+        "AI_LaoWang",
+        "AI_XiaoZhi",
         "AI_AQiang",
       ]);
       expect(beforeOptions).not.toEqual(
@@ -374,8 +375,7 @@ describe("lobby AI lifecycle", () => {
       ).aiOptions;
       expect(afterOptions).toContainEqual({
         username: "AI_LaoWang",
-        displayName: "松凶",
-        styleLabel: "LAG",
+        difficultyStars: 2,
         available: false,
       });
     });
@@ -560,10 +560,19 @@ describe("lobby AI lifecycle", () => {
         }
       ).aiOptions;
 
-      expect(options.map((o) => o.username)).toEqual(TEST_AI_ACCOUNTS);
+      expect(options.map((o) => o.username)).toEqual([
+        "AI_XiaoMei",
+        "AI_LaoWang",
+        "AI_XiaoZhi",
+        "AI_AQiang",
+      ]);
+      expect(options.map((o) => o.difficultyStars)).toEqual([1, 2, 3, 4]);
       for (const option of options) {
         expect(option).not.toHaveProperty("unlocked");
         expect(option).not.toHaveProperty("minTotalAssets");
+        // 选择器不接收类型描述（紧凶/松凶等），仅按星级表达难度。
+        expect(option).not.toHaveProperty("displayName");
+        expect(option).not.toHaveProperty("styleLabel");
       }
     });
 

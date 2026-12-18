@@ -18,10 +18,18 @@ export interface AiAccount {
 
 export interface AiAccountOption {
   username: string;
-  displayName: string;
-  styleLabel: string;
+  /** 难度等级：仅以星星数量表达，1★ 最易、4★ 最难。 */
+  difficultyStars: number;
   available: boolean;
 }
+
+// 可选 AI 的难度星级（由易到难）。类型描述（紧凶/松凶等）不再下发给选择器。
+export const AI_DIFFICULTY_STARS: Readonly<Record<string, number>> = {
+  AI_XiaoMei: 1,
+  AI_LaoWang: 2,
+  AI_XiaoZhi: 3,
+  AI_AQiang: 4,
+};
 
 export const RETIRED_AI_ACCOUNT_NAMES: ReadonlySet<string> = new Set([
   "AI_MeiLing",
@@ -106,16 +114,13 @@ export function findAiAccount(username: string): AiAccount | null {
 export function listAiAccountOptions(room: {
   findSeatByUserId(userId: string): unknown;
 }): AiAccountOption[] {
-  return pool.map((account, index) => {
-    const seed = personaForAccount(account.username, index);
-    const persona = personaViewBySlug(seed.slug);
-    return {
+  return pool
+    .map((account) => ({
       username: account.username,
-      displayName: persona?.displayName ?? seed.displayName,
-      styleLabel: persona?.styleLabel ?? seed.styleLabel,
+      difficultyStars: AI_DIFFICULTY_STARS[account.username] ?? 2,
       available: !room.findSeatByUserId(account.id),
-    };
-  });
+    }))
+    .sort((a, b) => a.difficultyStars - b.difficultyStars);
 }
 
 export function isAiUserId(userId: string): boolean {
