@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 import { mount } from "@vue/test-utils";
 import TableSurface from "../components/table/TableSurface.vue";
+vi.hoisted(() => vi.stubEnv("VITE_TABLE_3D", "0"));
 import { TABLE_3D_ENABLED } from "../utils/featureFlags";
 import type {
   HandResultInfo,
@@ -114,7 +115,7 @@ afterEach(() => {
 });
 
 describe("A 阶段新入口：只有经典桌", () => {
-  it("默认关闭 3D：无画布、无切换入口", () => {
+  it("显式关闭 3D：无画布、无切换入口", () => {
     expect(TABLE_3D_ENABLED).toBe(false);
     const wrapper = mountSurface();
     expect(wrapper.find("[data-surface-mode='classic']").exists()).toBe(true);

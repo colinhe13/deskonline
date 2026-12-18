@@ -160,6 +160,7 @@ export interface Table3DSceneHandle {
   setCamera(state: Table3DCameraState): void;
   /** 每次渲染后可供点击命中的座位投影坐标。 */
   hitAnchors(): SeatAnchor[];
+  hitPledge?(point: { x: number; y: number }): string | undefined;
   resize(width: number, height: number, canvasHeight?: number): void;
   render(): void;
   dispose(): void;

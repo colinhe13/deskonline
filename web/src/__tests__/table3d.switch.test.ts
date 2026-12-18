@@ -40,7 +40,7 @@ vi.mock("../table3d/loader", () => ({
   loadTable3DScene: () => h.loader.impl(),
 }));
 
-vi.stubEnv("VITE_TABLE_3D", "1");
+vi.stubEnv("VITE_TABLE_3D", undefined);
 
 const { default: TableView } = await import("../views/TableView.vue");
 const { TABLE_3D_ENABLED } = await import("../utils/featureFlags");
@@ -276,12 +276,7 @@ async function waitFor(predicate: () => boolean, timeoutMs = 1500) {
   return true;
 }
 
-async function enter3d(wrapper: ReturnType<typeof mount>) {
-  const entry = wrapper.find(".surface-switch-btn");
-  expect(entry.exists()).toBe(true);
-  await entry.trigger("click");
-  await nextTick();
-  // 宿主组件与场景都是异步分包：等 3D 就绪（或已回退）再断言。
+async function waitFor3d(wrapper: ReturnType<typeof mount>) {
   await waitFor(
     () => h.scene.created > 0 || wrapper.find(".surface-notice").exists(),
   );
@@ -320,17 +315,19 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-describe("B 默认仍是经典桌，只有显式切换才进 3D", () => {
-  it("开关打开也先渲染经典桌：无 canvas、无 WebGL、无消息", async () => {
+describe("默认进入 3D，经典桌可切换并自动兜底", () => {
+  it("未配置开关时自动创建 3D，切回经典桌后能再次进入", async () => {
     expect(TABLE_3D_ENABLED).toBe(true);
-    const { wrapper, marks } = await openTable();
-    expect(wrapper.find("[data-surface-mode='classic']").exists()).toBe(true);
-    expect(wrapper.findAll("canvas")).toHaveLength(0);
-    expect(h.scene.created).toBe(0);
-    expect(wrapper.find(".surface-switch-btn").text()).toContain("3D 视角");
-    // 经典桌本身可用
-    expect(wrapper.findAll(".seat-position")).toHaveLength(4);
-    expect(marks().every((m) => m.type === "reconnect")).toBe(true);
+    const { wrapper } = await openTable();
+    await waitFor3d(wrapper);
+    expect(
+      wrapper.get("[data-surface-mode]").attributes("data-surface-mode"),
+    ).toBe("three");
+    expect(h.scene.created).toBe(1);
+    await wrapper.get(".hud-classic").trigger("click");
+    expect(wrapper.find("canvas").exists()).toBe(false);
+    await wrapper.get(".surface-switch-btn").trigger("click");
+    expect(await waitFor(() => h.scene.created === 2)).toBe(true);
     wrapper.unmount();
   });
 
@@ -344,7 +341,7 @@ describe("B 默认仍是经典桌，只有显式切换才进 3D", () => {
     expect((amountInput.element as HTMLInputElement).value).toBe("137");
 
     const before = marks().length;
-    await enter3d(wrapper);
+    await waitFor3d(wrapper);
 
     // 3D 已创建并出图；经典层隐藏但不卸载。
     expect(h.scene.created).toBe(1);
@@ -379,7 +376,7 @@ describe("B 默认仍是经典桌，只有显式切换才进 3D", () => {
 
   it("看牌不发 poker:reveal：按住看牌期间消息数不变", async () => {
     const { wrapper, sock, marks } = await openTable();
-    await enter3d(wrapper);
+    await waitFor3d(wrapper);
     const before = marks().length;
     const peek = wrapper.find(".hud-peek");
     await peek.trigger("pointerdown");
@@ -394,7 +391,7 @@ describe("B 默认仍是经典桌，只有显式切换才进 3D", () => {
 
   it("同桌视线只更新对应座位，错房、错座、越界和退回经典桌后均忽略", async () => {
     const { wrapper, sock } = await openTable();
-    await enter3d(wrapper);
+    await waitFor3d(wrapper);
     setGaze.mockClear();
     const sendGaze = (patch: object = {}) =>
       sock.onmessage?.({
@@ -425,7 +422,7 @@ describe("B 默认仍是经典桌，只有显式切换才进 3D", () => {
 
   it("上下文丢失 → 回经典桌 + 中文提示 + 本局不再给入口，牌局仍可操作", async () => {
     const { wrapper, marks } = await openTable();
-    await enter3d(wrapper);
+    await waitFor3d(wrapper);
     expect(h.scene.created).toBe(1);
 
     h.scene.contextLost?.();
@@ -454,7 +451,7 @@ describe("B 默认仍是经典桌，只有显式切换才进 3D", () => {
       throw new Error("chunk failed");
     };
     const { wrapper } = await openTable();
-    await enter3d(wrapper);
+    await waitFor3d(wrapper);
     expect(wrapper.find("[data-surface-mode='classic']").exists()).toBe(true);
     expect(wrapper.find(".surface-notice").text()).toContain(
       "已切换到经典牌桌，可继续游戏",

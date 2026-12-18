@@ -47,12 +47,8 @@ export function createStacks(shared: T.Texture[]) {
     parent.add(group);
     group.position.set(x, 0, z);
     const piles = splitStack(value);
-    // 混色摞在同一堆内，控制占地，绝不截断面额或数量。
-    const total = piles.reduce((sum, p) => sum + p.count, 0);
-    const columns = Math.min(
-      total,
-      Math.max(Math.min(piles.length, 3), Math.ceil(total / 13)),
-    );
+    // 每种面额单独占列，超过 13 枚的同面额筹码再均分成相邻的几摞。
+    const columns = piles.reduce((sum, p) => sum + Math.ceil(p.count / 13), 0);
     const rows = Math.ceil(columns / 3);
     const positions = Array.from({ length: columns }, (_, i) => {
       const n = Math.min(3, columns - 3 * Math.floor(i / 3));
@@ -66,15 +62,18 @@ export function createStacks(shared: T.Texture[]) {
       const chips = new T.InstancedMesh(disk, palette[index], count);
       chips.name = "chip-stack";
       chips.userData.denomination = CHIP_TIERS[index].value;
+      const width = Math.ceil(count / 13);
       for (let j = 0; j < count; j++) {
-        const pos = positions[cursor++ % columns];
+        const pos = positions[cursor + (j % width)];
         const m = new T.Matrix4().makeRotationY(pos.height * 0.57);
         m.setPosition(pos.dx, (pos.height++ + 0.53) * 0.015, pos.dz);
         chips.setMatrixAt(j, m);
       }
+      cursor += width;
       group.add(chips);
     }
-    group.userData.height = Math.ceil(total / Math.max(1, columns)) * 0.015;
+    group.userData.height =
+      Math.max(0, ...positions.map((p) => p.height)) * 0.015;
     return group;
   }
   function dispose() {

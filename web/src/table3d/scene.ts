@@ -12,10 +12,12 @@ import { mesh, oval, finish, cylinder, buildLounge } from "./lounge";
 import { playerHand, playerTorso, bendCard } from "./hero";
 import {
   createCashScene,
+  potCenter,
   reservePoint,
   AWARD_START,
   AWARD_END,
 } from "./cashScene";
+import { displayPledge, pledgeLayout } from "./pledges";
 import { createStacks } from "./stacks";
 import {
   smooth,
@@ -742,81 +744,50 @@ export function createTable3DScene(
     const animatePayout = !!payout && !!prev && paidHand === undefined;
     if (payout) paidHand = model.handNumber;
     const closed = paidHand !== undefined;
-    function award(group: THREE.Group, userId: string | undefined) {
+    function award(
+      group: THREE.Group,
+      start: THREE.Vector3,
+      userId: string | undefined,
+    ) {
       const recipient = model.seats.find((s) => s.userId === userId);
-      const start = group.position.clone();
-      const target = recipient
-        ? reservePoint(recipient)
-        : new THREE.Vector3(0, 0, -0.34);
+      const target = recipient ? reservePoint(recipient) : potCenter;
       motions.push((ms) => {
+        if (ms < AWARD_START) return;
         const t = smooth((ms - AWARD_START) / (AWARD_END - AWARD_START));
         group.visible = t < 1;
         group.position.lerpVectors(start, target, t);
         group.position.y += 0.22 * Math.sin(Math.PI * t);
       });
     }
-    const items = [...(model.pledgedItems ?? [])]
-      .sort((a, b) => b.value - a.value)
-      .slice(0, 8);
-    for (const [i, item] of items.entries()) {
-      if (closed && !animatePayout) break;
-      const prop = new THREE.Group();
-      prop.name = "pledge-tray";
-      const reclaim =
-        !!item.originalOwnerId &&
-        item.originalOwnerId === model.myUserId &&
-        item.pledgedByUserId !== model.myUserId;
-      prop.userData.reclaimable = reclaim;
-      cylinder(prop, finish(0x241b2e), 0, 0.006, 0, 0.085, 0.012, 0.091);
-      const trim = finish(reclaim ? 0x74efd1 : 0xe3b667, 0.3, 0.43);
-      if (reclaim) trim.emissive.setHex(0x289879);
-      mesh(
-        prop,
-        new THREE.TorusGeometry(0.086, reclaim ? 0.009 : 0.005, 8, 24),
-        trim,
-        0,
-        0.014,
-        0,
-      ).rotation.x = Math.PI / 2;
-      const itemMesh = tableItem(item);
-      const bounds = new THREE.Box3().setFromObject(itemMesh);
-      const size = bounds.getSize(new THREE.Vector3());
-      const scale = Math.min(
-        1.5,
-        0.158 / size.x,
-        0.13 / size.y,
-        0.158 / size.z,
-      );
-      itemMesh.scale.multiplyScalar(scale);
-      itemMesh.position.set(
-        0,
-        0.016 - bounds.min.y * scale,
-        -(bounds.min.z + size.z / 2) * scale,
-      );
-      prop.add(itemMesh);
-      // 八个托盘沿底池后方一字弧排，避开中央公共牌和对座下注线。
-      const x = (i - (items.length - 1) / 2) * 0.194;
-      prop.position.set(x, 0, -0.518 + 0.24 * x * x);
-      chipGroup.add(prop);
-      if (animatePayout) {
-        award(prop, payout?.items.get(item.instanceId));
-        continue;
-      }
-      const owner = model.seats.find((s) => s.userId === item.pledgedByUserId);
-      if (
+    if (!closed || animatePayout) {
+      const old = prev && pledgeLayout(prev);
+      const layout = pledgeLayout(model);
+      // 最后一位玩家押物后可能直接换街，服务器只下发一次快照。
+      const skipped =
         prev &&
-        owner &&
-        !prev.pledgedItems?.some((p) => p.instanceId === item.instanceId)
-      ) {
-        const target = prop.position.clone();
-        const start = new THREE.Vector3(
-          owner.pose.x * 0.72,
-          0.018,
-          owner.pose.z * 0.72,
+        sweep &&
+        model.pledgedItems?.some(
+          (item) => item.street === prev.phase && !old?.has(item.instanceId),
+        )
+          ? pledgeLayout({ ...model, phase: prev.phase })
+          : undefined;
+      for (const [id, display] of layout) {
+        const { item } = display;
+        const reclaim =
+          !!item.originalOwnerId &&
+          item.originalOwnerId === model.myUserId &&
+          item.pledgedByUserId !== model.myUserId;
+        const { group, update } = displayPledge(
+          display,
+          old?.get(id) ?? skipped?.get(id),
+          !!prev,
+          reclaim,
+          !!skipped?.has(id) && !old?.has(id),
         );
-        motions.push((ms) =>
-          prop.position.lerpVectors(start, target, smooth(ms / 525)),
-        );
+        chipGroup.add(group);
+        if (update) motions.push(update);
+        if (animatePayout)
+          award(group, display.position, payout?.items.get(id));
       }
     }
     for (const seat of model.seats) {
@@ -1192,6 +1163,37 @@ export function createTable3DScene(
         for (const front of heroSurfaces) front.visible = false;
       }
       refreshCamera();
+    },
+    hitPledge({ x, y }) {
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height || fitting) return;
+      // 小屏上的表盘或眼镜可能小于手指，以投影中心扩充点按区域，只取最近一件。
+      let closest: string | undefined;
+      let best = Infinity;
+      for (const obj of chipGroup.children) {
+        if (!obj.visible || !obj.userData.instanceId) continue;
+        const bounds = new THREE.Box3().setFromObject(obj);
+        const mid = bounds
+          .getCenter(new THREE.Vector3())
+          .applyMatrix4(camera.matrixWorldInverse);
+        if (mid.z >= -0.01) continue;
+        const px =
+          (rect.height * camera.projectionMatrix.elements[5]) / (-2 * mid.z);
+        const radius = Math.max(
+          20,
+          (bounds.getSize(new THREE.Vector3()).x * px) / 2,
+        );
+        mid.applyMatrix4(camera.projectionMatrix);
+        const distance = Math.hypot(
+          ((mid.x + 1) * rect.width) / 2 - x,
+          ((1 - mid.y) * rect.height) / 2 - y,
+        );
+        if (distance <= radius && distance < best) {
+          closest = obj.userData.instanceId;
+          best = distance;
+        }
+      }
+      return closest;
     },
     hitAnchors(): SeatAnchor[] {
       const rect = canvas.getBoundingClientRect();

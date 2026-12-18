@@ -1,6 +1,6 @@
 <template>
   <!--
-    桌面层容器：默认只渲染经典桌；只有显式打开开关且用户主动切换才挂 3D。
+    默认进入 3D，用户可随时切回经典桌。
     经典桌保持挂载（不重挂），切到 3D 时只做视觉隐藏，避免丢失座位几何与输入。
   -->
   <div class="table-surface" :data-surface-mode="mode">
@@ -48,7 +48,7 @@
       class="surface-loading"
       role="status"
     >
-      正在切换到 3D 牌桌…
+      正在加载 3D 牌桌…
     </p>
     <p v-if="notice" class="surface-notice" role="status">{{ notice }}</p>
   </div>
@@ -88,16 +88,14 @@ const emit = defineEmits<{
 }>();
 
 const presentation = useTablePresentation(props);
-const mode = ref<"classic" | "three">("classic");
+const mode = ref<"classic" | "three">(TABLE_3D_ENABLED ? "three" : "classic");
 const notice = ref<string | null>(null);
 /** 本局已回退过就不再给入口，避免循环重试。 */
 const threeUnavailable = ref(false);
 const threeReady = ref(false);
 
-/** 只有 3D 真的出图后才藏经典桌，宿主分包加载期间经典桌仍可见可操作。 */
-const classicHidden = computed(
-  () => mode.value === "three" && threeReady.value,
-);
+/** 加载期间不闪现经典桌，失败时立即恢复。 */
+const classicHidden = computed(() => mode.value === "three");
 
 const mySeatIndex = computed(() => {
   if (!props.myUserId) return null;
@@ -172,6 +170,13 @@ function on3dFallback(): void {
   right: 12px;
   top: 12px;
   z-index: 30;
+}
+/* 低矮横屏行动时，聊天会移至桌面右上角，给它留出独立的触控区。 */
+@media (max-height: 500px) and (min-width: 560px) {
+  .surface-switch {
+    right: 110px;
+    top: 5px;
+  }
 }
 .surface-switch-btn {
   min-height: 40px;

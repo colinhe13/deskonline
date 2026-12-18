@@ -10,6 +10,8 @@ import {
   continuous,
   payoutRoutes,
 } from "../table3d/motion";
+import { reservePoint, streetPoint, potCenter } from "../table3d/cashScene";
+import { pledgeLayout } from "../table3d/pledges";
 import { CHIP_TIERS } from "../table3d/chips";
 import { createStacks, splitStack } from "../table3d/stacks";
 import { bendCard } from "../table3d/hero";
@@ -405,6 +407,122 @@ describe("真实场景图与交互状态", () => {
       draw(20).getObjectByName("equipment-card_guard_gold"),
     ).toBeUndefined();
     expect(model.seats[0].equippedItems).toEqual([]);
+    handle.dispose();
+  });
+  it("每摞只含一种面额，拆摞仍保留全部筹码", () => {
+    const textures: T.Texture[] = [];
+    const stacks = createStacks(textures);
+    for (const amount of [
+      49_000,
+      131_500,
+      4_999_999,
+      Number.MAX_SAFE_INTEGER,
+    ]) {
+      const stack = stacks.stack(new T.Group(), amount, 0, 0);
+      const seen = new Map<string, number>();
+      let total = 0;
+      const matrix = new T.Matrix4();
+      for (const mesh of stack.children) {
+        if (!(mesh instanceof T.InstancedMesh)) continue;
+        for (let i = 0; i < mesh.count; i++) {
+          mesh.getMatrixAt(i, matrix);
+          const [x, y, z] = new T.Vector3()
+            .setFromMatrixPosition(matrix)
+            .toArray();
+          const key = x + "," + z;
+          const value = mesh.userData.denomination;
+          expect(seen.get(key) ?? value).toBe(value);
+          expect(y).toBeLessThan(13 * 0.015);
+          seen.set(key, value);
+          total += value;
+        }
+        mesh.dispose();
+      }
+      expect(total).toBe(amount);
+    }
+    stacks.dispose();
+    textures.forEach((t) => t.dispose());
+  });
+  it("押物先在本人面前独立展示，换街滑入托盘，预留筹码位置", () => {
+    const m = fixture();
+    const { handle, draw } = sceneFor(m);
+    const pledgedItems = [
+      {
+        instanceId: "cap",
+        itemId: "hat_cap",
+        icon: "",
+        slot: "headwear",
+        name: "棒球帽",
+        street: m.phase,
+        value: 700,
+        pledgedByUserId: "host",
+        pledgedByUsername: "我",
+      },
+    ];
+    const posted = { ...m, pledgedItems, pot: m.pot + 700 };
+    handle.update(posted);
+    const table = draw(440);
+    expect(table.getObjectByName("pledge-saucer")).toBeUndefined();
+    const origin = table.getObjectByName("pledge-street")!.position.clone();
+    expect(origin.z).toBeGreaterThan(0.35);
+    const next = { ...posted, phase: "turn" };
+    for (const model of [posted, next]) {
+      const spot = pledgeLayout(model).get("cap")!;
+      expect(spot.radius).toBeGreaterThan(0.14);
+      expect(spot.position.distanceTo(potCenter)).toBeGreaterThan(
+        spot.radius + 0.19,
+      );
+      for (const s of model.seats.filter((seat) => seat.userId)) {
+        expect(spot.position.distanceTo(reservePoint(s))).toBeGreaterThan(
+          spot.radius + 0.2,
+        );
+        expect(spot.position.distanceTo(streetPoint(s))).toBeGreaterThan(
+          spot.radius + 0.15,
+        );
+      }
+    }
+    handle.update(next);
+    expect(
+      draw(440).getObjectByName("pledge-tray")!.position.equals(origin),
+    ).toBe(true);
+    expect(draw(440).getObjectByName("pledge-saucer")?.visible).toBe(false);
+    expect(
+      draw(730).getObjectByName("pledge-item")!.position.y,
+    ).toBeGreaterThan(0.1);
+    expect(draw(1100).getObjectByName("pledge-saucer")?.visible).toBe(true);
+    expect(draw(1100).getObjectByName("pledge-tray")!.position.z).toBeLessThan(
+      0,
+    );
+    handle.dispose();
+  });
+  it("一次快照同时押物与换街，仍先展示物品再上托盘", () => {
+    const m = fixture();
+    const { handle, draw } = sceneFor(m);
+    const item = {
+      instanceId: "w1",
+      itemId: "wrist_submariner",
+      name: "潜航者",
+      slot: "wrist",
+      value: 900,
+      icon: "",
+      street: m.phase,
+      pledgedByUserId: "host",
+      pledgedByUsername: "我",
+    };
+    handle.update({
+      ...m,
+      phase: "turn",
+      pot: m.pot + 900,
+      pledgedItems: [item],
+    });
+    expect(
+      draw(170).getObjectByName("pledge-tray")!.position.z,
+    ).toBeGreaterThan(0.35);
+    expect(draw(170).getObjectByName("pledge-saucer")!.visible).toBe(false);
+    expect(draw(610).getObjectByName("pledge-saucer")!.visible).toBe(true);
+    expect(draw(610).getObjectByName("pledge-tray")!.position.z).toBeLessThan(
+      0,
+    );
     handle.dispose();
   });
   it("跨轮阴影的几何只在整桌销毁时释放", () => {

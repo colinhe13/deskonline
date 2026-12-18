@@ -355,7 +355,7 @@ describe("slice 4 3D economy scene", () => {
       makePledged(index, { instanceId: `many-${index}` }),
     );
     handle.update(makeModel({ ...fullModel, pledgedItems: tenPledged }));
-    expect(handle.economy3DStats!().potPledgedPropCount).toBe(8);
+    expect(handle.economy3DStats!().potPledgedPropCount).toBe(10);
 
     const brokeModel = makeModel({
       pot: 0,

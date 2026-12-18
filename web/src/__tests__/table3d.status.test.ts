@@ -69,9 +69,7 @@ async function waitFor(predicate: () => boolean, timeoutMs = 1500) {
   return true;
 }
 
-async function enter3d(wrapper: ReturnType<typeof mount>) {
-  await wrapper.find(".surface-switch-btn").trigger("click");
-  await nextTick();
+async function waitFor3d(wrapper: ReturnType<typeof mount>) {
   await waitFor(
     () => h.scene.created > 0 || wrapper.find(".surface-notice").exists(),
   );
@@ -195,14 +193,9 @@ describe("F1 状态条组件：无障碍语义与样式约束", () => {
 });
 
 describe("F1 3D 模式状态条：仅 3D 渲染、与快照实时同步", () => {
-  it("经典模式无状态条且底池仅经典桌一份；切 3D 出现状态条并随 poker:update 更新；切回即移除", async () => {
+  it("进入 3D 显示状态条并随 poker:update 更新，切回经典桌移除", async () => {
     const { wrapper, sock } = await openTableView(TableView, router);
-
-    // 经典模式：状态条不存在，底池只有 PokerTable 的 PotDisplay 一份。
-    expect(wrapper.find(".table-3d-status").exists()).toBe(false);
-    expect(wrapper.findAll(".pot-display")).toHaveLength(1);
-
-    await enter3d(wrapper);
+    await waitFor3d(wrapper);
     expect(h.scene.created).toBe(1);
     expect(wrapper.find("[data-surface-mode='three']").exists()).toBe(true);
     const bar = wrapper.find(".table-3d-status");

@@ -338,6 +338,31 @@ describe("B 点击与拖动：只认同点短按", () => {
     return wrapper;
   }
 
+  it("公共牌默认收起，只有主动点击才展开，换手复位", async () => {
+    const wrapper = await ready();
+    const button = () => wrapper.get(".mini-board");
+    expect(button().attributes("aria-expanded")).toBe("false");
+    await wrapper.get(".hud-overview").trigger("click");
+    expect(wrapper.findAll(".mini-board span")).toHaveLength(0);
+    await button().trigger("click");
+    expect(button().text()).toContain("K♠");
+    await wrapper.setProps({
+      model: makeModel({
+        phase: "turn",
+        communityCards: [
+          { rank: "K", suit: "spades" },
+          { rank: "6", suit: "hearts" },
+        ],
+      }),
+    });
+    expect(button().text()).toContain("6♥");
+    await button().trigger("click");
+    expect(button().attributes("aria-expanded")).toBe("false");
+    await button().trigger("click");
+    await wrapper.setProps({ model: makeModel({ handNumber: 8 }) });
+    expect(button().attributes("aria-expanded")).toBe("false");
+    wrapper.unmount();
+  });
   it("短按空位且可点 → 选座；短按已占位 → 查看画像", async () => {
     const wrapper = await ready();
     h.scene.anchors = [

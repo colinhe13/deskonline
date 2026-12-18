@@ -3,18 +3,18 @@ import { cashLayout, payoutRoutes, smooth } from "./motion";
 import type { Table3DModel, Table3DSeat } from "./types";
 import type { createStacks } from "./stacks";
 
-const center = new T.Vector3(0, 0, -0.34);
-function point(seat: Table3DSeat, x: number, z: number) {
+export const potCenter = new T.Vector3(0, 0, -0.34);
+export function seatPoint(seat: Table3DSeat, x: number, z: number) {
   const p = seat.pose,
     c = Math.cos(p.rotationY),
     s = Math.sin(p.rotationY);
   return new T.Vector3(p.x + x * c + z * s, 0, p.z - x * s + z * c);
 }
 export function reservePoint(seat: Table3DSeat) {
-  return point(seat, seat.isMe ? -0.64 : -0.43, seat.isMe ? 0.42 : 0.39);
+  return seatPoint(seat, seat.isMe ? -0.64 : -0.43, seat.isMe ? 0.42 : 0.39);
 }
-function streetPoint(seat: Table3DSeat) {
-  return point(seat, seat.isMe ? -0.35 : 0.24, 0.85);
+export function streetPoint(seat: Table3DSeat) {
+  return seatPoint(seat, seat.isMe ? -0.35 : 0.24, 0.85);
 }
 export const AWARD_START = 650,
   AWARD_END = 1180;
@@ -71,7 +71,7 @@ export function createCashScene(stacks: ReturnType<typeof createStacks>) {
     const sweep = !!before && before.phase !== next.phase;
     const bank = pile(
       old?.potCash ?? (closed ? 0 : current.potCash),
-      center,
+      potCenter,
       1,
       "bank",
     );
@@ -93,7 +93,7 @@ export function createCashScene(stacks: ReturnType<typeof createStacks>) {
       reserve.rotation.y = seat.pose.rotationY;
       if (prize) {
         // 到达本人筹码堆后才并入余额，不在底池和赢家面前同时绘制。
-        const reward = pile(prize, center, 1, "payout-" + id);
+        const reward = pile(prize, potCenter, 1, "payout-" + id);
         const merged = pile(
           seat.chips,
           destination,
@@ -103,7 +103,7 @@ export function createCashScene(stacks: ReturnType<typeof createStacks>) {
         merged.rotation.y = seat.pose.rotationY;
         const end = destination.clone();
         end.y = reserve.userData.height * size;
-        travel(reward, center, end, AWARD_START, AWARD_END, 1, size);
+        travel(reward, potCenter, end, AWARD_START, AWARD_END, 1, size);
         steps.push((ms) => {
           reward.visible = ms >= AWARD_START && ms < AWARD_END;
           merged.visible = ms >= AWARD_END;
@@ -137,7 +137,7 @@ export function createCashScene(stacks: ReturnType<typeof createStacks>) {
             if (ms >= 330)
               push.position.lerpVectors(
                 finish,
-                center,
+                potCenter,
                 smooth((ms - 330) / (stop - 330)),
               );
           });
@@ -150,12 +150,12 @@ export function createCashScene(stacks: ReturnType<typeof createStacks>) {
           });
         }
       }
-      if (sweep) travel(held, street, center, 330, stop, 0.73, 0.86);
+      if (sweep) travel(held, street, potCenter, 330, stop, 0.73, 0.86);
     }
     if (sweep && (!closed || award)) {
       const merged = closed
         ? null
-        : pile(current.potCash, center, 1, "bank-final");
+        : pile(current.potCash, potCenter, 1, "bank-final");
       steps.push((ms) => {
         for (const part of collection) part.visible = ms < stop;
         if (merged) merged.visible = ms >= stop;

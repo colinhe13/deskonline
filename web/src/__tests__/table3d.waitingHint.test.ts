@@ -151,11 +151,7 @@ async function waitFor(predicate: () => boolean, timeoutMs = 1500) {
   return true;
 }
 
-async function enter3d(wrapper: ReturnType<typeof mount>) {
-  const entry = wrapper.find(".surface-switch-btn");
-  expect(entry.exists()).toBe(true);
-  await entry.trigger("click");
-  await nextTick();
+async function waitFor3d(wrapper: ReturnType<typeof mount>) {
   await waitFor(
     () => h.scene.created > 0 || wrapper.find(".surface-notice").exists(),
   );
@@ -184,6 +180,8 @@ describe("F3 非房主 waiting 提示：经典桌与 3D 同显，绝不出现 st
       { id: "other", username: "e2e_player_2" },
       room,
     );
+    await waitFor3d(wrapper);
+    await wrapper.get(".hud-classic").trigger("click");
     const hint = wrapper.find(".nonhost-waiting-hint");
     expect(hint.exists()).toBe(true);
     expect(normalized(hint.text())).toBe(
@@ -207,7 +205,7 @@ describe("F3 非房主 waiting 提示：经典桌与 3D 同显，绝不出现 st
       { id: "other", username: "e2e_player_2" },
       withSeats(true, false),
     );
-    await enter3d(wrapper);
+    await waitFor3d(wrapper);
     expect(wrapper.find("[data-surface-mode='three']").exists()).toBe(true);
     expect(wrapper.find(".table-3d-status").exists()).toBe(true);
 
@@ -314,7 +312,7 @@ describe("F3 房主原有提示与权限保持不变", () => {
     expect(wrapper.find(".nonhost-waiting-hint").exists()).toBe(false);
 
     // 切到 3D：房主提示仍在，非房主提示仍不出现。
-    await enter3d(wrapper);
+    await waitFor3d(wrapper);
     expect(wrapper.find(".start-hint").exists()).toBe(true);
     expect(wrapper.find(".nonhost-waiting-hint").exists()).toBe(false);
     expect(wrapper.find(".start-btn").exists()).toBe(true);

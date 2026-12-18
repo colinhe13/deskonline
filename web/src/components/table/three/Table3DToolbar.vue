@@ -40,14 +40,11 @@
       <button
         type="button"
         class="hud-btn hud-classic"
-        aria-label="切换到经典桌"
-        title="经典桌"
+        aria-label="切换到 2D 经典桌"
+        title="切换到 2D 经典桌"
         @click="$emit('switch-classic')"
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="2" y="5" width="20" height="14" rx="6" />
-          <path d="M8 10v4m4-4v4m4-4v4" /></svg
-        ><span>经典桌</span>
+        2D<span>经典桌</span>
       </button>
     </div>
     <button

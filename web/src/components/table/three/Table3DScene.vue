@@ -146,7 +146,7 @@
             </button>
           </div>
           <template v-if="model.pledgedItems?.length">
-            <header>底池押物 · 已计入底池</header>
+            <header>押物明细 · 已计入底池</header>
             <div
               class="seat-row"
               v-for="item in model.pledgedItems"
@@ -160,6 +160,7 @@
                 "
                 >可夺回</b
               >
+              {{ item.street === model.phase ? "本轮" : "已入池" }} ·
               {{ item.pledgedByUsername }} · {{ item.name }}　{{
                 formatChips(item.value)
               }}
@@ -224,6 +225,21 @@
           行动中 · {{ acting.username }}
         </button>
       </div>
+      <button
+        v-if="inspected"
+        type="button"
+        class="pledge-detail"
+        @click="inspectedId = null"
+        title="点击关闭押物详情"
+      >
+        <strong>{{ inspected.icon }} {{ inspected.name }}</strong>
+        <span
+          >{{ inspected.pledgedByUsername }} ·
+          {{ inspected.street === model.phase ? "本轮押上" : "已入池" }}
+          {{ formatChips(inspected.value) }}</span
+        >
+        <b aria-hidden="true">×</b>
+      </button>
       <div class="table-readout">
         <Table3DStatusBar
           :phase="phase"
@@ -231,19 +247,25 @@
           :small-blind="smallBlind"
           :big-blind="bigBlind"
         />
-        <div
-          class="mini-board"
-          :class="{ expanded: Math.abs(yaw) > 0.25 || peeking || overview }"
+        <button
           v-if="ready && model.communityCards.length"
-          aria-label="公共牌"
+          type="button"
+          class="mini-board"
+          :class="{ expanded: boardOpen }"
+          :aria-expanded="boardOpen"
+          :aria-label="boardOpen ? '收起公共牌' : '展开公共牌'"
+          @click="boardOpen = !boardOpen"
         >
-          <span
-            v-for="card in model.communityCards"
-            :key="card.rank + card.suit"
-            :class="{ red: ['hearts', 'diamonds'].includes(card.suit) }"
-            >{{ card.rank }}{{ SUIT_SYMBOLS[card.suit] }}</span
-          >
-        </div>
+          <template v-if="boardOpen">
+            <span
+              v-for="card in model.communityCards"
+              :key="card.rank + card.suit"
+              :class="{ red: ['hearts', 'diamonds'].includes(card.suit) }"
+              >{{ card.rank }}{{ SUIT_SYMBOLS[card.suit] }}</span
+            >
+          </template>
+          <template v-else>公共牌</template>
+        </button>
       </div>
     </template>
     <p v-if="!ready" class="table-3d-loading" role="status">
@@ -327,6 +349,13 @@ function tiltBy(delta: number) {
     tilt.value = Math.min(1.35, Math.max(-0.62, tilt.value + delta));
 }
 const overview = ref(false);
+const boardOpen = ref(false);
+const inspectedId = ref<string | null>(null);
+const inspected = computed(() =>
+  props.model.pledgedItems?.find(
+    (item) => item.instanceId === inspectedId.value,
+  ),
+);
 
 const listing = ref(false);
 const historyOpen = ref(false);
@@ -591,6 +620,7 @@ function onPointerMove(event: PointerEvent): void {
   if (!ready.value) return;
   const step = gesture.move(canvasPoint(event));
   if (!step.dragging) return;
+  inspectedId.value = null;
   tiltBy(
     step.deltaY *
       Math.min(0.0055, 2.5 / Math.max(1, frameEl.value?.clientHeight || 600)),
@@ -608,6 +638,12 @@ function onPointerUp(event: PointerEvent): void {
   const result = gesture.end(canvasPoint(event));
   releaseCapture();
   if (!result.click || props.overlayOpen) return;
+  const item = scene?.hitPledge?.(result.up);
+  if (item && item === scene?.hitPledge?.(result.down)) {
+    inspectedId.value = item === inspectedId.value ? null : item;
+    return;
+  }
+  inspectedId.value = null;
   const anchors = scene?.hitAnchors() ?? [];
   // 按下与抬起都要命中同一座位才算点击；拖过别的座位再松手不触发。
   const downSeat = hitSeatAnchor(anchors, result.down);
@@ -761,8 +797,16 @@ async function init(): Promise<void> {
 
 watch(
   () => props.model,
-  (next) => {
+  (next, previous) => {
     // 换手清理看牌态；同一手内的快照更新不动相机。
+    if (next.phase !== previous.phase || next.handNumber !== lastHandNumber)
+      inspectedId.value = null;
+    if (
+      !next.communityCards.length ||
+      next.handNumber !== lastHandNumber ||
+      next.roomId !== previous.roomId
+    )
+      boardOpen.value = false;
     if (next.handNumber !== lastHandNumber) {
       closePreview();
       if (historyOpen.value) listing.value = false;

@@ -2,13 +2,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import router from "../router";
 import { useWebSocket } from "../composables/useWebSocket";
+vi.hoisted(() => vi.stubEnv("VITE_TABLE_3D", "0"));
 import { TABLE_3D_ENABLED } from "../utils/featureFlags";
 import { openTableView, setupBrowserMocks } from "./table3d.fixtures";
 
 const { default: TableView } = await import("../views/TableView.vue");
 
 /**
- * B2 零请求隔离（默认开关关闭）：
+ * B2 零请求隔离（显式关闭开关）：
  * - GLB 请求数 = 0（用 fetch 调用计数断言，不只看 DOM）；
  * - 无 canvas、无 3D 入口，经典桌照常可用。
  */
