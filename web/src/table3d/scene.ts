@@ -5,7 +5,7 @@ import {
   CAMERA_PITCH_BASE,
   CAMERA_PITCH_PEEK,
 } from "./layout";
-import { tableFrame } from "./camera";
+import { MAX_DOWN_TILT, tableFrame } from "./camera";
 import { heroSeat } from "./model";
 import { cardBackTexture, cardFaceTexture, plateTexture } from "./artwork";
 import { mesh, oval, finish, cylinder, buildLounge } from "./lounge";
@@ -393,6 +393,8 @@ export function createTable3DScene(
     // 全景下同步放大公共牌、翻牌背面和阴影，收近看手牌时恢复比例。
     const wide = spectator ? 1 : overview;
     community.scale.setScalar(1 + 0.28 * wide * (1 - close));
+    // 身体固定在眼位后方，低头时自然看到衣领，避免躯干随俯仰滑动。
+    if (!spectator && !overview) body.position.z = frame.z + 0.23;
     const yaw = frame.yaw * (1 - close);
     const mix = (base: number, target: number) =>
       base + (target - base) * close;
@@ -405,12 +407,21 @@ export function createTable3DScene(
       camera.updateProjectionMatrix();
     }
     const pitch = cameraState.tilt ?? 0;
-    const tilt = pitch * (pitch > 0 ? 0.78 : 1) * (1 - wide);
-    const down = smooth(tilt / 1.04);
+    // 眼位固定后，低头的最大角度按指尖方向和可见画幅计算，保留双手和桌沿。
+    const fingers = Math.atan2(frame.y - 0.119, frame.z - 1.32);
+    const downScale = Math.min(
+      0.78,
+      (fingers +
+        THREE.MathUtils.degToRad(frame.fov) * 0.31 -
+        CAMERA_PITCH_BASE) /
+        MAX_DOWN_TILT,
+    );
+    const tilt = pitch * (pitch > 0 ? downScale : 1) * (1 - wide);
+    // 自由抬头、低头与左右转动共用固定眼位。只有主动看牌才推近镜头。
     camera.position.set(
-      mix(frame.x * (1 - down), 0),
-      mix(frame.y + 0.16 * down, 1.095),
-      mix(frame.z + (1.89 - frame.z) * down, 1.82),
+      mix(frame.x, 0),
+      mix(frame.y, 1.095),
+      mix(frame.z, 1.82),
     );
     // 很矮的竖屏把视线略抬起，让额头与顶部名签分离。保持眼高与全景构图。
     const lift =
@@ -1088,9 +1099,6 @@ export function createTable3DScene(
     for (const front of heroSurfaces) front.visible = hold && peek > 0.28;
     const seated = !!heroSeat(model)?.isMe && !fitting && overview < 0.5;
     body.visible = seated;
-    body.position.z =
-      2.33 +
-      0.75 * (1 - smooth(((cameraState.tilt ?? 0) - 0.32) / 0.83) * (1 - peek));
     left.root.visible = right.root.visible = seated;
     left.root.position.set(
       -0.388 - 0.09 * peek,
@@ -1105,6 +1113,10 @@ export function createTable3DScene(
     dip = 0;
     for (const motion of motions) motion(elapsed);
     if (oldDip !== dip) refreshCamera();
+    if (seated) {
+      left.connectShoulder(body);
+      right.connectShoulder(body);
+    }
     if (elapsed > 1400) motions.length = 0;
     for (const slot of avatarSlots.values()) {
       if (slot.gaze && now > slot.gaze.until) slot.gaze = undefined;

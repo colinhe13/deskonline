@@ -192,9 +192,15 @@ function sceneFor(model: Table3DModel) {
   let now = 0;
   vi.spyOn(performance, "now").mockImplementation(() => now);
   let scene: T.Scene;
+  let camera: T.PerspectiveCamera;
   const renderer = {
     setClearColor: vi.fn(),
-    render: (s: T.Scene) => (scene = s),
+    setPixelRatio: vi.fn(),
+    setSize: vi.fn(),
+    render(s: T.Scene, c: T.PerspectiveCamera) {
+      scene = s;
+      camera = c;
+    },
     dispose: vi.fn(),
     forceContextLoss: vi.fn(),
   } as unknown as T.WebGLRenderer;
@@ -209,9 +215,42 @@ function sceneFor(model: Table3DModel) {
     handle.render();
     return scene;
   }
-  return { handle, draw };
+  return { handle, draw, camera: () => camera };
 }
 describe("真实场景图与交互状态", () => {
+  it("第一人称横转、俯仰和斜向转头只改变相机朝向，身体不随镜头滑动", () => {
+    const { handle, draw, camera } = sceneFor(fixture());
+    let ms = 0;
+    for (const [w, h] of [
+      [390, 590],
+      [1280, 751],
+      [536, 320],
+    ]) {
+      handle.resize(w, h);
+      handle.setCamera(cameraState(0, false));
+      const torso = draw((ms += 16)).getObjectByName("first-person-body")!;
+      const body = torso.position.clone();
+      const eye = camera().position.clone();
+      const fov = camera().fov;
+      const rotation = camera().quaternion.clone();
+      for (const [yaw, tilt] of [
+        [-1, 0],
+        [1, 0],
+        [0, 1.35],
+        [0, -0.62],
+        [0.8, 0.7],
+        [-0.4, -0.3],
+      ]) {
+        handle.setCamera({ ...cameraState(yaw, false), tilt });
+        draw((ms += 16));
+        expect(camera().position).toEqual(eye);
+        expect(camera().fov).toBe(fov);
+        expect(torso.position).toEqual(body);
+        expect(camera().quaternion.angleTo(rotation)).toBeGreaterThan(0.1);
+      }
+    }
+    handle.dispose();
+  });
   it("入桌等待到开局时从原有余额推盲注", () => {
     const m = fixture();
     const before = {

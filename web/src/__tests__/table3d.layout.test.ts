@@ -111,8 +111,9 @@ describe("B 相机：左右转头、回正约 200ms、看牌下俯 47°", () => 
     expect(CAMERA_YAW_LIMIT).toBeCloseTo((89 * Math.PI) / 180, 6);
     expect(clampYaw(10)).toBeCloseTo(CAMERA_YAW_LIMIT, 9);
     expect(clampYaw(-10)).toBeCloseTo(-CAMERA_YAW_LIMIT, 9);
-    expect(yawAfterDrag(0, 10000)).toBeCloseTo(CAMERA_YAW_LIMIT, 9);
-    expect(yawAfterDrag(0, 100)).toBeCloseTo(100 * YAW_PER_PIXEL, 9);
+    expect(yawAfterDrag(0, 10000)).toBeCloseTo(-CAMERA_YAW_LIMIT, 9);
+    expect(yawAfterDrag(0, -10000)).toBeCloseTo(CAMERA_YAW_LIMIT, 9);
+    expect(yawAfterDrag(0, 100)).toBeCloseTo(-100 * YAW_PER_PIXEL, 9);
   });
 
   it("回正从当前角度单调收敛到 0，并在 200ms 内完成", () => {
@@ -136,6 +137,15 @@ describe("B 相机：左右转头、回正约 200ms、看牌下俯 47°", () => 
       for (let count = 2; count <= 9; count++) {
         const seated = tableFrame(aspect, count, false, 0);
         expect(seated.y).toBe(reference.y);
+        for (const turn of [-CAMERA_YAW_LIMIT, -0.5, 0.5, CAMERA_YAW_LIMIT]) {
+          const frame = tableFrame(aspect, count, false, 0, turn);
+          expect(frame).toMatchObject({
+            x: seated.x,
+            y: seated.y,
+            z: seated.z,
+            fov: seated.fov,
+          });
+        }
         expect(seated.pitch).toBe(cameraState(0, false).pitch);
         const spectator = tableFrame(aspect, count, true, 0);
         expect(spectator.y).toBeGreaterThan(seated.y);
@@ -206,8 +216,8 @@ describe("牌桌取景", () => {
     for (const width of [375, 768, 1280, 1920]) {
       for (const count of [4, 6, 9]) {
         const angle = yawAfterDrag(0, 100, width) * yawScale(count, false);
-        expect(angle).toBeGreaterThan(0.1);
-        expect(angle).toBeLessThan(0.25);
+        expect(angle).toBeLessThan(-0.1);
+        expect(angle).toBeGreaterThan(-0.25);
         expect(
           yawAfterDrag(yawAfterDrag(0, 100, width), -100, width),
         ).toBeCloseTo(0);

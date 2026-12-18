@@ -292,6 +292,7 @@ import {
   cameraState,
   resetYawAt,
   CAMERA_RESET_MS,
+  MAX_DOWN_TILT,
   yawFromKey,
 } from "../../../table3d/camera";
 import {
@@ -347,7 +348,7 @@ const yaw = ref(0);
 const tilt = ref(0);
 function tiltBy(delta: number) {
   if (!overview.value && props.model.mySeatIndex !== null)
-    tilt.value = Math.min(1.35, Math.max(-0.62, tilt.value + delta));
+    tilt.value = Math.min(MAX_DOWN_TILT, Math.max(-0.62, tilt.value + delta));
 }
 const overview = ref(false);
 const boardOpen = ref(false);

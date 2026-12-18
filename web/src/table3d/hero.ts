@@ -10,17 +10,28 @@ export function playerHand(side: 1 | -1) {
     gold = finish(0xffbc57, 0.36, 0.5);
   skin.vertexColors = true;
   mesh(p, handMesh(side, true), skin, 0, 0, 0);
-  cylinder(p, coat, side * 0.04, -0.01, 0.64, 0.131, 0.81, 0.103).rotation.set(
-    Math.PI / 2,
-    0,
-    -side * 0.07,
-    "YXZ",
-  );
+  // 袖口跟随手腕，另一端固定在肩部。看牌、推筹和不同桌型下都不露出断口。
+  const sleeve = cylinder(p, coat, 0, 0, 0, 0.145, 1, 0.103);
+  const cuffEnd = new T.Vector3(0.009 * side, 0, 0.235);
+  const arm = new T.Vector3(),
+    inverse = new T.Quaternion(),
+    up = new T.Vector3(0, 1, 0);
+  function connectShoulder(body: T.Group) {
+    arm
+      .set(0.333 * side, 0.038, 0)
+      .add(body.position)
+      .sub(p.position)
+      .applyQuaternion(inverse.copy(p.quaternion).invert())
+      .sub(cuffEnd);
+    sleeve.position.copy(cuffEnd).addScaledVector(arm, 0.5);
+    sleeve.scale.y = arm.length();
+    sleeve.quaternion.setFromUnitVectors(up, arm.normalize());
+  }
   cylinder(p, cuff, 0.009 * side, 0.001, 0.226, 0.112, 0.087).rotation.x =
     Math.PI / 2;
   cylinder(p, gold, 0.009 * side, 0, 0.17, 0.104, 0.018).rotation.x =
     Math.PI / 2;
-  return { root: p, skin, coat, cuff };
+  return { root: p, skin, coat, cuff, connectShoulder };
 }
 // 第一视角只绘制服装和肩部。衣领沿胸前斜面展开，后身延伸到镜头后方。
 export function playerTorso(coat: T.Material, cuff: T.Material) {

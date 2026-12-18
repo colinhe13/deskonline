@@ -408,7 +408,7 @@ describe("B 点击与拖动：只认同点短按", () => {
     wrapper.unmount();
   });
 
-  it("拖动超过 8px 不触发选座/画像，只转视角", async () => {
+  it("右拖超过 8px 向左看，不触发选座或画像", async () => {
     const wrapper = await ready();
     const canvas = wrapper.find("canvas");
     await canvas.trigger("pointerdown", {
@@ -429,7 +429,23 @@ describe("B 点击与拖动：只认同点短按", () => {
     expect(wrapper.emitted("sit")).toBeUndefined();
     expect(wrapper.emitted("show-profile")).toBeUndefined();
     const yaw = h.scene.cameras.at(-1)?.yaw ?? 0;
-    expect(yaw).toBeGreaterThan(0);
+    expect(yaw).toBeLessThan(0);
+    await canvas.trigger("pointerdown", {
+      clientX: 140,
+      clientY: 100,
+      pointerId: 4,
+    });
+    await canvas.trigger("pointermove", {
+      clientX: 60,
+      clientY: 100,
+      pointerId: 4,
+    });
+    await canvas.trigger("pointerup", {
+      clientX: 60,
+      clientY: 100,
+      pointerId: 4,
+    });
+    expect(h.scene.cameras.at(-1)?.yaw).toBeCloseTo(-yaw, 6);
     wrapper.unmount();
   });
 
@@ -629,7 +645,7 @@ describe("B 点击与拖动：只认同点短按", () => {
       clientY: 100,
       pointerId: 6,
     });
-    expect(h.scene.cameras.at(-1)?.yaw).toBeGreaterThan(0);
+    expect(h.scene.cameras.at(-1)?.yaw).toBeLessThan(0);
     await wrapper.setProps({ model: makeModel({ mySeatIndex: 2 }) });
     expect(h.scene.cameras.at(-1)).toMatchObject({ overview: false, yaw: 0 });
     wrapper.unmount();
@@ -669,7 +685,7 @@ describe("B 点击与拖动：只认同点短按", () => {
       clientY: 100,
       pointerId: 6,
     });
-    expect(h.scene.cameras.at(-1)?.yaw).toBeCloseTo(0.112, 3);
+    expect(h.scene.cameras.at(-1)?.yaw).toBeCloseTo(-0.112, 3);
 
     await wrapper.find(".hud-reset").trigger("click");
     await new Promise((resolve) => setTimeout(resolve, 260));
