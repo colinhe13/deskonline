@@ -519,7 +519,7 @@ describe("B 点击与拖动：只认同点短按", () => {
     expect(wrapper.find(".hud-peek").exists()).toBe(false);
     wrapper.unmount();
   });
-  it("行动按最新一笔显示，记录区分投入与本轮累计", async () => {
+  it("行动记录仅手动打开，区分投入与本轮累计", async () => {
     const wrapper = await ready();
     await wrapper.setProps({
       model: makeModel({
@@ -548,10 +548,12 @@ describe("B 点击与拖动：只认同点短按", () => {
         ],
       }),
     });
-    expect(wrapper.find(".last-action").text()).toContain("跟注 +2,000");
+    expect(wrapper.find(".last-action").text()).toContain("记录");
+    expect(wrapper.find(".action-entry").exists()).toBe(false);
     await wrapper.find(".last-action").trigger("click");
     const rows = wrapper.findAll(".roster .action-entry");
     expect(rows).toHaveLength(3);
+    expect(rows[0].text()).toContain("跟注 +2,000");
     expect(rows[0].text()).toContain("本轮 2,500");
     expect(rows[1].text()).toContain("小夏");
     expect(rows[1].text()).toContain("加注 +2,500");

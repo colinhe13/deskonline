@@ -1,5 +1,6 @@
 import {
   GameState,
+  PublicSettlement,
   PlayerState,
   Card,
   HandResult as EvaluatedHand,
@@ -46,15 +47,11 @@ function createItemSettlement(
   return settlement;
 }
 
-export interface HandResult {
-  winners: { userId: string; amount: number }[];
-  // Uncalled excess returned to bettors; not a win and shown separately.
-  refunds: { userId: string; amount: number }[];
+export interface HandResult extends PublicSettlement {
   showdownCards: Record<string, Card[]>;
   handNames: Record<string, string>;
   reason: "fold" | "showdown";
   displayMs?: number;
-  itemSettlements?: ItemSettlement[];
 }
 
 export class PokerEngine {
@@ -149,6 +146,7 @@ export class PokerEngine {
     s.minRaise = s.bigBlind;
     s.pledgedItems = [];
     s.actionLog = [];
+    delete s.settlement;
     s.publicActions = [];
     this.handHistory = [];
     this.lastHandWinners = new Set();
@@ -599,6 +597,13 @@ export class PokerEngine {
     s.currentPlayerIndex = start;
   }
 
+  private publishResult(result: HandResult) {
+    // 只保留分配明细，牌值沿用每位玩家及观战者原有的过滤规则。
+    const { winners, refunds, itemSettlements } = result;
+    this.state.settlement = { winners, refunds, itemSettlements };
+    this.onBroadcast("poker:hand_result", result);
+  }
+
   private settleHands() {
     const s = this.state;
     s.phase = "settled";
@@ -634,7 +639,7 @@ export class PokerEngine {
         result.itemSettlements = itemSettlements;
       }
       this.lastHandWinners = new Set([winner.userId]);
-      this.onBroadcast("poker:hand_result", result);
+      this.publishResult(result);
       // The callers return right after settling, so this is the only chance
       // clients get the settled snapshot (fold badges, updated chips).
       this.broadcastState();
@@ -838,7 +843,7 @@ export class PokerEngine {
     if (itemSettlements.length > 0) {
       result.itemSettlements = itemSettlements;
     }
-    this.onBroadcast("poker:hand_result", result);
+    this.publishResult(result);
   }
 
   nextHand(): boolean {

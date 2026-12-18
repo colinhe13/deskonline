@@ -34,7 +34,7 @@
         >{{ overview ? "近景" : "全景" }}
       </button>
     </div>
-    <span class="hud-hint">左右拖动转头</span>
+    <span class="hud-hint">拖动查看四周和桌面</span>
     <div class="hud-group room-tools" role="group" aria-label="牌桌">
       <slot />
       <button

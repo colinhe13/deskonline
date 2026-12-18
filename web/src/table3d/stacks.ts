@@ -14,22 +14,15 @@ export function createStacks(shared: T.Texture[]) {
   const disk = new T.CylinderGeometry(0.056, 0.056, 0.015, 32);
   const shadowMap = contactTexture();
   shared.push(shadowMap);
-  const palette = [
-    ...["#117651", "#d14b1b", "#cf9421", "#763eb7", "#547eaf"].map(
-      (color, i) => {
-        const { edge, face } = chipTextures(
-          color,
-          ["25K", "5K", "1K", "500", "•"][i],
-        );
-        shared.push(edge, face);
-        return [
-          new T.MeshStandardMaterial({ map: edge }),
-          new T.MeshStandardMaterial({ map: face }),
-          finish(0x211522),
-        ];
-      },
-    ),
-  ];
+  const palette = CHIP_TIERS.map(({ color, label }) => {
+    const { edge, face } = chipTextures(color, label);
+    shared.push(edge, face);
+    return [
+      new T.MeshStandardMaterial({ map: edge }),
+      new T.MeshStandardMaterial({ map: face }),
+      finish(0x211522),
+    ];
+  });
   const shade = new T.MeshBasicMaterial({
     map: shadowMap,
     transparent: true,
@@ -54,19 +47,34 @@ export function createStacks(shared: T.Texture[]) {
     parent.add(group);
     group.position.set(x, 0, z);
     const piles = splitStack(value);
-    for (const [i, { index, count }] of piles.entries()) {
-      const dx = (i - (piles.length - 1) * 0.5) * 0.127;
-      const dz = (i % 2) * 0.042;
+    // 混色摞在同一堆内，控制占地，绝不截断面额或数量。
+    const total = piles.reduce((sum, p) => sum + p.count, 0);
+    const columns = Math.min(
+      total,
+      Math.max(Math.min(piles.length, 3), Math.ceil(total / 13)),
+    );
+    const rows = Math.ceil(columns / 3);
+    const positions = Array.from({ length: columns }, (_, i) => {
+      const n = Math.min(3, columns - 3 * Math.floor(i / 3));
+      const dx = ((i % 3) - (n - 1) / 2) * 0.12,
+        dz = (Math.floor(i / 3) - (rows - 1) / 2) * 0.12;
+      shadow(group, dx, dz, 0.18, 0.18);
+      return { dx, dz, height: 0 };
+    });
+    let cursor = 0;
+    for (const { index, count } of piles) {
       const chips = new T.InstancedMesh(disk, palette[index], count);
       chips.name = "chip-stack";
+      chips.userData.denomination = CHIP_TIERS[index].value;
       for (let j = 0; j < count; j++) {
-        const m = new T.Matrix4().makeRotationY(j * 0.57);
-        m.setPosition(dx, (j + 0.53) * 0.015, dz);
+        const pos = positions[cursor++ % columns];
+        const m = new T.Matrix4().makeRotationY(pos.height * 0.57);
+        m.setPosition(pos.dx, (pos.height++ + 0.53) * 0.015, pos.dz);
         chips.setMatrixAt(j, m);
       }
       group.add(chips);
-      shadow(group, dx, dz, 0.2, 0.19);
     }
+    group.userData.height = Math.ceil(total / Math.max(1, columns)) * 0.015;
     return group;
   }
   function dispose() {

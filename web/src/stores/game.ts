@@ -99,6 +99,7 @@ export interface PokerPlayer {
   folded: boolean;
   allIn: boolean;
   cards: PokerCard[];
+  cardsRevealed?: boolean;
   isDealer: boolean;
   isSmallBlind: boolean;
   isBigBlind: boolean;
@@ -115,6 +116,7 @@ export interface PublicAction {
 }
 
 export interface PokerState {
+  settlement?: Pick<HandResultInfo, "winners" | "refunds" | "itemSettlements">;
   publicActions?: PublicAction[];
   phase: string;
   communityCards: PokerCard[];

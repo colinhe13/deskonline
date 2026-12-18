@@ -11,8 +11,8 @@ export function continuous(a: Table3DModel, b: Table3DModel) {
     a.handNumber === b.handNumber &&
     a.mySeatIndex === b.mySeatIndex &&
     a.maxPlayers === b.maxPlayers &&
-    (a.phase !== "settled" ||
-      (!a.settlement && b.phase === "settled" && !!b.settlement)) &&
+    a.roomId === b.roomId &&
+    (a.phase !== "settled" || b.phase === "settled") &&
     a.phase !== "waiting" &&
     b.phase !== "waiting" &&
     a.communityCards.every(

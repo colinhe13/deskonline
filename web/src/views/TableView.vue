@@ -34,9 +34,9 @@
       <div class="header-right">
         <button
           type="button"
-          class="header-btn shop-btn header-secondary"
-          title="商店 / 衣橱"
-          aria-label="商店"
+          class="header-btn shop-btn"
+          title="商城与衣橱"
+          aria-label="商城"
           @click="showShop = true"
         >
           <svg
@@ -50,7 +50,7 @@
           >
             <path d="M4 8h16l1 13H3L4 8Z M8 11V7a4 4 0 0 1 8 0v4" />
           </svg>
-          <span class="btn-label">商店</span>
+          <span class="btn-label">商城</span>
         </button>
         <ThemeToggle class="header-secondary header-theme" />
         <VoicePanel v-if="VOICE_ENABLED" />
@@ -226,7 +226,10 @@
           type="button"
           class="more-item"
           role="menuitem"
-          @click="showShop = true; moreOpen = false"
+          @click="
+            showShop = true;
+            moreOpen = false;
+          "
         >
           商店
         </button>
@@ -519,6 +522,7 @@
           :key="w.userId"
           class="winner-block"
         >
+          <span class="winner-crown" aria-hidden="true">♛</span>
           <span class="winner-name">{{ winnerName(w.userId) }}</span>
           <span class="winner-hand">
             {{
@@ -527,7 +531,14 @@
                 : "其他玩家弃牌"
             }}
           </span>
-          <span class="winner-amount">+{{ w.amount }}</span>
+          <span
+            v-for="(card, index) of publicHand(w.userId)"
+            :key="index"
+            class="winner-card"
+            :class="{ red: card.suit === 'hearts' || card.suit === 'diamonds' }"
+            >{{ card.rank }}{{ SUIT_SYMBOLS[card.suit] }}</span
+          >
+          <span class="winner-amount">+{{ formatChips(w.amount) }}</span>
         </div>
         <div
           v-for="r in game.handResult.refunds ?? []"
@@ -539,28 +550,35 @@
           <span class="refund-amount">+{{ r.amount }}</span>
         </div>
       </div>
-      <div v-if="showdownComparison.length" class="banner-comparison">
-        <span
-          v-for="c in showdownComparison"
-          :key="c.userId"
-          class="comparison-item"
-          :class="{ 'is-winner': c.isWinner }"
-        >
-          {{ c.name }}：{{ c.handName }}
-        </span>
-      </div>
-      <div
-        v-if="game.handResult.itemSettlements?.length"
-        class="result-items"
+      <details
+        v-if="
+          showdownComparison.length || game.handResult.itemSettlements?.length
+        "
+        class="settlement-details"
       >
-        <div
-          v-for="(s, index) in game.handResult.itemSettlements"
-          :key="`${s.instanceId}-${index}`"
-          class="result-item"
-        >
-          {{ itemSettlementLine(s) }}
+        <summary>结算明细</summary>
+        <div v-if="showdownComparison.length" class="banner-comparison">
+          <span
+            v-for="c in showdownComparison"
+            :key="c.userId"
+            class="comparison-item"
+          >
+            {{ c.name }}：{{ c.handName }}
+          </span>
         </div>
-      </div>
+        <div
+          v-if="game.handResult.itemSettlements?.length"
+          class="result-items"
+        >
+          <div
+            v-for="(s, index) in game.handResult.itemSettlements"
+            :key="`${s.instanceId}-${index}`"
+            class="result-item"
+          >
+            {{ itemSettlementLine(s) }}
+          </div>
+        </div>
+      </details>
     </div>
 
     <Transition name="toast">
@@ -585,6 +603,7 @@ import {
   toggleSfxEnabled,
 } from "../utils/sfx";
 import { useAuthStore } from "../stores/auth";
+import { SUIT_SYMBOLS } from "../utils/cards";
 import { useGameStore } from "../stores/game";
 import { useChatStore } from "../stores/chat";
 import { useProfilesStore } from "../stores/profiles";
@@ -1052,6 +1071,14 @@ function handleRoomError(payload: unknown) {
   showError(p.message || "操作失败");
 }
 
+function publicHand(userId: string) {
+  const state = game.pokerState;
+  if (state?.phase !== "settled") return [];
+  return (
+    state.players.find((p) => p.userId === userId && p.cardsRevealed)?.cards ??
+    []
+  );
+}
 function winnerName(userId: string): string {
   const player = game.pokerState?.players.find((p) => p.userId === userId);
   if (player?.username) return player.username;
@@ -1072,11 +1099,7 @@ function itemSettlementLine(s: ItemSettlement): string {
   if (s.action === "transfer" && s.reclaimed) {
     return `🏆 ${s.icon} ${s.name}（¥${price}）→ ${winnerName(s.toUserId ?? "")} 复仇原物夺回！`;
   }
-  if (
-    s.action === "transfer" &&
-    s.toUserId &&
-    isAiPlayer(s.toUserId)
-  ) {
+  if (s.action === "transfer" && s.toUserId && isAiPlayer(s.toUserId)) {
     return `😈 ${s.icon} ${s.name}（¥${price}）→ 被 ${winnerName(s.toUserId)} 夺走并装备`;
   }
   if (s.action === "transfer") {
@@ -1094,12 +1117,13 @@ const showdownComparison = computed(() => {
   const r = game.handResult;
   if (!r || r.reason !== "showdown") return [];
   const winnerIds = new Set(r.winners.map((w) => w.userId));
-  return Object.entries(r.handNames).map(([userId, handName]) => ({
-    userId,
-    name: winnerName(userId),
-    handName,
-    isWinner: winnerIds.has(userId),
-  }));
+  return Object.entries(r.handNames)
+    .filter(([userId]) => !winnerIds.has(userId))
+    .map(([userId, handName]) => ({
+      userId,
+      name: winnerName(userId),
+      handName,
+    }));
 });
 
 function handleAction(type: string, amount?: number) {
@@ -1836,10 +1860,6 @@ onUnmounted(() => {
 .comparison-item {
   color: var(--text-3);
 }
-.comparison-item.is-winner {
-  color: var(--text);
-  font-weight: 600;
-}
 .reveal-bar {
   position: fixed;
   bottom: 0;
@@ -2017,6 +2037,48 @@ onUnmounted(() => {
   .reveal-btn {
     min-height: 40px;
     padding: 0.3rem 0.8rem;
+  }
+}
+.table-header .shop-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: auto;
+  padding-inline: 9px !important;
+  color: var(--accent);
+  border: 1px solid var(--border-strong);
+  white-space: nowrap;
+  font-weight: 700;
+}
+.table-header .shop-btn .btn-label {
+  display: inline;
+}
+.winner-card {
+  background: #fffaed;
+  color: #18212e;
+  font: bold 14px/24px Arial;
+  padding: 0 3px;
+  border-radius: 4px;
+}
+.winner-card.red {
+  color: #bb3042;
+}
+.winner-crown {
+  font: bold 23px Georgia;
+  color: var(--accent);
+}
+.settlement-details summary {
+  font-size: 12px;
+  cursor: pointer;
+  color: var(--text-2);
+  text-align: center;
+}
+@media (max-width: 440px) {
+  .table-header .room-no {
+    display: none !important;
+  }
+  .table-header .shop-btn {
+    padding-inline: 6px !important;
   }
 }
 </style>

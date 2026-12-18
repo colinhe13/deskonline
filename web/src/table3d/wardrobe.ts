@@ -15,7 +15,7 @@ export interface AvatarMotion {
   reach: number;
   tap: number;
   foldProgress: number;
-  gaze?: { target: number; until: number };
+  gaze?: { target: number; tilt: number; until: number };
   signature?: string;
   undoDress?: () => void;
   pose?: (time: number, blend?: number) => void;
@@ -128,7 +128,7 @@ export function dress(slot: AvatarMotion) {
   // 手掌贴近桌毡，肘部仍由桌沿支撑。绝对位移避免切换装备后累加。
   for (const side of ["L", "R"]) {
     const joint = root.getObjectByName("wrist_" + side);
-    if (joint) joint.position.y = -0.105;
+    if (joint) joint.position.y = -0.08;
     const arm = root.getObjectByName("elbow_" + side);
     if (arm) arm.rotation.x = 0.02;
     const shoulder = root.getObjectByName("shoulder_" + side);
@@ -248,7 +248,7 @@ export function dress(slot: AvatarMotion) {
     if (item.slot === "headwear")
       prop.position.set(0, seat.seatIndex === 1 ? 0.36 : 0.298, -0.01);
     if (item.slot === "eyewear") prop.position.set(0, -0.033, 0.362);
-    if (item.slot === "wrist") prop.position.set(0.007, 0.069, -0.012);
+    if (item.slot === "wrist") prop.position.set(0.007, 0.083, -0.026);
     parent.add(prop);
     added.push(prop);
   }
@@ -262,11 +262,14 @@ export function dress(slot: AvatarMotion) {
     const current = slot.seat;
     const beat = time + current.seatIndex * 1.37;
     if (head) {
-      head.rotation.x =
+      const targetPitch =
         0.055 +
         (current.isBroke ? 0.19 : current.folded ? 0.126 : 0) +
         Math.sin(beat * 2.2) * 0.028 +
-        slot.reach * 0.36;
+        slot.reach * 0.36 +
+        (slot.gaze?.tilt ?? 0) * 0.56;
+      head.rotation.x +=
+        (Math.max(-0.4, Math.min(0.63, targetPitch)) - head.rotation.x) * blend;
       const idleYaw =
         Math.sin(beat * 0.92) * 0.092 +
         Math.sign(current.pose.x) * (current.pose.z > 0.8 ? 0.51 : 0.287);
@@ -290,7 +293,7 @@ export function dress(slot: AvatarMotion) {
     if (elbow) {
       elbow.scale.z = stretch;
       elbow.position.z = 0.084 + extension * 0.06;
-      elbow.rotation.x = -0.09 * extension;
+      elbow.rotation.x = -0.32 * extension;
     }
   };
   slot.pose(0);

@@ -1,63 +1,62 @@
-export type ChipTierKey =
-  "chip_25k" | "chip_5k" | "chip_1k" | "chip_500" | "chip_small";
-
 export interface ChipTierSpec {
-  key: ChipTierKey;
+  key: string;
   value: number;
-  color: number;
-  trimColor: number;
+  color: string;
+  label: string;
 }
 
-export const CHIP_TIERS: readonly ChipTierSpec[] = [
-  {
-    key: "chip_25k",
-    value: 25_000,
-    color: 0x1e9c6e,
-    trimColor: 0xe8f5ee,
-  },
-  {
-    key: "chip_5k",
-    value: 5_000,
-    color: 0xe0702b,
-    trimColor: 0xfff0d9,
-  },
-  {
-    key: "chip_1k",
-    value: 1_000,
-    color: 0xe8c46a,
-    trimColor: 0x3b2d14,
-  },
-  {
-    key: "chip_500",
-    value: 500,
-    color: 0x7b5cc4,
-    trimColor: 0xf1ebff,
-  },
-  {
-    key: "chip_small",
-    value: 50,
-    color: 0xdfe3ea,
-    trimColor: 0x4c7fbf,
-  },
+// 全部为圆筹码。大额按十进位换色，最小面额为 1，不因限制堆高而吞掉余额。
+const tiers: ChipTierSpec[] = [
+  { key: "chip_25k", value: 25000, color: "#117651", label: "25K" },
+  { key: "chip_5k", value: 5000, color: "#d14b1b", label: "5K" },
+  { key: "chip_1k", value: 1000, color: "#cf9421", label: "1K" },
+  { key: "chip_500", value: 500, color: "#763eb7", label: "500" },
+  { key: "chip_small", value: 50, color: "#547eaf", label: "50" },
+  { key: "chip_10", value: 10, color: "#bb344d", label: "10" },
+  { key: "chip_1", value: 1, color: "#547070", label: "1" },
 ];
-
+for (const [i, label] of [
+  "250K",
+  "2.5M",
+  "25M",
+  "250M",
+  "2.5B",
+  "25B",
+  "250B",
+  "2.5T",
+  "25T",
+  "250T",
+  "2.5Q",
+].entries()) {
+  tiers.unshift({
+    key: "chip_" + label,
+    value: 250000 * 10 ** i,
+    label,
+    color: ["#294ba1", "#ac3170", "#22202d"][i % 3],
+  });
+}
+export const CHIP_TIERS: readonly ChipTierSpec[] = tiers;
 export interface ChipStackBucket {
   tier: ChipTierSpec;
   count: number;
 }
-
-// 大额筹码各拆一枚为下一档，常见买入也能形成几摞不同颜色的筹码。
-// 限制的是渲染数量，精确金额由服务端快照和名牌显示。
 export function decomposeChips(amount: number): ChipStackBucket[] {
   if (!Number.isFinite(amount) || amount <= 0) return [];
-  let rem = Math.floor(amount);
+  let rem = Math.min(Number.MAX_SAFE_INTEGER, Math.trunc(amount));
   const buckets: ChipStackBucket[] = [];
   for (const tier of CHIP_TIERS) {
     let count = Math.floor(rem / tier.value);
-    if (count && tier.value >= 5000) count--;
-    if (tier.key === "chip_small" && rem > 0) count = Math.max(1, count);
+    // 整额买入也摆出多种颜色，只换开一枚，保持总值不变。
+    if (
+      count &&
+      (tier.value === 25000 ||
+        tier.value === 5000 ||
+        (tier.value >= 250000 && !buckets.length))
+    )
+      count--;
+    if (!count) continue;
     rem -= count * tier.value;
-    if (count) buckets.push({ tier, count: Math.min(16, count) });
+    buckets.push({ tier, count });
   }
   return buckets;
 }

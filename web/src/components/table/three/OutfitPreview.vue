@@ -3,11 +3,14 @@
     <header>
       <div>
         <small>♠　{{ hero.username }}</small>
-        <h2>牌桌形象</h2>
+        <h2>我的装扮</h2>
+        <small v-if="economy.summary"
+          >流动筹码 {{ formatChips(economy.summary.points) }}</small
+        >
       </div>
       <button type="button" @click="emit('close')">返回牌桌</button>
     </header>
-    <nav aria-label="选择装扮部位">
+    <nav aria-label="选择装扮部位" :inert="busy">
       <button
         v-for="(label, key) in labels"
         :key="key"
@@ -18,7 +21,7 @@
         {{ label }}
       </button>
     </nav>
-    <div class="options">
+    <div class="options" :inert="busy">
       <button type="button" :aria-pressed="!current" @click="choose()">
         默认
       </button>
@@ -30,15 +33,53 @@
         @click="choose(item)"
       >
         <span>{{ item.name }}</span
-        ><small>{{ formatChips(item.price) }} 筹码</small>
+        ><small>{{
+          owned(item.id)?.equipped
+            ? "已穿戴"
+            : owned(item.id)
+              ? "已拥有"
+              : formatChips(item.price) + " 筹码"
+        }}</small>
       </button>
     </div>
     <p v-if="!candidates.length">
       {{ economy.loading ? "正在读取装扮…" : "暂时没有可预览的装扮" }}
     </p>
     <footer>
-      <p>试穿仅在这里可见。购买或穿戴请前往商店。</p>
-      <button type="button" @click="changes = {}">恢复当前穿戴</button>
+      <p v-if="notice || economy.error" role="status">
+        {{ notice || economy.error }}
+      </p>
+      <p v-else-if="confirming">
+        将花费 {{ formatChips(current?.price ?? 0) }} 流动筹码购买「{{
+          current?.name
+        }}」并穿戴
+      </p>
+      <button type="button" :disabled="busy" @click="reset">
+        {{ confirming ? "取消" : "恢复穿戴" }}
+      </button>
+      <button
+        v-if="current || equipped"
+        type="button"
+        class="apply-outfit"
+        :disabled="busy || !loaded || !!selectedOwned?.equipped || insufficient"
+        @click="apply"
+      >
+        {{
+          busy
+            ? "处理中…"
+            : !current
+              ? "卸下"
+              : selectedOwned?.equipped
+                ? "已穿戴"
+                : selectedOwned
+                  ? "穿戴"
+                  : insufficient
+                    ? "筹码不足"
+                    : confirming
+                      ? "确认购买并穿戴"
+                      : "购买并穿戴 · " + formatChips(current.price)
+        }}
+      </button>
     </footer>
   </section>
 </template>
@@ -92,7 +133,95 @@ watch(
     }),
   { immediate: true },
 );
-if (!economy.catalog.length) void economy.fetchCatalog();
+const confirming = ref(false);
+const pending = ref(false);
+const loaded = ref(false);
+const notice = ref("");
+const busy = computed(() => pending.value || economy.busy || economy.loading);
+const equipped = computed(() =>
+  economy.inventory.find(
+    (i) => i.slot === slot.value && i.equipped && i.status === "owned",
+  ),
+);
+function owned(id: string) {
+  return (
+    economy.inventory.find(
+      (i) => i.itemId === id && i.status === "owned" && i.equipped,
+    ) ?? economy.inventory.find((i) => i.itemId === id && i.status === "owned")
+  );
+}
+const selectedOwned = computed(
+  () => current.value && owned(current.value.itemId),
+);
+const insufficient = computed(
+  () =>
+    !selectedOwned.value &&
+    (economy.summary?.points ?? 0) < (current.value?.price ?? 0),
+);
+watch([slot, () => current.value?.itemId, () => current.value?.price], () => {
+  confirming.value = false;
+  notice.value = "";
+});
+function reset() {
+  confirming.value = false;
+  changes.value = {};
+  notice.value = "";
+}
+// 购买后只穿戴本次新增的实例。若穿戴失败，保留已购买状态，避免重试扣两次。
+async function apply() {
+  if (busy.value || !loaded.value || (insufficient.value && !!current.value))
+    return;
+  const item = current.value;
+  let instance = selectedOwned.value;
+  if (item && !instance && !confirming.value) {
+    confirming.value = true;
+    return;
+  }
+  pending.value = true;
+  notice.value = "";
+  confirming.value = false;
+  try {
+    if (!item) {
+      if (
+        equipped.value &&
+        (await economy.equipItem(equipped.value.instanceId, false))
+      )
+        notice.value = "已卸下";
+      return;
+    }
+    if (!instance) {
+      const before = new Set(economy.inventory.map((i) => i.instanceId));
+      if (!(await economy.buyItem(item.itemId))) return;
+      instance = economy.inventory.find(
+        (i) =>
+          i.itemId === item.itemId &&
+          !before.has(i.instanceId) &&
+          i.status === "owned",
+      );
+      if (!instance) {
+        loaded.value = false;
+        notice.value = "购买成功，请重新进入装扮查看";
+        return;
+      }
+    }
+    if (
+      !instance.equipped &&
+      !(await economy.equipItem(instance.instanceId, true))
+    ) {
+      notice.value = "物品已拥有，穿戴未成功，请重试穿戴";
+      return;
+    }
+    notice.value = "已穿戴 " + item.name;
+  } finally {
+    pending.value = false;
+  }
+}
+async function load() {
+  await economy.fetchMe();
+  loaded.value = !economy.error && !!economy.summary;
+  if (!economy.catalog.length) await economy.fetchCatalog();
+}
+void load();
 </script>
 <style scoped>
 .fitting {
@@ -160,6 +289,9 @@ nav button {
 }
 .options {
   display: grid;
+  flex: 1 1 auto;
+  min-height: 52px;
+  overflow-y: auto;
   gap: 8px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -173,11 +305,28 @@ p {
   font-size: 12px;
   color: #d5cedf;
 }
+footer {
+  background: #152334;
+  padding: 6px 0;
+}
+footer p {
+  width: 100%;
+}
+.apply-outfit {
+  background: #ffcf74;
+  color: #281929;
+  font-weight: 700;
+  flex: 1;
+}
+button:disabled {
+  opacity: 0.67;
+  cursor: default;
+}
 @media (max-width: 740px) and (orientation: portrait) {
   .fitting {
     inset: auto 3% 2%;
     width: auto;
-    max-height: 45%;
+    max-height: max(45%, min(265px, 54%));
     transform: none;
   }
 }
@@ -192,7 +341,7 @@ p {
   }
   button {
     font-size: 12px;
-    min-height: 34px;
+    min-height: 36px;
     padding: 3px 6px;
   }
 }

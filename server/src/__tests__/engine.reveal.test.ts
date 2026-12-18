@@ -104,7 +104,11 @@ describe("hand card privacy", () => {
     expect(engine.handleAction("u2", "fold")).toBe(true);
     expect(engine.revealCards("u0")).toBe(true);
 
+    const publicResult = engine.getStateForSpectator().settlement;
+    expect(publicResult?.winners[0].userId).toBe("u0");
+    expect(publicResult).not.toHaveProperty("showdownCards");
     expect(engine.nextHand()).toBe(true);
+    expect(engine.getStateForSpectator().settlement).toBeUndefined();
     expect(engine.getState().phase).toBe("preflop");
     for (const p of engine.getState().players) {
       expect(p.cardsRevealed).toBe(false);

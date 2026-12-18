@@ -9,11 +9,16 @@ import { tableFrame } from "./camera";
 import { heroSeat } from "./model";
 import { cardBackTexture, cardFaceTexture, plateTexture } from "./artwork";
 import { mesh, oval, finish, cylinder, buildLounge } from "./lounge";
-import { playerHand, bendCard } from "./hero";
+import { playerHand, playerTorso, bendCard } from "./hero";
+import {
+  createCashScene,
+  reservePoint,
+  AWARD_START,
+  AWARD_END,
+} from "./cashScene";
 import { createStacks } from "./stacks";
 import {
   smooth,
-  cashLayout,
   continuous,
   payoutRoutes,
   cashPushed,
@@ -160,6 +165,8 @@ export function createTable3DScene(
   }
   buildLounge(root, sharedTextures);
   const stacks = createStacks(sharedTextures);
+  const cash = createCashScene(stacks);
+  root.add(cash.root);
   const backTexture = cardBackTexture();
   sharedTextures.push(backTexture);
   const community = new THREE.Group(),
@@ -171,6 +178,8 @@ export function createTable3DScene(
   const left = playerHand(-1),
     right = playerHand(1);
   left.root.add(watchBand);
+  const body = playerTorso(left.coat, left.cuff);
+  root.add(body);
   root.add(
     community,
     heroGroup,
@@ -393,10 +402,13 @@ export function createTable3DScene(
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
+    const pitch = cameraState.tilt ?? 0;
+    const tilt = pitch * (pitch > 0 ? 0.78 : 1) * (1 - wide);
+    const down = smooth(tilt / 1.04);
     camera.position.set(
-      mix(frame.x, 0),
-      mix(frame.y, 1.095),
-      mix(frame.z, 1.82),
+      mix(frame.x * (1 - down), 0),
+      mix(frame.y + 0.16 * down, 1.095),
+      mix(frame.z + (1.89 - frame.z) * down, 1.82),
     );
     // 很矮的竖屏把视线略抬起，让额头与顶部名签分离。保持眼高与全景构图。
     const lift =
@@ -404,7 +416,7 @@ export function createTable3DScene(
         ? THREE.MathUtils.clamp((305 - height) / 1000, 0, 0.11) * (1 - wide)
         : 0;
     camera.rotation.set(
-      -mix(frame.pitch - lift, CAMERA_PITCH_PEEK) -
+      -mix(frame.pitch - lift + tilt, CAMERA_PITCH_PEEK) -
         dip * 0.125 * (1 - close) * Math.max(0, 1 - 2 * Math.abs(yaw)),
       -yaw,
       0,
@@ -422,8 +434,67 @@ export function createTable3DScene(
     return obj;
   }
 
+  // 换手时只带走上一手实际可见的牌。盖着的手牌不读取牌值。
+  function collectCards() {
+    const pile = new THREE.Group();
+    pile.name = "muck";
+    const moving: { obj: THREE.Mesh; card?: Table3DCard }[] = [];
+    for (const parent of [community, seatGroup, heroGroup])
+      parent.traverseVisible((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        if (
+          obj.userData.publicFace ||
+          obj.name === "private-back" ||
+          (obj.userData.dealIndex !== undefined && obj.name !== "private-face")
+        ) {
+          moving.push({ obj, card: obj.userData.publicFace });
+        }
+      });
+    // 在旧材质释放前，把位置、方向和可公开的牌值拷贝出来。
+    const source = moving.map(({ obj, card }) => ({
+      pos:
+        obj.name === "private-back"
+          ? obj.localToWorld(new THREE.Vector3(0, 0, 0.146))
+          : obj.getWorldPosition(new THREE.Vector3()),
+      size: obj.getWorldScale(new THREE.Vector3()).x,
+      rotation: obj.name === "private-back" ? 0 : obj.rotation.z,
+      yaw: obj.name === "private-back" || card ? 0 : obj.parent!.rotation.y,
+      card,
+    }));
+    return () => {
+      heroGroup.add(pile);
+      source.forEach(({ pos, size, rotation, yaw, card }, i) => {
+        const mesh = cardMesh(card);
+        const back = card ? cardMesh(undefined, true) : undefined;
+        pile.add(mesh);
+        if (back) pile.add(back);
+        const point = new THREE.Vector3(-0.78, 0.03 + i * 0.002, -0.26);
+        motions.push((ms) => {
+          const t = smooth((ms - 3 * i) / 330);
+          mesh.position.lerpVectors(pos, point, t);
+          mesh.position.y += (card ? 0.19 : 0.06) * Math.sin(t * Math.PI);
+          mesh.rotation.set(
+            -Math.PI / 2 + (card ? Math.PI * t : 0),
+            yaw * (1 - t),
+            rotation * (1 - t),
+            "YXZ",
+          );
+          mesh.scale.setScalar(
+            (size + (0.9 - size) * t) * (1 - smooth((ms - 408) / 72)),
+          );
+          if (back) {
+            back.position.copy(mesh.position);
+            back.quaternion.copy(mesh.quaternion);
+            back.scale.copy(mesh.scale);
+          }
+          pile.visible = ms < 480;
+        });
+      });
+    };
+  }
+
   // 只在原桌连续开出下一手时发牌。两圈依座次从小盲开始，不向前端补造任何牌值。
-  function deal() {
+  function deal(delay = 0) {
     const seats = model.seats.filter(
       (s) =>
         s.userId && (s.cardBacks === 2 || (s.isMe && s.cards.length === 2)),
@@ -436,7 +507,7 @@ export function createTable3DScene(
       0.043,
       dealer.pose.z * 0.54,
     );
-    const step = Math.min(104, 1030 / (seats.length * 2));
+    const step = Math.min(104, (1030 - delay) / (seats.length * 2));
     for (const [i, seat] of seats.entries()) {
       const cards = seat.isMe ? heroGroup : seatGroup.children[seat.seatIndex];
       if (!cards) continue;
@@ -444,7 +515,8 @@ export function createTable3DScene(
       const order = (i - first + seats.length) % seats.length;
       for (const obj of cards.children) {
         if (obj.userData.dealIndex === undefined) continue;
-        const start = step * (order + seats.length * obj.userData.dealIndex);
+        const start =
+          delay + step * (order + seats.length * obj.userData.dealIndex);
         const end = obj.position.clone();
         motions.push((ms) => {
           const t = smooth((ms - start) / 240);
@@ -460,6 +532,79 @@ export function createTable3DScene(
     }
   }
 
+  // 只在收到公开牌值后翻面。独立记下开翻时间，重复快照不会重播。
+  const flips = new Map<number, number>();
+  function publicPair(
+    parent: THREE.Group,
+    seat: Table3DSeat,
+    old?: Table3DSeat,
+  ) {
+    const hero = seat.isMe;
+    const angle = hero ? 0 : seat.pose.rotationY;
+    if (
+      old &&
+      !old.publicCards &&
+      (hero || old.cardBacks) &&
+      !flips.has(seat.seatIndex)
+    )
+      flips.set(seat.seatIndex, changedAt);
+    const started = flips.get(seat.seatIndex);
+    for (const [i, card] of seat.cards.entries()) {
+      const sign = i ? 1 : -1;
+      const face = cardMesh(card);
+      face.userData.publicFace = card;
+      face.name = seat.isWinner ? "winner-card" : "public-card";
+      face.scale.setScalar(hero ? 1 : 0.88);
+      parent.add(face);
+      if (seat.isWinner) {
+        const rim = new THREE.Mesh(
+          new THREE.PlaneGeometry(CARD_W + 0.02, CARD_H + 0.02),
+          new THREE.MeshBasicMaterial({ color: 0xffcf54 }),
+        );
+        rim.position.z = -0.002;
+        face.add(rim);
+      }
+      const back =
+        started === undefined ? undefined : cardMesh(undefined, true);
+      if (back) {
+        back.scale.copy(face.scale);
+        parent.add(back);
+      }
+      const fromX = hero ? -0.171 + i * 0.13 : sign * 0.068;
+      const fromZ = hero ? 1.04 + i * 0.012 : 0.56;
+      const spacing = sign * (hero ? 0.122 : 0.108);
+      const animateFlip = (ms: number) => {
+        const t =
+          started === undefined
+            ? 1
+            : smooth((changedAt + ms - started - i * 75) / 490);
+        const height =
+          (hero ? 0.01 + i * 0.012 : 0.007 + i * 0.004) +
+          0.18 * Math.sin(Math.PI * t);
+        face.position.set(
+          THREE.MathUtils.lerp(fromX, spacing * Math.cos(angle), t),
+          height,
+          THREE.MathUtils.lerp(
+            fromZ,
+            (hero ? 1.04 : 0.56) + spacing * Math.sin(angle),
+            t,
+          ),
+        );
+        face.rotation.set(
+          Math.PI * (0.5 - t),
+          -angle * t,
+          hero ? 0 : sign * 0.138 * (1 - t),
+          "YXZ",
+        );
+        if (back) {
+          back.position.copy(face.position);
+          back.quaternion.copy(face.quaternion);
+        }
+      };
+      animateFlip(0);
+      if (back) motions.push(animateFlip);
+    }
+  }
   function renderSeats(prev?: Table3DModel) {
     clearGroup(seatGroup);
     clearGroup(plateGroup);
@@ -541,35 +686,16 @@ export function createTable3DScene(
         model.phase === "showdown" || model.phase === "settled"
           ? seat.cards
           : [];
-      const count = revealed.length || seat.cardBacks || (folding ? 2 : 0);
+      if (revealed.length) publicPair(group, seat, old);
+      const count = revealed.length ? 0 : seat.cardBacks || (folding ? 2 : 0);
       for (let i = 0; i < count; i++) {
-        const obj = cardMesh(revealed[i]);
+        const obj = cardMesh();
         const sign = i === 0 ? -1 : 1;
         obj.position.set(sign * 0.068, 0.007 + i * 0.004, 0.56);
         obj.rotation.z = -sign * 0.138;
         obj.scale.setScalar(0.88);
         obj.userData.dealIndex = i;
         group.add(obj);
-        if (revealed[i]) {
-          obj.rotation.z = 0;
-          // 翻开后朝向观看者，两张牌的横向间距也转换至观察方向。
-          obj.position.x = sign * 0.103 * Math.cos(rotationY);
-          obj.position.z += sign * 0.103 * Math.sin(rotationY);
-          obj.rotation.order = "YXZ";
-          obj.rotation.y = -rotationY;
-          if (old?.cardBacks) {
-            const back = cardMesh(undefined, true);
-            back.scale.copy(obj.scale);
-            group.add(back);
-            motions.push((ms) => {
-              const t = smooth((ms - i * 68) / 365);
-              obj.rotation.x = -Math.PI / 2 + Math.PI * (1 - t);
-              obj.position.y = 0.009 + 0.15 * Math.sin(t * Math.PI);
-              back.position.copy(obj.position);
-              back.quaternion.copy(obj.quaternion);
-            });
-          }
-        }
         if (folding)
           motions.push((elapsed) => {
             const t = smooth(elapsed / 420);
@@ -608,67 +734,25 @@ export function createTable3DScene(
   // 同手结算可能先收到结果，再收到 settled。仅两者齐备时播放一次。
   let paidHand: number | undefined;
   function renderChips(prev?: Table3DModel) {
-    // 底池已经包含本轮投入和押物，只把已收的现金摆在中央。
-    const { potCash, streetCash } = cashLayout(model);
-    const previous = prev && cashLayout(prev);
-    const sweep =
-      prev &&
-      previous &&
-      prev.phase !== model.phase &&
-      model.phase !== "settled" &&
-      potCash > previous.potCash &&
-      prev.seats.every((s) => !s.userId || model.seats[s.seatIndex].bet === 0);
+    cash.update(model, !reduced);
+    const sweep = prev && prev.phase !== model.phase;
     if (model.handNumber !== paidHand || model.phase !== "settled")
       paidHand = undefined;
     const payout = payoutRoutes(model);
     const animatePayout = !!payout && !!prev && paidHand === undefined;
     if (payout) paidHand = model.handNumber;
     const closed = paidHand !== undefined;
-    const pot = stacks.stack(
-      chipGroup,
-      closed && !animatePayout ? 0 : potCash,
-      0,
-      -0.317,
-    );
-    // 到账数字始终来自新快照。运动中的筹码不参与余额、下注或底池计算。
     function award(group: THREE.Group, userId: string | undefined) {
-      const recipient = model.seats.find(
-        (s) => s.userId && s.userId === userId,
-      );
+      const recipient = model.seats.find((s) => s.userId === userId);
       const start = group.position.clone();
       const target = recipient
-        ? new THREE.Vector3(
-            recipient.pose.x * 0.75,
-            0.02,
-            recipient.pose.z * 0.75,
-          )
-        : start;
+        ? reservePoint(recipient)
+        : new THREE.Vector3(0, 0, -0.34);
       motions.push((ms) => {
-        const t = smooth((ms - 610) / 535);
+        const t = smooth((ms - AWARD_START) / (AWARD_END - AWARD_START));
         group.visible = t < 1;
         group.position.lerpVectors(start, target, t);
-        group.scale.setScalar(1 - smooth((t - 0.76) / 0.24));
-      });
-    }
-    if (animatePayout && payout) {
-      motions.push((ms) => {
-        pot.visible = ms < 610;
-      });
-      for (const [userId, amount] of payout.cash) {
-        if (!amount) continue;
-        const pile = stacks.stack(chipGroup, amount, 0, -0.317);
-        pile.name = "payout-" + userId;
-        award(pile, userId);
-        motions.push((ms) => {
-          if (ms < 610) pile.visible = false;
-        });
-      }
-    }
-    if (sweep) {
-      const existing = stacks.stack(chipGroup, previous.potCash, 0, -0.317);
-      motions.push((ms) => {
-        existing.visible = ms < 755;
-        pot.visible = !existing.visible;
+        group.position.y += 0.22 * Math.sin(Math.PI * t);
       });
     }
     const items = [...(model.pledgedItems ?? [])]
@@ -741,22 +825,16 @@ export function createTable3DScene(
       group.position.set(seat.pose.x, 0, seat.pose.z);
       group.rotation.y = seat.pose.rotationY;
       chipGroup.add(group);
-      const reserve = stacks.stack(
-        group,
-        seat.chips,
-        seat.isMe ? -0.58 : -0.404,
-        seat.isMe ? 0.365 : 0.323,
-      );
-      reserve.scale.setScalar(seat.isMe ? 1 : 0.85);
       const guard = seat.equippedItems?.find((i) => i.slot === "card_guard");
       if (guard && !seat.isBroke) {
         const prop = tableItem(guard);
         prop.userData.worn = true;
-        const clear = seat.folded || (!!seat.cards.length && !seat.isMe);
+        // 护牌器放在手牌外侧，给翻面和推筹分别留出通道。
+        const bounds = new THREE.Box3().setFromObject(prop);
         prop.position.set(
-          seat.isMe ? 0.13 : clear ? 0.24 : 0,
-          0.02,
-          seat.isMe ? 0.65 : 0.56,
+          seat.isMe ? 0.23 : -0.32,
+          0.003 - bounds.min.y,
+          seat.isMe ? 0.85 : 0.62,
         );
         group.add(prop);
       }
@@ -785,78 +863,43 @@ export function createTable3DScene(
           const t = smooth(ms / 590);
           const tap = Math.abs(Math.sin(2 * Math.PI * t));
           if (slot) slot.tap = tap;
-          if (seat.isMe) {
+          if (seat.isMe && t < 1) {
             dip = Math.sin(Math.PI * t);
-            right.root.visible = t < 1 && peek < 0.1;
+
             right.root.position.set(
-              0.25,
-              0.059 + 0.05 * tap,
-              1.81 - 0.82 * dip,
+              0.388,
+              0.119 + 0.05 * tap,
+              1.51 - 0.52 * dip,
             );
             right.root.rotation.x = -0.18 * tap;
           }
         });
       }
-      const amount = streetCash.get(seat.seatIndex) ?? 0;
       const paid = old ? cashPushed(old, seat) : 0;
-      const pushed = sweep ? paid : Math.min(amount, paid);
-      const posted = sweep
-        ? (previous.streetCash.get(seat.seatIndex) ?? 0)
-        : amount - pushed;
-      if (!posted && !pushed) continue;
-      const x = seat.isMe ? -0.25 : 0.221;
-      const existing = stacks.stack(group, posted, x, 0.856);
-      existing.scale.setScalar(0.84);
-      const bet = stacks.stack(group, pushed, x, 0.856);
-      bet.scale.setScalar(0.84);
-      if (sweep) {
-        // 同步收回各家的实物，移到桌心时再切换为新底池。
-        const end = group.worldToLocal(new THREE.Vector3(0, 0, -0.317));
-        motions.push((ms) => {
-          if (ms < 500) return;
-          const t = smooth((ms - 500) / 255);
-          for (const pile of [existing, bet]) {
-            pile.position.set(
-              x * (1 - t) + end.x * t,
-              0.018 * Math.sin(t * Math.PI),
-              0.856 * (1 - t) + end.z * t,
-            );
-            pile.visible = t < 1;
-          }
-        });
-      }
-      if (!pushed) continue;
-      const combined =
-        posted && !sweep ? stacks.stack(group, amount, x, 0.856) : null;
-      combined?.scale.setScalar(0.84);
+      if (!paid) continue;
       motions.push((elapsed) => {
-        const slide = smooth((elapsed - 140) / 360);
+        const slide = smooth(elapsed / 330);
         const reach =
-          smooth(elapsed / 140) * (1 - smooth((elapsed - 500) / 300));
-        if (!sweep || elapsed < 500) bet.position.z = 0.49 + 0.366 * slide;
-        if (combined) {
-          combined.visible = slide === 1;
-          existing.visible = bet.visible = !combined.visible;
-        }
+          smooth(elapsed / 120) * (1 - smooth((elapsed - 330) / 245));
         if (slot) slot.reach = reach * (0.064 + slide * 0.368);
-        if (seat.isMe) {
+        if (seat.isMe && reach > 0) {
           dip = reach;
-          right.root.visible = elapsed < 800 && peek < 0.1;
           right.root.position.set(
-            0.232,
-            0.094 + 0.112 * (1 - reach),
-            1.96 - reach * (0.71 + slide * 0.366),
+            0.388,
+            0.119 + 0.055 * reach,
+            1.51 - reach * (0.31 + slide * 0.31),
           );
         }
       });
     }
-    return sweep ? 680 : 0;
+    return sweep ? 465 : 0;
   }
 
   function renderCards(prev: Table3DModel | undefined, delay: number) {
     heroSurfaces.length = 0;
     for (const [i, card] of model.communityCards.entries()) {
       const obj = cardMesh(card, false, true);
+      obj.userData.publicFace = card;
       obj.scale.setScalar(1.21);
       obj.position.set((i - 2) * 0.286, 0.008, 0.099);
       community.add(obj);
@@ -902,6 +945,14 @@ export function createTable3DScene(
       }
     }
     if (hero.folded || !hero.cards.length) return;
+    if (hero.publicCards) {
+      publicPair(
+        heroGroup,
+        hero,
+        prev ? (heroSeat(prev) ?? undefined) : undefined,
+      );
+      return;
+    }
     for (const [i, card] of hero.cards.entries()) {
       const geometry = new THREE.PlaneGeometry(CARD_W, CARD_H, 4, 32);
       bendCard(
@@ -980,10 +1031,7 @@ export function createTable3DScene(
     const fullTable = overview > 0.5 || model.mySeatIndex === null;
     const compact =
       width < (fullTable ? 125 * (model.maxPlayers - 1) : 640) || height < 440;
-    const phoneHand =
-      phonePortrait &&
-      model.mySeatIndex !== null &&
-      !["waiting", "settled"].includes(model.phase);
+    const phoneHand = phonePortrait && model.mySeatIndex !== null;
     const detailed = compact && !fullTable && phonePortrait && height >= 235;
     const pixel = compact
       ? Math.min(
@@ -1012,7 +1060,10 @@ export function createTable3DScene(
       const pos = plate.position.applyMatrix4(camera.matrixWorldInverse);
       const scale = -pos.z * unit;
       plate.visible =
-        pos.z < -0.1 && peek < 0.36 && Math.abs(pos.x) < (width * scale) / 2;
+        pos.z < -0.1 &&
+        (fullTable || (cameraState.tilt ?? 0) < 0.68) &&
+        peek < 0.36 &&
+        Math.abs(pos.x) < (width * scale) / 2;
       // 仅对画面内的座位做边缘留白，转出画面的玩家随镜头消失。
       if (plate.visible) {
         const bound = Math.max(0, (width - pixel) / 2 - 4) * scale;
@@ -1038,6 +1089,7 @@ export function createTable3DScene(
   }
   function animate() {
     const now = performance.now();
+    cash.render(now);
     const hold =
       cameraState.pitch > CAMERA_PITCH_BASE + 0.1 && heroSurfaces.length > 0;
     const prior = peek;
@@ -1064,15 +1116,23 @@ export function createTable3DScene(
       refreshCamera();
     }
     for (const front of heroSurfaces) front.visible = hold && peek > 0.28;
-    left.root.visible = hold;
+    const seated = !!heroSeat(model)?.isMe && !fitting && overview < 0.5;
+    body.visible = seated;
+    body.position.z =
+      2.33 +
+      0.75 * (1 - smooth(((cameraState.tilt ?? 0) - 0.32) / 0.83) * (1 - peek));
+    left.root.visible = right.root.visible = seated;
     left.root.position.set(
-      -0.61 + 0.212 * peek,
-      0.086 + 0.116 * peek,
-      1.745 - 0.78 * smooth(peek),
+      -0.388 - 0.09 * peek,
+      0.119 + 0.095 * peek,
+      1.51 - 0.545 * smooth(peek),
     );
-    left.root.rotation.set(0.23 * peek, 0.12 * (1 - peek), -0.34 * peek);
+    left.root.rotation.set(0.23 * peek, 0, -0.34 * peek);
+    right.root.position.set(0.388, 0.119, 1.51);
+    right.root.rotation.x = 0;
     const elapsed = now - changedAt;
     const oldDip = dip;
+    dip = 0;
     for (const motion of motions) motion(elapsed);
     if (oldDip !== dip) refreshCamera();
     if (elapsed > 1400) motions.length = 0;
@@ -1096,27 +1156,35 @@ export function createTable3DScene(
           heroSeat(next)?.isCurrent)
       )
         preview(null);
+      if (JSON.stringify(model) === JSON.stringify(next)) return;
       const newDeal =
         !reduced &&
-        model.phase === "settled" &&
+        model.roomId === next.roomId &&
+        (model.phase === "settled" || model.phase === "waiting") &&
         next.phase === "preflop" &&
         next.handNumber === model.handNumber + 1 &&
         model.mySeatIndex === next.mySeatIndex &&
         model.maxPlayers === next.maxPlayers &&
         model.seats.every((s, i) => s.userId === next.seats[i]?.userId);
+      const collect =
+        newDeal && model.phase === "settled" ? collectCards() : null;
       const prev = !reduced && continuous(model, next) ? model : undefined;
       model = next;
-      if (!prev) peek = 0;
+      if (!prev) {
+        peek = 0;
+        flips.clear();
+      }
       rebuild(prev);
-      if (newDeal) deal();
+      collect?.();
+      if (newDeal) deal(collect ? 430 : 0);
     },
-    setGaze(seatIndex, yaw) {
+    setGaze(seatIndex, yaw, tilt = 0) {
       const slot = avatarSlots.get(seatIndex);
       if (slot)
         slot.gaze =
           yaw === null
             ? undefined
-            : { target: yaw, until: performance.now() + 5000 };
+            : { target: yaw, tilt, until: performance.now() + 5000 };
     },
     setCamera(next: Table3DCameraState) {
       cameraState = next;
@@ -1167,7 +1235,7 @@ export function createTable3DScene(
         };
       });
     },
-    resize(wPixels: number, hPixels: number) {
+    resize(wPixels: number, hPixels: number, canvasHeight = hPixels) {
       phonePortrait = !!window.matchMedia?.(
         "(orientation: portrait) and (max-width: 768px)",
       )?.matches;
@@ -1178,9 +1246,10 @@ export function createTable3DScene(
       renderer.setPixelRatio(
         Math.min(width < 900 ? 1.5 : 2, window.devicePixelRatio || 1),
       );
-      renderer.setSize(w, h, false);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
+      // 只向下延伸近景，操作面板覆盖在延伸区，不改变牌桌焦距和投影中心。
+      const full = Math.max(h, Math.floor(canvasHeight));
+      renderer.setSize(w, full, false);
+      camera.setViewOffset(w, h, 0, 0, w, full);
       refreshCamera();
     },
     render() {
@@ -1191,6 +1260,7 @@ export function createTable3DScene(
         seatGroup,
         plateGroup,
         chipGroup,
+        cash.root,
       ])
         group.visible = !fitting;
       for (const slot of avatarSlots.values())
@@ -1294,6 +1364,7 @@ export function createTable3DScene(
       });
       disposeProps(chipGroup);
       chipGroup.clear();
+      cash.dispose();
       stacks.dispose();
       releaseRoundTextures();
       for (const texture of sharedTextures) {

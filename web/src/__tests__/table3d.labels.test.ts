@@ -262,9 +262,9 @@ describe("F2 空位不再渲染名牌（9 座 2 人）", () => {
     expect(scene.textureStats!().roundCreated).toBe(6);
     expect(scene.textureStats!().roundLive).toBe(6);
 
-    // 快照重建只保留当前轮的贴图，空位依旧不产生名牌贴图。
+    // 重发同一快照不重建贴图，也不中断正在进行的动画。
     scene.update(model);
-    expect(scene.textureStats!().roundCreated).toBe(12);
+    expect(scene.textureStats!().roundCreated).toBe(6);
     expect(scene.textureStats!().roundLive).toBe(6);
 
     const anchors = scene.hitAnchors();

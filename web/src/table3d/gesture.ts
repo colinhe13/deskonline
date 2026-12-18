@@ -14,6 +14,7 @@ export interface PointerPoint {
 export interface DragStep {
   /** 本次移动造成的水平位移（CSS 像素）。 */
   deltaX: number;
+  deltaY: number;
   /** 是否已经越过拖动阈值。 */
   dragging: boolean;
   /** 从按下到现在的总位移是否仍可视为点击。 */
@@ -34,6 +35,7 @@ export class Table3DGesture {
   private downPoint: { x: number; y: number } | null = null;
   private pointerId: number | null = null;
   private lastX = 0;
+  private lastY = 0;
   private exceeded = false;
 
   constructor(thresholdPx: number = DRAG_THRESHOLD_PX) {
@@ -52,6 +54,7 @@ export class Table3DGesture {
     this.downPoint = { x: point.x, y: point.y };
     this.pointerId = point.pointerId;
     this.lastX = point.x;
+    this.lastY = point.y;
     this.exceeded = false;
   }
 
@@ -61,10 +64,17 @@ export class Table3DGesture {
       point.pointerId !== this.pointerId ||
       !this.downPoint
     ) {
-      return { deltaX: 0, dragging: false, withinClickThreshold: false };
+      return {
+        deltaX: 0,
+        deltaY: 0,
+        dragging: false,
+        withinClickThreshold: false,
+      };
     }
+    const deltaY = point.y - this.lastY;
     const deltaX = point.x - this.lastX;
     this.lastX = point.x;
+    this.lastY = point.y;
     const dx = point.x - this.downPoint.x;
     const dy = point.y - this.downPoint.y;
     if (Math.hypot(dx, dy) > this.thresholdPx) {
@@ -72,6 +82,7 @@ export class Table3DGesture {
     }
     return {
       deltaX,
+      deltaY,
       dragging: this.exceeded,
       withinClickThreshold: !this.exceeded,
     };

@@ -219,7 +219,7 @@ export function plateTexture(seat: Table3DSeat) {
     g.font = "bold 55px Arial, sans-serif";
     g.textAlign = "left";
     g.textBaseline = "middle";
-    g.fillText(label, 36, 72, 268);
+    g.fillText(seat.isWinner ? "★ " + label : label, 36, 72, 268);
     g.textAlign = "right";
     g.fillStyle = gold;
     g.font = "bold 58px Arial";
@@ -257,7 +257,9 @@ export function plateTexture(seat: Table3DSeat) {
             : seat.isCurrent
               ? "行动中"
               : "",
-      seat.bet > 0 ? "已下 " + seat.bet.toLocaleString("en-US") : "",
+      !seat.isWinner && seat.bet > 0
+        ? "已下 " + seat.bet.toLocaleString("en-US")
+        : "",
     ]
       .filter(Boolean)
       .join(" · ");
@@ -266,11 +268,21 @@ export function plateTexture(seat: Table3DSeat) {
       const w = Math.min(630, Math.max(200, g.measureText(badges).width + 66));
       box(g, 320 - w / 2, 140, w, 88, 44, seat.isCurrent ? mint : dark);
       g.textAlign = "center";
-      g.fillStyle = seat.isCurrent ? "#15142b" : seat.folded ? "#d9d4e4" : mint;
+      g.fillStyle = seat.isWinner
+        ? gold
+        : seat.isCurrent
+          ? "#15142b"
+          : seat.folded
+            ? "#d9d4e4"
+            : mint;
       g.fillText(badges, 320, 186, w - 32);
     }
     // 窄屏近景采用两行名签，全景仍可单独采样第一行。
-    const bet = seat.bet > 0 ? "已下 " + seat.bet.toLocaleString("en-US") : "";
+    const bet = seat.isWinner
+      ? "★ 赢家"
+      : seat.bet > 0
+        ? "已下 " + seat.bet.toLocaleString("en-US")
+        : "";
     const state = seat.folded
       ? "已弃牌"
       : seat.allIn
@@ -285,8 +297,21 @@ export function plateTexture(seat: Table3DSeat) {
       g.font = "bold 56px Arial, sans-serif";
       g.fillText(seat.folded ? state : bet || state, 156, 406, 289);
     }
-    box(g, 4, 240, 304, 116, 35, seat.isCurrent ? mint : dark);
-    g.fillStyle = seat.isCurrent ? dark : seat.folded ? "#b9bfc9" : "#fff6e8";
+    box(
+      g,
+      4,
+      240,
+      304,
+      116,
+      35,
+      seat.isWinner ? gold : seat.isCurrent ? mint : dark,
+    );
+    g.fillStyle =
+      seat.isWinner || seat.isCurrent
+        ? dark
+        : seat.folded
+          ? "#b9bfc9"
+          : "#fff6e8";
     g.textAlign = "center";
     g.font = "bold 72px Arial, sans-serif";
     g.fillText(

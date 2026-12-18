@@ -17,6 +17,7 @@ export interface Table3DModelInput {
   players?: ReadonlyArray<{
     userId: string;
     totalBet: number;
+    cardsRevealed?: boolean;
     pledgedValue?: number;
     hasActed?: boolean;
   }>;
@@ -102,13 +103,29 @@ export function buildTable3DModel(input: Table3DModelInput): Table3DModel {
       allIn: seat.allIn,
       isDealer: seat.isDealer,
       isCurrent: seat.isCurrent,
-      isWinner: seat.isWinner,
+      isWinner:
+        input.phase === "settled" &&
+        (seat.isWinner ||
+          !!input.settlement?.winners.some((w) => w.userId === seat.userId)),
+      publicCards:
+        !!player &&
+        !!seat.cards.length &&
+        (input.phase === "settled" || input.phase === "showdown") &&
+        (!isMe || !!player.cardsRevealed),
       isMe,
       autoManaged: !!seat.autoManaged,
       pendingLeave: !!seat.pendingLeave,
       reserved: !!seat.pendingReservation,
       // 复用 A 的判定：只有“该补背且牌值为空”才画两张背。
-      cardBacks: seatShowsCardBacks(seat) ? 2 : 0,
+      cardBacks:
+        seatShowsCardBacks(seat) ||
+        (input.phase === "settled" &&
+          !!player &&
+          !seat.folded &&
+          !isMe &&
+          seat.cards.length === 0)
+          ? 2
+          : 0,
       cards: seat.cards.map((card) => ({ rank: card.rank, suit: card.suit })),
       selectable: input.isSeatSelectable(seat),
       equippedItems: (seat.equippedItems ?? [])
@@ -120,7 +137,8 @@ export function buildTable3DModel(input: Table3DModelInput): Table3DModel {
   }
 
   const totalChipsPlusPot =
-    seats.reduce((sum, seat) => sum + seat.chips, 0) + input.pot;
+    seats.reduce((sum, seat) => sum + seat.chips, 0) +
+    (input.phase === "settled" ? 0 : input.pot);
 
   return {
     maxPlayers,

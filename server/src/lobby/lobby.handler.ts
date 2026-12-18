@@ -188,8 +188,13 @@ export class LobbyHandler {
       typeof payload !== "object"
     )
       return;
-    const { roomId, seatIndex, focus } = payload as Record<string, unknown>;
+    const { roomId, seatIndex, focus, tilt } = payload as Record<string, unknown>;
     if (roomId !== room.id || seatIndex !== seat.index) return;
+    // 仅转发主动拖动的俯仰，私牌特写不参与同步。
+    if (
+      tilt !== undefined &&
+      (typeof tilt !== "number" || !Number.isFinite(tilt) || tilt < -0.62 || tilt > 1.35)
+    ) return;
     // focus 是相对座号，可落在两个座位之间。null 表示离开第一视角。
     if (
       focus !== null &&
@@ -212,7 +217,13 @@ export class LobbyHandler {
     this.gateway.broadcast(
       room.broadcastRecipientIds.filter((id) => id !== userId),
       "room:gaze",
-      { roomId, seatIndex, userId, focus },
+      {
+        roomId,
+        seatIndex,
+        userId,
+        focus,
+        ...(tilt !== undefined && focus !== null ? { tilt } : {}),
+      },
     );
   }
 

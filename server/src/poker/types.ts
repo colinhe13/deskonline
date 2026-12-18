@@ -100,6 +100,13 @@ export interface SidePot {
   contributions: Record<string, number>;
 }
 
+export interface PublicSettlement {
+  winners: { userId: string; amount: number }[];
+  // 未跟注的部分原路退回，单独列出，不算赢得的筹码。
+  refunds: { userId: string; amount: number }[];
+  itemSettlements?: ItemSettlement[];
+}
+
 export interface GameState {
   phase: GamePhase;
   communityCards: Card[];
@@ -117,6 +124,8 @@ export interface GameState {
   // Human-readable log of public events (blinds, actions, phase changes).
   // Used as the GTO decision history; contains no private information.
   actionLog: string[];
+  /** 结算后的公开分配随快照保留，用于重连、主动亮牌和关闭提示后的牌桌。 */
+  settlement?: PublicSettlement;
   // 本手的公开动作，保留玩家实际选择（统计用的跟注可能是短码全下）。
   publicActions?: Array<
     Omit<StructuredAction, "action"> & {

@@ -48,6 +48,7 @@ export interface Table3DSeat {
   reserved: boolean;
   /** 仅“该补背且牌值为空”时为 2，不补造牌值。 */
   cardBacks: number;
+  publicCards?: boolean;
   /** 仅本人或已授权公开的牌才有牌值。 */
   cards: Table3DCard[];
   /** 空位且本人可点（选座）。 */
@@ -67,7 +68,7 @@ export interface Table3DModel {
   handNumber: number;
   communityCards: Table3DCard[];
   seats: Table3DSeat[];
-  /** 截面恒等式用：四人余额之和 + 底池（不含任何客户端累加）。 */
+  /** 在座余额之和加未派发底池，结算后不重复计入。 */
   totalChipsPlusPot: number;
   myUserId?: string | null;
   pledgedItems?: PledgedItemInPot[];
@@ -93,6 +94,8 @@ export interface Table3DCameraState {
   yaw: number;
   /** 下俯角（弧度）。 */
   pitch: number;
+  /** 玩家主动上下转头，与私牌特写独立。 */
+  tilt?: number;
 }
 
 /**
@@ -153,11 +156,11 @@ export interface Table3DEconomyStats {
 export interface Table3DSceneHandle {
   update(model: Table3DModel): void;
   preview?(seat: Table3DSeat | null): void;
-  setGaze?(seatIndex: number, yaw: number | null): void;
+  setGaze?(seatIndex: number, yaw: number | null, tilt?: number): void;
   setCamera(state: Table3DCameraState): void;
   /** 每次渲染后可供点击命中的座位投影坐标。 */
   hitAnchors(): SeatAnchor[];
-  resize(width: number, height: number): void;
+  resize(width: number, height: number, canvasHeight?: number): void;
   render(): void;
   dispose(): void;
   /** 贴图计数（可选：只为可观测性存在，不参与渲染逻辑）。 */

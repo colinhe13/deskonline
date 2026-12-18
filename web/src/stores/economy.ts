@@ -3,11 +3,7 @@ import { ref } from "vue";
 import { http } from "../utils/http";
 
 export type ItemSlot =
-  | "card_guard"
-  | "headwear"
-  | "eyewear"
-  | "outerwear"
-  | "wrist";
+  "card_guard" | "headwear" | "eyewear" | "outerwear" | "wrist";
 
 export interface EquippedItemView {
   instanceId: string;
@@ -73,11 +69,10 @@ const ERROR_MESSAGES: Record<string, string> = {
 };
 
 function errorText(err: unknown, fallback: string): string {
-  const data = (
-    err as { response?: { data?: { error?: unknown } } } | null
-  )?.response?.data;
+  const data = (err as { response?: { data?: { error?: unknown } } } | null)
+    ?.response?.data;
   const code = typeof data?.error === "string" ? data.error : "";
-  return ERROR_MESSAGES[code] ?? (code || fallback);
+  return ERROR_MESSAGES[code] ?? fallback;
 }
 
 interface AuthPointsTarget {

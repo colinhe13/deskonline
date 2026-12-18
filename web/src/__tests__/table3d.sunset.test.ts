@@ -10,6 +10,7 @@ import {
   continuous,
   payoutRoutes,
 } from "../table3d/motion";
+import { CHIP_TIERS } from "../table3d/chips";
 import { createStacks, splitStack } from "../table3d/stacks";
 import { bendCard } from "../table3d/hero";
 import { createTable3DScene } from "../table3d/scene";
@@ -139,7 +140,23 @@ describe("第一人称牌桌的快照与实物", () => {
   });
   it("大额筹码分堆，堆高封顶", () => {
     expect(splitStack(131500).map((p) => p.count)).toEqual([4, 5, 6, 1]);
-    expect(splitStack(5000000)[0]).toEqual({ index: 0, count: 16 });
+    for (const amount of [
+      1,
+      11,
+      499,
+      25000,
+      250000,
+      5000000,
+      9987654321,
+      Number.MAX_SAFE_INTEGER,
+    ]) {
+      expect(
+        splitStack(amount).reduce(
+          (sum, p) => sum + p.count * CHIP_TIERS[p.index].value,
+          0,
+        ),
+      ).toBe(amount);
+    }
     expect(splitStack(0)).toEqual([]);
   });
   it("每次弯牌都固定远端且保持牌长，松开回到毡面", () => {
@@ -193,32 +210,161 @@ function sceneFor(model: Table3DModel) {
   return { handle, draw };
 }
 describe("真实场景图与交互状态", () => {
+  it("入桌等待到开局时从原有余额推盲注", () => {
+    const m = fixture();
+    const before = {
+      ...m,
+      handNumber: 0,
+      phase: "waiting",
+      pot: 0,
+      seats: m.seats.map((s) => ({ ...s, bet: 0 })),
+    };
+    const { handle, draw } = sceneFor(before);
+    const next = {
+      ...before,
+      handNumber: 1,
+      phase: "preflop",
+      pot: 150,
+      seats: before.seats.map((s, i) => {
+        const bet = i === 0 ? 50 : i === 1 ? 100 : 0;
+        return { ...s, chips: s.chips - bet, bet };
+      }),
+    };
+    handle.update(next);
+    expect(draw(160).getObjectByName("push-host")?.visible).toBe(true);
+    expect(draw(340).getObjectByName("street-final-host")?.visible).toBe(true);
+    handle.dispose();
+  });
+  it("加注、跨街收池、平分和退回零头全过程可见面额守恒", () => {
+    const m = fixture();
+    const { handle, draw } = sceneFor(m);
+    const total = m.seats.reduce((n, s) => n + s.chips, m.pot);
+    const sample = (ms: number) => {
+      const scene = draw(ms);
+      let sum = 0;
+      scene.traverseVisible((o) => {
+        if (o instanceof T.InstancedMesh && o.name === "chip-stack")
+          sum += o.count * o.userData.denomination;
+      });
+      expect(sum).toBe(total);
+      return scene;
+    };
+    const raise = {
+      ...m,
+      pot: m.pot + 137,
+      seats: m.seats.map((s) =>
+        s.isMe ? { ...s, bet: 137, chips: s.chips - 137 } : s,
+      ),
+    };
+    handle.update(raise);
+    const start = sample(0).getObjectByName("push-host")!.position.clone();
+    expect(
+      sample(160).getObjectByName("push-host")!.position.distanceTo(start),
+    ).toBeGreaterThan(0.05);
+    const river = {
+      ...raise,
+      phase: "river",
+      seats: raise.seats.map((s) => ({ ...s, bet: 0 })),
+    };
+    handle.update(river);
+    for (let ms = 170; ms <= 1050; ms += 20) sample(ms);
+    const settled = {
+      ...river,
+      phase: "settled",
+      pot: 500,
+      settlement: {
+        winners: [
+          { userId: "小夏", amount: 250 },
+          { userId: "host", amount: 250 },
+        ],
+        refunds: [{ userId: "host", amount: 37 }],
+      },
+      seats: river.seats.map((s) => ({
+        ...s,
+        chips: s.chips + (s.isMe ? 287 : s.userId === "小夏" ? 250 : 0),
+      })),
+    };
+    handle.update(settled);
+    for (let ms = 1050; ms <= 2300; ms += 25) sample(ms);
+    expect(sample(2301).getObjectByName("reserve-final-host")?.visible).toBe(
+      true,
+    );
+    handle.dispose();
+  });
   it("分奖只播一次，下一手顺序发牌且不显示牌面", () => {
     const m = fixture();
     const { handle, draw } = sceneFor(m);
     const settled = {
       ...m,
       phase: "settled",
+      seats: m.seats.map((s) =>
+        s.isMe ? { ...s, chips: s.chips + m.pot } : s,
+      ),
       settlement: { winners: [{ userId: "host", amount: m.pot }] },
     };
+    const total = m.seats.reduce((n, s) => n + s.chips, m.pot);
+    function check(ms: number) {
+      let sum = 0;
+      draw(ms).traverseVisible((o) => {
+        if (o instanceof T.InstancedMesh && o.name === "chip-stack")
+          sum += o.count * o.userData.denomination;
+      });
+      expect(sum).toBe(total);
+    }
+    check(0);
     handle.update(settled);
+    for (const ms of [0, 234, 329, 330, 485, 649, 650, 700]) check(ms);
     expect(draw(830).getObjectByName("payout-host")?.visible).toBe(true);
+    for (const ms of [1000, 1179, 1180]) check(ms);
     expect(draw(1200).getObjectByName("payout-host")?.visible).toBe(false);
     handle.update(settled);
-    expect(draw(1210).getObjectByName("payout-host")).toBeUndefined();
+    expect(draw(1210).getObjectByName("payout-host")?.visible).toBe(false);
     handle.update({
       ...m,
       phase: "preflop",
       communityCards: [],
       handNumber: m.handNumber + 1,
     });
+    expect(draw(1220).getObjectByName("muck")?.children.length).toBeGreaterThan(
+      2,
+    );
     expect(draw(1220).getObjectByName("private-back")!.position.y).toBeLessThan(
       0,
     );
     expect(
       draw(2600).getObjectByName("private-back")!.position.y,
     ).toBeGreaterThan(0);
+    expect(draw(2600).getObjectByName("muck")?.visible).toBe(false);
     expect(draw(2600).getObjectByName("private-face")!.visible).toBe(false);
+    handle.dispose();
+  });
+  it("低头看到自己且不偷看，弃牌获胜后自愿亮牌只翻一次", () => {
+    const m = fixture();
+    const { handle, draw } = sceneFor(m);
+    handle.setCamera({ ...cameraState(0, false), tilt: 1.2 });
+    expect(draw(30).getObjectByName("first-person-body")?.visible).toBe(true);
+    expect(draw(30).getObjectByName("private-face")?.visible).toBe(false);
+    const closed = { ...m, phase: "settled" };
+    handle.update(closed);
+    expect(draw(90).getObjectByName("winner-card")).toBeUndefined();
+    const shown = {
+      ...closed,
+      seats: m.seats.map((s) =>
+        s.isMe ? { ...s, publicCards: true, isWinner: true } : s,
+      ),
+    };
+    handle.update(shown);
+    expect(draw(95).getObjectByName("winner-card")!.rotation.x).toBeGreaterThan(
+      1,
+    );
+    expect(
+      draw(340).getObjectByName("winner-card")!.position.y,
+    ).toBeGreaterThan(0.14);
+    handle.update({ ...shown });
+    expect(draw(710).getObjectByName("winner-card")!.rotation.x).toBeCloseTo(
+      -Math.PI / 2,
+    );
+    expect(draw(850).getObjectByName("private-face")).toBeUndefined();
     handle.dispose();
   });
   it("只有本人按住才显示两张牌面，松开时立即隐藏", () => {

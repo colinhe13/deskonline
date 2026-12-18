@@ -110,16 +110,17 @@ describe("room chat", () => {
     await gaze({}, "u9");
     await gaze({ roomId: "wrong" });
     await gaze({ seatIndex: -1 });
+    for (const tilt of [NaN, Infinity, "1", -0.63, 1.36]) await gaze({ tilt });
     for (const focus of [NaN, Infinity, "1", 0, room.settings.maxPlayers])
       await gaze({ focus });
     expect(gateway.sent).toHaveLength(0);
-    await gaze({ userId: "u2", cards: ["private"] });
+    await gaze({ tilt: 0.72, userId: "u2", cards: ["private"] });
     await gaze({ focus: 1 });
     expect(gateway.sent).toEqual([
       {
         type: "room:gaze",
         userIds: ["u2", "u9"],
-        payload: { ...valid, userId: "u1" },
+        payload: { ...valid, tilt: 0.72, userId: "u1" },
       },
     ]);
     await gaze({ focus: null });

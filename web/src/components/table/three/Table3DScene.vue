@@ -3,11 +3,11 @@
     class="table-3d"
     :class="{
       'is-ready': ready,
-      'in-hand':
-        hero && !fitting && !['waiting', 'settled'].includes(model.phase),
+      'in-hand': !!hero && !fitting,
       'in-overview': overview || !hero,
     }"
   >
+    <div ref="frameEl" class="camera-frame" aria-hidden="true"></div>
     <canvas
       ref="canvasEl"
       class="table-3d-canvas"
@@ -40,7 +40,7 @@
         <button
           class="roster-trigger"
           type="button"
-          :aria-expanded="listing"
+          :aria-expanded="listing && !historyOpen"
           @click="toggleSeats"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -52,12 +52,30 @@
           座位 {{ occupied }}/{{ model.maxPlayers }}
         </button>
       </Table3DToolbar>
-      <section v-if="listing" class="roster" aria-label="全桌座位">
+      <section
+        v-if="listing"
+        class="roster"
+        :class="{ history: historyOpen }"
+        :aria-label="historyOpen ? '本手行动' : '全桌座位'"
+      >
         <header>
           {{ historyOpen ? "本手行动" : "座位与装备" }}
           <button type="button" @click="listing = false">关闭</button>
         </header>
         <template v-if="historyOpen">
+          <p v-if="!actions.length && !latestBets.length" class="history-empty">
+            本手暂无行动
+          </p>
+          <template v-if="!actions.length">
+            <div
+              v-for="s in latestBets"
+              :key="s.seatIndex"
+              class="action-entry"
+            >
+              <b>{{ s.isMe ? "我" : s.username }}</b
+              >本轮已下 {{ formatChips(s.bet) }}
+            </div>
+          </template>
           <div v-for="(row, i) in actions" :key="i" class="action-entry">
             <small>{{ phaseLabel(row.street) }}</small>
             <b>{{ row.name }}</b
@@ -149,66 +167,40 @@
           </template>
         </template>
       </section>
-      <div class="portrait-feedback" v-if="ready && hero && !listing">
+      <nav
+        v-if="ready && hero"
+        class="desk-shortcuts"
+        aria-label="牌桌快捷操作"
+      >
         <button
-          v-if="!actions.length && latestBets.length"
           type="button"
           class="last-action"
-          @click="toggleSeats"
-        >
-          <span
-            ><b>本轮最高</b
-            ><strong>{{ formatChips(latestBets[0].bet) }}</strong></span
-          ><small>座位 ›</small>
-        </button>
-        <button
-          v-if="actions.length"
-          class="last-action"
-          type="button"
+          :aria-expanded="historyOpen && listing"
           @click="showHistory"
         >
-          <span :key="actions.length" aria-live="polite">
-            <b>{{ actions[0].name }}</b>
-            <strong>{{ actions[0].text }}</strong>
-          </span>
-          <small>记录 ›</small>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 1 3 6M3 6v6h6m3-5v5l4 2" /></svg
+          >记录
         </button>
-        <div v-if="!actions.length && latestBets.length" class="recent-actions">
-          <div
-            v-for="seat in latestBets.slice(0, 3)"
-            :key="seat.seatIndex"
-            class="action-entry"
-          >
-            <b>{{ seat.isMe ? "我" : seat.username }}</b
-            ><span>本轮已下 {{ formatChips(seat.bet) }}</span>
-          </div>
-        </div>
-        <div v-else-if="actions.length > 1" class="recent-actions">
-          <div
-            v-for="(row, i) in actions.slice(1, 4)"
-            :key="i"
-            class="action-entry"
-          >
-            <small>{{ phaseLabel(row.street) }}</small
-            ><b>{{ row.name }}</b> <span>{{ row.text }}</span
-            ><small>本轮 {{ formatChips(row.streetTotal) }}</small>
-          </div>
-        </div>
-      </div>
+        <button
+          type="button"
+          class="wardrobe-btn"
+          :disabled="hero.isCurrent"
+          @click="openPreview"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="m8 3-6 4 3 5 2-1v10h10V11l2 1 3-5-6-4a4 4 0 0 1-8 0Z"
+            /></svg
+          >装扮
+        </button>
+      </nav>
       <div v-if="ready" class="hero-info">
         <span v-if="hero?.isDealer" class="dealer">D</span>
         <div>
           <small>{{ hero ? "我的筹码" : "观战中" }}</small
           ><strong v-if="hero">{{ formatChips(hero.chips) }}</strong>
         </div>
-        <button
-          v-if="hero?.isMe && !hero.isCurrent"
-          type="button"
-          class="try-on"
-          @click="openPreview"
-        >
-          试穿
-        </button>
         <span v-if="hero?.bet" class="hero-bet"
           >本轮 {{ formatChips(hero.bet) }}</span
         >
@@ -242,7 +234,7 @@
         <div
           class="mini-board"
           :class="{ expanded: Math.abs(yaw) > 0.25 || peeking || overview }"
-          v-if="ready && !listing && model.communityCards.length"
+          v-if="ready && model.communityCards.length"
           aria-label="公共牌"
         >
           <span
@@ -324,18 +316,24 @@ const emit = defineEmits<{
   "switch-classic": [];
 }>();
 
+const frameEl = ref<HTMLDivElement | null>(null);
 const canvasEl = ref<HTMLCanvasElement | null>(null);
 const ready = ref(false);
 const peeking = ref(false);
 const yaw = ref(0);
+const tilt = ref(0);
+function tiltBy(delta: number) {
+  if (!overview.value && props.model.mySeatIndex !== null)
+    tilt.value = Math.min(1.35, Math.max(-0.62, tilt.value + delta));
+}
 const overview = ref(false);
 
 const listing = ref(false);
 const historyOpen = ref(false);
 function showHistory() {
   releaseAllInput();
-  historyOpen.value = true;
-  listing.value = true;
+  listing.value = !(listing.value && historyOpen.value);
+  historyOpen.value = listing.value;
 }
 // 旧服务端没有逐笔记录时，只展示快照中已确认的本轮金额。
 const latestBets = computed(() =>
@@ -366,7 +364,7 @@ const actions = computed(() => {
 });
 const fitting = ref(false);
 function openPreview() {
-  if (props.overlayOpen || !ready.value) return;
+  if (props.overlayOpen || !ready.value || hero.value?.isCurrent) return;
   releaseAllInput();
   listing.value = false;
   fitting.value = true;
@@ -394,9 +392,9 @@ const occupied = computed(
 );
 let observer: ResizeObserver | undefined;
 function toggleSeats() {
-  historyOpen.value = false;
   releaseAllInput();
-  listing.value = !listing.value;
+  listing.value = !listing.value || historyOpen.value;
+  historyOpen.value = false;
 }
 function selectSeat(seat: Table3DSeat) {
   listing.value = false;
@@ -406,7 +404,8 @@ function selectSeat(seat: Table3DSeat) {
 function seatTurn(seat: Table3DSeat) {
   const canvas = canvasEl.value;
   const aspect = canvas
-    ? canvas.clientWidth / Math.max(1, canvas.clientHeight)
+    ? canvas.clientWidth /
+      Math.max(1, frameEl.value?.clientHeight || canvas.clientHeight)
     : 1.6;
   return turnToSeat(seat.pose, aspect, props.model.maxPlayers, !hero.value);
 }
@@ -438,7 +437,10 @@ useTableGaze(
     if (!canvas || overview.value || fitting.value) return null;
     return {
       turn: yaw.value,
-      aspect: canvas.clientWidth / Math.max(1, canvas.clientHeight),
+      tilt: tilt.value,
+      aspect:
+        canvas.clientWidth /
+        Math.max(1, frameEl.value?.clientHeight || canvas.clientHeight),
     };
   },
 );
@@ -458,6 +460,7 @@ const RESIZE_EVENTS = ["resize", "orientationchange"] as const;
 function applyCamera(): void {
   scene?.setCamera({
     ...cameraState(yaw.value, peeking.value),
+    tilt: tilt.value,
     overview: overview.value,
   });
 }
@@ -506,6 +509,7 @@ function resetView(): void {
   moveTo(0);
 }
 function moveTo(target: number) {
+  tilt.value = 0;
   if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
     yaw.value = target;
     resetFrom = null;
@@ -586,7 +590,11 @@ function onPointerDown(event: PointerEvent): void {
 function onPointerMove(event: PointerEvent): void {
   if (!ready.value) return;
   const step = gesture.move(canvasPoint(event));
-  if (!step.dragging || step.deltaX === 0) return;
+  if (!step.dragging) return;
+  tiltBy(
+    step.deltaY *
+      Math.min(0.0055, 2.5 / Math.max(1, frameEl.value?.clientHeight || 600)),
+  );
   yaw.value = yawAfterDrag(
     yaw.value,
     step.deltaX,
@@ -630,7 +638,11 @@ function onPointerLeave(event: PointerEvent): void {
 function syncSize(): void {
   const canvas = canvasEl.value;
   if (!canvas) return;
-  scene?.resize(canvas.clientWidth, canvas.clientHeight);
+  scene?.resize(
+    canvas.clientWidth,
+    frameEl.value?.clientHeight || canvas.clientHeight,
+    canvas.clientHeight,
+  );
 }
 
 /** 把场景的名牌/锚点计数写到画布 data-*，供真实 e2e 断言空位不再渲染名牌。 */
@@ -663,6 +675,12 @@ function onKeyDown(event: KeyboardEvent): void {
       target.tagName === "SELECT" ||
       target.isContentEditable)
   ) {
+    return;
+  }
+  if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+    event.preventDefault();
+    tiltBy(event.key === "ArrowUp" ? -0.11 : 0.11);
+    applyCamera();
     return;
   }
   const next = yawFromKey(event.key, yaw.value);
@@ -727,7 +745,7 @@ async function init(): Promise<void> {
       model: props.model,
       onContextLost: () => failWith("context-lost"),
     });
-    scene.resize(canvas.clientWidth || 1, canvas.clientHeight || 1);
+    syncSize();
     yaw.value = initialTurn();
     applyCamera();
     scene.render();
@@ -765,6 +783,7 @@ watch(
       closePreview();
       overview.value = false;
       resetFrom = null;
+      tilt.value = 0;
       yaw.value = 0;
       releaseAllInput();
       applyCamera();
@@ -802,6 +821,7 @@ onMounted(() => {
   if (typeof ResizeObserver !== "undefined" && canvasEl.value) {
     observer = new ResizeObserver(syncSize);
     observer.observe(canvasEl.value);
+    if (frameEl.value) observer.observe(frameEl.value);
   }
   void init();
 });
@@ -830,6 +850,13 @@ onBeforeUnmount(() => {
   overflow: hidden;
   background: #19182b;
   z-index: 1;
+}
+.camera-frame {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  visibility: hidden;
+  pointer-events: none;
 }
 .table-3d-canvas {
   display: block;
