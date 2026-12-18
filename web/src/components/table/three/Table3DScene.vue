@@ -623,8 +623,9 @@ function onPointerMove(event: PointerEvent): void {
   const step = gesture.move(canvasPoint(event));
   if (!step.dragging) return;
   inspectedId.value = null;
+  // 画面跟随手指或鼠标，上拖低头、下拖抬头。
   tiltBy(
-    step.deltaY *
+    -step.deltaY *
       Math.min(0.0055, 2.5 / Math.max(1, frameEl.value?.clientHeight || 600)),
   );
   yaw.value = yawAfterDrag(

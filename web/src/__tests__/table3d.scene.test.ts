@@ -449,6 +449,27 @@ describe("B 点击与拖动：只认同点短按", () => {
     wrapper.unmount();
   });
 
+  it.each(["mouse", "touch"])(
+    "%s 上拖低头、下拖抬头，水平朝向不变",
+    async (pointerType) => {
+      const wrapper = await ready();
+      const canvas = wrapper.get("canvas");
+      const point = { pointerId: 5, pointerType, clientX: 100, button: 0 };
+      const yaw = h.scene.cameras.at(-1)?.yaw;
+      await canvas.trigger("pointerdown", { ...point, clientY: 100 });
+      await canvas.trigger("pointermove", { ...point, clientY: 60 });
+      const down = h.scene.cameras.at(-1)!;
+      expect(down.tilt).toBeGreaterThan(0);
+      expect(down.yaw).toBe(yaw);
+      await canvas.trigger("pointermove", { ...point, clientY: 140 });
+      const up = h.scene.cameras.at(-1)!;
+      expect(up.tilt).toBeCloseTo(-down.tilt!, 6);
+      expect(up.yaw).toBe(yaw);
+      await canvas.trigger("pointerup", { ...point, clientY: 140 });
+      wrapper.unmount();
+    },
+  );
+
   it("按下与抬起落在不同座位 → 不触发任何操作", async () => {
     const wrapper = await ready();
     h.scene.anchors = [
