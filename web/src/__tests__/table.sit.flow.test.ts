@@ -599,7 +599,7 @@ describe("A4 一次确认只发一条", () => {
 
     const before = mark();
     await clickText(wrapper, "3BB");
-    await wrapper.find(".actions .btn-raise").trigger("click");
+    await wrapper.find(".raise-control .btn-raise").trigger("click");
     await nextTick();
     expect(sentAfter(sock, before)).toEqual([
       { type: "poker:action", payload: { action: "raise", amount: 6 } },

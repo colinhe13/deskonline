@@ -30,7 +30,9 @@ describe("B2 座号 → 预设固定映射：0 小夏 / 1 阿哲 / 2 Leon / 3+ �
     expect(avatarPresetById("nope").id).toBe("generic");
     for (const preset of AVATAR_PRESETS) {
       const url = avatarAssetUrl(preset);
-      expect(url.endsWith(`/table3d/avatars/${preset.file}`)).toBe(true);
+      expect(url.endsWith(`/table3d/avatars/${preset.file}?v=1.1.0`)).toBe(
+        true,
+      );
     }
     expect(avatarAssetUrl(avatarPresetForSeat(0))).toBe(
       avatarAssetUrl(avatarPresetById("xiaoxia")),

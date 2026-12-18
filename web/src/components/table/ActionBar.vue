@@ -59,7 +59,14 @@
       </button>
     </div>
 
-    <p class="turn-status">
+    <p
+      v-if="raiseAction && !canConfirmBet"
+      class="turn-status raise-hint invalid"
+      role="alert"
+    >
+      请输入 {{ raiseMin }}–{{ raiseMax }} 之间的整数
+    </p>
+    <p v-else class="turn-status">
       轮到你了<span v-if="toCall !== null"> · 需跟注 {{ toCall }}</span>
       <span v-if="submitting" class="submitting-note">
         · 正在等待服务器确认…</span
@@ -207,36 +214,36 @@
           :style="sliderStyle"
           @input="handleSliderInput"
         />
-        <input
-          type="number"
-          :min="raiseMin"
-          :max="raiseMax"
-          step="1"
-          inputmode="numeric"
-          aria-label="下注金额"
-          :disabled="submitting"
-          :value="inputValue"
-          @input="handleManualInput"
-        />
+        <label class="amount-field"
+          ><span>本次投入</span>
+          <input
+            type="number"
+            :min="raiseMin"
+            :max="raiseMax"
+            step="1"
+            inputmode="numeric"
+            aria-label="下注金额"
+            :aria-invalid="!canConfirmBet"
+            :disabled="submitting"
+            :value="inputValue"
+            @input="handleManualInput"
+          />
+        </label>
+        <button
+          type="button"
+          class="action-btn btn-raise"
+          :class="{ 'is-allin': isAllIn }"
+          :disabled="submitting || !canConfirmBet"
+          :aria-label="confirmAriaLabel"
+          @click="confirmBet"
+        >
+          <template v-if="canConfirmBet">
+            <span>{{ confirmVerb }}</span>
+            <strong>{{ formatChips(confirmTotal) }}</strong>
+          </template>
+          <span v-else>金额无效</span>
+        </button>
       </div>
-      <p
-        class="raise-hint"
-        :class="{ invalid: !canConfirmBet }"
-        aria-live="polite"
-      >
-        <template v-if="canConfirmBet">
-          <template v-if="selected === 'allin'">
-            全下：本次投入 {{ chips }} · 全下到 {{ targetTotal }}
-          </template>
-          <template v-else>
-            {{ betVerb }}到 {{ targetTotal }}（本次投入
-            {{ selectedAmount ?? "—" }}）
-          </template>
-        </template>
-        <template v-else>
-          请输入 {{ raiseMin }}–{{ raiseMax }} 之间的整数
-        </template>
-      </p>
     </div>
 
     <div class="actions">
@@ -262,20 +269,6 @@
         >
       </button>
       <button
-        v-if="raiseAction"
-        type="button"
-        class="action-btn btn-raise"
-        :class="{ 'is-allin': selected === 'allin' }"
-        :disabled="submitting || !canConfirmBet"
-        :aria-label="confirmAriaLabel"
-        @click="confirmBet"
-      >
-        {{ selected === "allin" ? "全下" : betVerb }}
-        <span class="commit"
-          >({{ selected === "allin" ? chips : confirmAmountLabel }})</span
-        >
-      </button>
-      <button
         v-if="!raiseAction && allInAction"
         type="button"
         class="action-btn btn-allin"
@@ -290,7 +283,11 @@
         :disabled="submitting"
         @click="togglePledgePanel"
       >
-        {{ pledgeableItems.length > 0 ? `押物 (${pledgeableItems.length})` : "押物" }}
+        {{
+          pledgeableItems.length > 0
+            ? `押物 (${pledgeableItems.length})`
+            : "押物"
+        }}
       </button>
     </div>
   </div>
@@ -441,9 +438,11 @@ function togglePledgePanel() {
   const opening = !showPledgePanel.value;
   showPledgePanel.value = opening;
   if (!opening) return;
-  const auth = (pinia as unknown as {
-    _s?: Map<string, unknown>;
-  } | null)?._s?.get("auth") as AuthTokenTarget | undefined;
+  const auth = (
+    pinia as unknown as {
+      _s?: Map<string, unknown>;
+    } | null
+  )?._s?.get("auth") as AuthTokenTarget | undefined;
   let hasToken = !!auth?.token;
   if (!hasToken) {
     try {
@@ -633,13 +632,25 @@ const targetTotal = computed(() =>
     ? playerBet.value + chips.value
     : playerBet.value + (selectedAmount.value ?? 0),
 );
-const betVerb = computed(() => (currentBet.value === 0 ? "下注" : "加注"));
-const confirmAriaLabel = computed(() => {
-  if (selected.value === "allin") {
-    return `全下，本次投入 ${chips.value}`;
-  }
-  return `${betVerb.value}到 ${targetTotal.value}，本次投入 ${selectedAmount.value ?? 0}`;
-});
+// 输入框和快捷档都是本次投入，只有「加注到」显示本街累计值。
+const isAllIn = computed(
+  () =>
+    !!allInAction.value &&
+    selectedAmount.value === chips.value &&
+    chips.value > 0,
+);
+const isRaise = computed(() => !isAllIn.value && currentBet.value > 0);
+const confirmVerb = computed(() =>
+  isAllIn.value ? "全下" : isRaise.value ? "加注到" : "下注",
+);
+const confirmTotal = computed(() =>
+  isRaise.value ? targetTotal.value : (selectedAmount.value ?? 0),
+);
+const confirmAriaLabel = computed(() =>
+  canConfirmBet.value
+    ? `${confirmVerb.value} ${confirmTotal.value}，本次投入 ${selectedAmount.value}`
+    : "金额无效",
+);
 
 const sliderStep = computed(() =>
   bigBlind.value >= 100 ? Math.max(1, Math.floor(bigBlind.value / 2)) : 1,
@@ -666,8 +677,6 @@ function handleSliderInput(event: Event) {
   raiseAmount.value = target.value;
   selected.value = "manual";
 }
-
-const confirmAmountLabel = computed(() => inputValue.value || "—");
 
 const canConfirmBet = computed(() => {
   if (selected.value === "allin") {
@@ -721,7 +730,7 @@ function commitAction(type: string, amount?: number) {
 
 function confirmBet() {
   if (submitting.value || !canConfirmBet.value) return;
-  if (selected.value === "allin") {
+  if (isAllIn.value) {
     commitAction("allin", chips.value);
   } else {
     const amount = selectedAmount.value;
@@ -828,32 +837,62 @@ onUnmounted(() => {
 }
 .raise-slider {
   flex: 1 1 auto;
-  min-width: 80px;
+  min-width: 0;
+  width: 0;
 }
 .raise-slider::-moz-range-progress {
   height: 4px;
   border-radius: var(--radius-pill);
   background: var(--accent);
 }
-.raise-control input[type="number"] {
-  width: 110px;
-  flex-shrink: 0;
-  min-height: 44px;
-  padding: 0.55rem 0.7rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface-2);
-  color: var(--text);
-  text-align: center;
-  font-size: var(--fs-md);
-  transition:
-    border-color var(--dur-fast) var(--ease-out),
-    box-shadow var(--dur-fast) var(--ease-out);
+.amount-field,
+.raise-control .btn-raise {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-height: 46px;
+  border-radius: 12px;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  gap: 2px;
+  padding: 3px;
 }
-.raise-control input[type="number"]:focus {
-  outline: none;
+.amount-field {
+  width: clamp(80px, 22vw, 110px);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  color: var(--text-2);
+  font-size: 11px;
+}
+.amount-field:focus-within {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+.amount-field input[type="number"] {
+  appearance: textfield;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--text);
+  width: 100%;
+  min-height: 0;
+  line-height: 1.15;
+}
+.amount-field input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.raise-control .btn-raise {
+  flex: 0 0 clamp(102px, 31vw, 152px);
+  font-size: 13px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.btn-raise strong {
+  font-size: 16px;
 }
 .raise-hint {
   margin: -0.15rem 0 0;
@@ -1066,12 +1105,6 @@ onUnmounted(() => {
   }
   .raise-slider {
     flex-basis: auto;
-  }
-  .raise-control input[type="number"] {
-    width: 92px;
-    flex: 0 0 auto;
-    min-height: 40px;
-    padding: 0.3rem 0.4rem;
   }
   .actions {
     gap: 0.5rem;

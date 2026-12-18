@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "generator": "web/scripts/table3d/build-avatars.mjs",
   "source": "本地原创脚本生成（纯 Node 手写 glTF 2.0），无外部素材",
   "license": "项目内原创资产，随仓库提交；仅用于本项目",
@@ -147,7 +147,7 @@
       "seatIndexes": [
         0
       ],
-      "version": "1.0.0",
+      "version": "1.1.0",
       "source": "本地原创脚本生成",
       "license": "项目内原创资产",
       "skeleton": "shared-rig-v1",
@@ -223,8 +223,6 @@
         "part_glasses",
         "part_shoulder_R",
         "part_elbow_R",
-        "part_wrist_R",
-        "part_thumb_R",
         "part_hand_R",
         "part_ear_L",
         "part_eye_L",
@@ -235,8 +233,6 @@
         "part_earring_L",
         "part_shoulder_L",
         "part_elbow_L",
-        "part_wrist_L",
-        "part_thumb_L",
         "part_hand_L",
         "part_mouth",
         "part_hairpin"
@@ -272,9 +268,9 @@
         "金色发夹"
       ],
       "thumbnail": "thumbnails/xiaoxia.svg",
-      "bytes": 645948,
-      "triangles": 21084,
-      "vertices": 12792
+      "bytes": 642536,
+      "triangles": 21196,
+      "vertices": 12612
     },
     {
       "id": "azhe",
@@ -283,7 +279,7 @@
       "seatIndexes": [
         1
       ],
-      "version": "1.0.0",
+      "version": "1.1.0",
       "source": "本地原创脚本生成",
       "license": "项目内原创资产",
       "skeleton": "shared-rig-v1",
@@ -353,8 +349,6 @@
         "part_headphones",
         "part_shoulder_R",
         "part_elbow_R",
-        "part_wrist_R",
-        "part_thumb_R",
         "part_hand_R",
         "part_ear_L",
         "part_eye_L",
@@ -362,8 +356,6 @@
         "part_blush_L",
         "part_shoulder_L",
         "part_elbow_L",
-        "part_wrist_L",
-        "part_thumb_L",
         "part_hand_L",
         "part_mouth"
       ],
@@ -397,9 +389,9 @@
         "橙色运动衫"
       ],
       "thumbnail": "thumbnails/azhe.svg",
-      "bytes": 629204,
-      "triangles": 19084,
-      "vertices": 12170
+      "bytes": 624220,
+      "triangles": 19196,
+      "vertices": 11990
     },
     {
       "id": "leon",
@@ -408,7 +400,7 @@
       "seatIndexes": [
         2
       ],
-      "version": "1.0.0",
+      "version": "1.1.0",
       "source": "本地原创脚本生成",
       "license": "项目内原创资产",
       "skeleton": "shared-rig-v1",
@@ -478,8 +470,6 @@
         "part_sunglasses",
         "part_shoulder_R",
         "part_elbow_R",
-        "part_wrist_R",
-        "part_thumb_R",
         "part_hand_R",
         "part_ear_L",
         "part_eye_L",
@@ -487,8 +477,6 @@
         "part_blush_L",
         "part_shoulder_L",
         "part_elbow_L",
-        "part_wrist_L",
-        "part_thumb_L",
         "part_hand_L",
         "part_mouth"
       ],
@@ -522,16 +510,16 @@
         "紫色开领衫"
       ],
       "thumbnail": "thumbnails/leon.svg",
-      "bytes": 525060,
-      "triangles": 16668,
-      "vertices": 10226
+      "bytes": 520072,
+      "triangles": 16780,
+      "vertices": 10046
     },
     {
       "id": "generic",
       "name": "通用角色",
       "file": "generic.glb",
       "seatIndexes": [],
-      "version": "1.0.0",
+      "version": "1.1.0",
       "source": "本地原创脚本生成",
       "license": "项目内原创资产",
       "skeleton": "shared-rig-v1",
@@ -598,8 +586,6 @@
         "part_blush_R",
         "part_shoulder_R",
         "part_elbow_R",
-        "part_wrist_R",
-        "part_thumb_R",
         "part_hand_R",
         "part_ear_L",
         "part_eye_L",
@@ -607,8 +593,6 @@
         "part_blush_L",
         "part_shoulder_L",
         "part_elbow_L",
-        "part_wrist_L",
-        "part_thumb_L",
         "part_hand_L",
         "part_mouth"
       ],
@@ -641,9 +625,9 @@
         "低精度通用角色"
       ],
       "thumbnail": "thumbnails/generic.svg",
-      "bytes": 434792,
-      "triangles": 13920,
-      "vertices": 8528
+      "bytes": 429804,
+      "triangles": 14032,
+      "vertices": 8348
     }
   ]
 }

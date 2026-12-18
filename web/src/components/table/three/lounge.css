@@ -119,9 +119,15 @@
   background: #80e2c7;
   color: #0e2c2b;
 }
-.table-page:has(.table-3d.is-ready) .action-bar .actions .btn-raise {
+.table-page:has(.table-3d.is-ready) .action-bar .raise-control .btn-raise {
   background: var(--desk-gold);
   color: #30202a;
+}
+.table-page:has(.table-3d.is-ready)
+  .action-bar
+  :is(.actions .btn-allin, .raise-control .btn-raise.is-allin) {
+  background: #ff9761;
+  color: #371924;
 }
 .table-page:has(.table-3d.is-ready) .action-bar .actions .btn-pledge {
   background: #363150;
@@ -132,6 +138,12 @@
 }
 .table-page:has(.table-3d.is-ready) .turn-status {
   color: var(--desk-gold);
+}
+.table-page:has(.table-3d.is-ready)
+  .action-bar
+  .turn-status.raise-hint.invalid {
+  color: #ffb6b6;
+  margin: 0;
 }
 .table-page:has(.table-3d.is-ready) .action-bar .raise-panel {
   gap: 6px;
@@ -175,12 +187,6 @@
   input[type="range"]::-webkit-slider-thumb {
   background: #ffcf74;
   box-shadow: 0 0 0 4px #ffcf741c;
-}
-.table-page:has(.table-3d.is-ready) .raise-control input[type="number"] {
-  min-height: 36px;
-  padding: 5px 8px;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
 }
 .table-page:has(.table-3d.is-ready)
   .action-bar:has(.pledge-panel)
@@ -493,6 +499,10 @@
     position: static;
     transform: none;
   }
+  .table-3d.is-ready .table-readout .table-3d-status {
+    position: relative;
+    inset: auto;
+  }
 }
 @container desk (width < 940px) {
   .table-3d .hero-info {
@@ -592,20 +602,33 @@
     padding: 0;
     overflow: visible;
   }
+  .table-page:has(.table-3d.is-ready)
+    .action-bar
+    .presets:has(> :nth-child(4):last-child) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
   .table-page:has(.table-3d.is-ready) .presets .action-btn {
     flex: 1 0 auto;
     min-height: 34px;
     padding: 2px;
     line-height: 1.2;
   }
-  .table-page:has(.table-3d.is-ready) .raise-control input[type="number"] {
-    width: 86px;
-    padding-inline: 3px;
+  .table-page:has(.table-3d.is-ready) .raise-control {
+    display: grid;
+    grid-template-columns: 1fr 1.2fr;
+    gap: 0 5px;
+  }
+  .table-page:has(.table-3d.is-ready) .raise-control input[type="range"] {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+  .table-page:has(.table-3d.is-ready) .amount-field {
+    width: 100%;
   }
   .table-page:has(.table-3d.is-ready) .action-bar .actions {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
+    grid-template-columns: repeat(auto-fit, minmax(48px, 1fr));
+    gap: 4px;
   }
   .table-page:has(.table-3d.is-ready) .actions .action-btn {
     padding: 4px;
@@ -681,18 +704,43 @@
 /* 提示与操作浮在固定画布上，状态切换绝不参与高度分配。 */
 .table-page:has(.table-3d.is-ready) .hand-result-banner {
   position: absolute;
-  top: auto;
-  bottom: calc(var(--controls, 72px) + 4px);
-  width: min(660px, calc(100% - 18px));
+  top: calc(100% + 6px);
+  left: 50%;
+  right: auto;
+  translate: -50% 0;
+  width: max-content;
+  max-width: min(660px, 100cqw - 16px);
+  pointer-events: auto;
   max-height: min(25dvh, 166px);
   overflow: auto;
   justify-content: flex-start;
   border: 1px solid #ffce70aa;
   background: linear-gradient(120deg, #402b26, #211d32 65%);
   box-shadow: 0 6px 24px #17111e70;
-  padding: 8px 38px 8px 12px;
-  border-radius: 15px;
-  gap: 3px;
+  padding: 5px 44px 5px 10px;
+  border-radius: 14px;
+  gap: 5px;
+  min-height: 44px;
+}
+.table-page:has(.table-3d.is-ready)
+  .hand-result-banner:not(:has(details[open])) {
+  flex-direction: row;
+  align-items: safe center;
+}
+.table-page:has(.table-3d.is-ready) .settlement-details summary {
+  white-space: nowrap;
+  line-height: 32px;
+  padding-inline: 3px;
+}
+.table-page:has(.table-3d.is-ready) .settlement-details summary span {
+  display: none;
+}
+.table-page:has(.table-3d.is-ready) :is(.banner-main, .refund-block) {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.table-page:has(.table-3d.is-ready) .refund-name {
+  overflow-wrap: anywhere;
 }
 .table-page:has(.table-3d.is-ready) .winner-amount {
   color: #ffd176;
@@ -706,10 +754,22 @@
 }
 .table-page:has(.table-3d.is-ready) .winner-block {
   align-items: center;
-  gap: 7px;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px 6px;
+}
+@media (max-width: 369px), (max-height: 500px) {
+  .table-page:has(.table-3d.is-ready) .hand-result-banner .winner-block {
+    gap: 3px;
+  }
+  .table-page:has(.table-3d.is-ready)
+    .hand-result-banner
+    :is(.winner-name, .winner-amount) {
+    font-size: 14px;
+  }
 }
 .table-page:has(.table-3d.is-ready) .result-close {
-  top: 5px;
+  top: 3px;
   transform: none;
   right: 4px;
 }
@@ -899,13 +959,6 @@
     min-height: 34px;
     padding-block: 2px;
   }
-  .table-page:has(.table-3d.in-hand)
-    .action-bar
-    .raise-control
-    input[type="number"] {
-    min-height: 32px;
-    padding-block: 1px;
-  }
 }
 @media (max-width: 768px) {
   .table-3d.in-hand .hero-info:has(> span:not(.dealer)) {
@@ -916,15 +969,7 @@
     line-height: 1.1;
   }
 }
-@media (pointer: coarse) {
-  .table-page:has(.table-3d.in-hand)
-    .action-bar
-    .raise-control
-    input[type="number"] {
-    font-size: 16px;
-  }
-}
-/* 较短的横屏只留一行快捷金额，给四个行动按钮留出完整触控区。 */
+/* 较短的横屏只留一行快捷金额，给行动按钮留出完整触控区。 */
 @media (min-width: 560px) and (max-height: 360px) {
   .table-page:has(.table-3d.in-hand) .action-bar .presets {
     display: flex;
@@ -936,14 +981,6 @@
     padding-inline: 8px;
   }
 }
-@media (min-width: 560px) and (max-width: 650px) and (max-height: 500px) {
-  .table-3d.is-ready.in-hand .table-3d-status {
-    top: 41px;
-    min-height: 22px;
-    padding-block: 1px;
-  }
-}
-
 .table-3d .action-entry {
   display: flex;
   gap: 8px;
@@ -1010,11 +1047,7 @@
     font-weight: 700;
     color: #86f5cf;
   }
-  .table-page:has(.table-3d.is-ready.in-hand) .action-bar .raise-hint {
-    margin: 0;
-    line-height: 16px;
-    font-size: 12px;
-  }
+
   .table-page:has(.table-3d.is-ready.in-hand) .action-bar .btn-preset {
     min-height: 36px;
     padding: 2px 6px;
@@ -1052,13 +1085,6 @@
     background: #362f53;
     color: #dfd2ff;
     border-color: #beacff7a;
-  }
-  .table-page:has(.table-3d.is-ready.in-hand)
-    .action-bar
-    .actions
-    :is(.btn-allin, .is-allin) {
-    background: #ff9761;
-    color: #371924;
   }
   .table-page:has(.table-3d.is-ready.in-hand)
     .action-bar
@@ -1106,6 +1132,10 @@
     position: static;
     margin-left: 4px;
   }
+}
+/* 窄横屏的牌桌还要扣除右侧行动栏，沿用竖屏双行状态，给结算留出上沿。 */
+@media (orientation: portrait) and (max-width: 768px),
+  (min-width: 560px) and (max-width: 720px) and (max-height: 500px) {
   .table-3d.is-ready.in-hand .table-3d-hud {
     --dock: inherit;
     padding: 3px 5px;
@@ -1129,7 +1159,7 @@
   .table-3d.is-ready.in-hand .table-3d-status {
     top: 3px;
     left: 0;
-    right: 0;
+    right: var(--side, 0px);
     margin-inline: auto;
     display: grid;
     grid-template-columns: auto auto;
@@ -1159,6 +1189,8 @@
   .table-3d.is-ready.in-hand .table-3d-status .t3d-status-pot dd {
     font-size: 13px;
   }
+}
+@media (orientation: portrait) and (max-width: 768px) {
   .table-page.has-action-bar .table-3d.in-hand .desk-info {
     display: none;
   }
@@ -1404,9 +1436,7 @@
     width: min(350px, 100% - var(--side) - 10px);
   }
   .table-page:has(.table-3d.is-ready.in-hand) .hand-result-banner {
-    bottom: 100px;
-    max-width: calc(100% - var(--side));
-    right: var(--side);
+    max-width: calc(100cqw - var(--side) - 12px);
   }
   .table-page:has(.table-3d.is-ready.in-hand) .reveal-bar {
     right: var(--side);

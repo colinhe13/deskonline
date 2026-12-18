@@ -246,7 +246,8 @@
           :pot="pot"
           :small-blind="smallBlind"
           :big-blind="bigBlind"
-        />
+          ><slot name="result"
+        /></Table3DStatusBar>
         <button
           v-if="ready && model.communityCards.length"
           type="button"

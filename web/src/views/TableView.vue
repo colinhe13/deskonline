@@ -329,7 +329,94 @@
           :overlay-open="tableOverlayOpen"
           @sit="handleSitDown"
           @show-profile="(uid) => (profileUserId = uid)"
-        />
+        >
+          <template #result>
+            <div
+              v-if="game.handResult"
+              class="hand-result-banner"
+              role="status"
+              aria-live="polite"
+            >
+              <button
+                type="button"
+                class="result-close"
+                title="关闭结算提示"
+                aria-label="关闭结算提示"
+                @click="dismissHandResult"
+              >
+                ×
+              </button>
+              <div class="banner-main">
+                <div
+                  v-for="w in game.handResult.winners"
+                  :key="w.userId"
+                  class="winner-block"
+                >
+                  <span class="winner-crown" aria-hidden="true">♛</span>
+                  <span class="winner-name">{{ winnerName(w.userId) }}</span>
+                  <span class="winner-hand">
+                    {{
+                      game.handResult.reason === "showdown"
+                        ? game.handResult.handNames[w.userId] || ""
+                        : "其他玩家弃牌"
+                    }}
+                  </span>
+                  <span
+                    v-for="(card, index) of publicHand(w.userId)"
+                    :key="index"
+                    class="winner-card"
+                    :class="{
+                      red: card.suit === 'hearts' || card.suit === 'diamonds',
+                    }"
+                    >{{ card.rank }}{{ SUIT_SYMBOLS[card.suit] }}</span
+                  >
+                  <span class="winner-amount"
+                    >+{{ formatChips(w.amount) }}</span
+                  >
+                </div>
+                <div
+                  v-for="r in game.handResult.refunds ?? []"
+                  :key="'refund-' + r.userId"
+                  class="refund-block"
+                >
+                  <span class="refund-name">{{ winnerName(r.userId) }}</span>
+                  <span class="refund-text">收回未跟注筹码</span>
+                  <span class="refund-amount">+{{ r.amount }}</span>
+                </div>
+              </div>
+              <details
+                v-if="
+                  showdownComparison.length ||
+                  game.handResult.itemSettlements?.length
+                "
+                class="settlement-details"
+              >
+                <summary aria-label="结算明细"><span>结算</span>明细</summary>
+                <div v-if="showdownComparison.length" class="banner-comparison">
+                  <span
+                    v-for="c in showdownComparison"
+                    :key="c.userId"
+                    class="comparison-item"
+                  >
+                    {{ c.name }}：{{ c.handName }}
+                  </span>
+                </div>
+                <div
+                  v-if="game.handResult.itemSettlements?.length"
+                  class="result-items"
+                >
+                  <div
+                    v-for="(s, index) in game.handResult.itemSettlements"
+                    :key="`${s.instanceId}-${index}`"
+                    class="result-item"
+                  >
+                    {{ itemSettlementLine(s) }}
+                  </div>
+                </div>
+              </details>
+            </div>
+          </template>
+        </TableSurface>
       </main>
 
       <div class="chat-container" :class="{ open: chatOpen }">
@@ -500,86 +587,6 @@
         @refresh="requestAdvice"
       />
     </Transition>
-
-    <div
-      v-if="game.handResult"
-      class="hand-result-banner"
-      role="status"
-      aria-live="polite"
-    >
-      <button
-        type="button"
-        class="result-close"
-        title="关闭结算提示"
-        aria-label="关闭结算提示"
-        @click="dismissHandResult"
-      >
-        ×
-      </button>
-      <div class="banner-main">
-        <div
-          v-for="w in game.handResult.winners"
-          :key="w.userId"
-          class="winner-block"
-        >
-          <span class="winner-crown" aria-hidden="true">♛</span>
-          <span class="winner-name">{{ winnerName(w.userId) }}</span>
-          <span class="winner-hand">
-            {{
-              game.handResult.reason === "showdown"
-                ? game.handResult.handNames[w.userId] || ""
-                : "其他玩家弃牌"
-            }}
-          </span>
-          <span
-            v-for="(card, index) of publicHand(w.userId)"
-            :key="index"
-            class="winner-card"
-            :class="{ red: card.suit === 'hearts' || card.suit === 'diamonds' }"
-            >{{ card.rank }}{{ SUIT_SYMBOLS[card.suit] }}</span
-          >
-          <span class="winner-amount">+{{ formatChips(w.amount) }}</span>
-        </div>
-        <div
-          v-for="r in game.handResult.refunds ?? []"
-          :key="'refund-' + r.userId"
-          class="refund-block"
-        >
-          <span class="refund-name">{{ winnerName(r.userId) }}</span>
-          <span class="refund-text">收回未跟注筹码</span>
-          <span class="refund-amount">+{{ r.amount }}</span>
-        </div>
-      </div>
-      <details
-        v-if="
-          showdownComparison.length || game.handResult.itemSettlements?.length
-        "
-        class="settlement-details"
-      >
-        <summary>结算明细</summary>
-        <div v-if="showdownComparison.length" class="banner-comparison">
-          <span
-            v-for="c in showdownComparison"
-            :key="c.userId"
-            class="comparison-item"
-          >
-            {{ c.name }}：{{ c.handName }}
-          </span>
-        </div>
-        <div
-          v-if="game.handResult.itemSettlements?.length"
-          class="result-items"
-        >
-          <div
-            v-for="(s, index) in game.handResult.itemSettlements"
-            :key="`${s.instanceId}-${index}`"
-            class="result-item"
-          >
-            {{ itemSettlementLine(s) }}
-          </div>
-        </div>
-      </details>
-    </div>
 
     <Transition name="toast">
       <div v-if="errorMsg" class="error-toast">{{ errorMsg }}</div>

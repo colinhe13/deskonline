@@ -237,20 +237,38 @@ describe("ActionBar 下注操作体验", () => {
 
   it("显示本次投入与目标总额，并按局面使用下注/加注措辞", async () => {
     const wrapper = mountPostflopActionBar();
-    expect(wrapper.find(".raise-hint").text()).toContain("下注到 12");
-    expect(wrapper.find(".raise-hint").text()).toContain("本次投入 2");
-    expect(wrapper.find(".actions .btn-raise").text()).toBe("下注 (2)");
+    const confirm = wrapper.get(".raise-control .btn-raise");
+    expect(confirm.attributes("aria-label")).toContain("下注 2");
+    await wrapper.findAll(".presets .btn-preset")[1].trigger("click");
+    expect(wrapper.emitted("action")).toBeUndefined();
+    expect(confirm.attributes("aria-label")).toContain("本次投入 40");
+    await wrapper.setProps({
+      pokerState: { ...wrapper.props("pokerState")!, currentBet: 20 },
+    });
+    await wrapper.get('input[type="number"]').setValue("40");
+    expect(confirm.attributes("aria-label")).toBe("加注到 50，本次投入 40");
+    await confirm.trigger("click");
+    expect(wrapper.emitted("action")).toEqual([["raise", 40]]);
+    wrapper.unmount();
+  });
 
-    await wrapper.findAll(".raise-panel .action-btn")[1].trigger("click");
-    // 1/2 池按大盲取整为 50，减去自己已投的 10，本次需投入 40
-    expect(wrapper.find(".raise-hint").text()).toContain("下注到 50");
-    expect(wrapper.find(".raise-hint").text()).toContain("本次投入 40");
+  it("无效金额禁止提交，快捷全下仍需明确确认", async () => {
+    const wrapper = mountPostflopActionBar();
+    const confirm = wrapper.get(".raise-control .btn-raise");
+    await wrapper.get('input[type="number"]').setValue("1");
+    expect(confirm.attributes("disabled")).toBeDefined();
+    expect(wrapper.get('[role="alert"]').text()).toContain("2–200");
+    await wrapper.get(".presets .btn-preset:last-child").trigger("click");
+    expect(confirm.attributes("aria-label")).toContain("全下 190");
+    expect(wrapper.emitted("action")).toBeUndefined();
+    await confirm.trigger("click");
+    expect(wrapper.emitted("action")).toEqual([["allin", 190]]);
     wrapper.unmount();
   });
 
   it("提交一次后禁用所有操作，防止连点重复发送", async () => {
     const wrapper = mountPostflopActionBar();
-    const confirm = wrapper.find(".actions .btn-raise");
+    const confirm = wrapper.find(".raise-control .btn-raise");
     await confirm.trigger("click");
     await confirm.trigger("click");
 
@@ -273,7 +291,7 @@ describe("ActionBar 下注操作体验", () => {
   it("超时后自动解除提交锁定", async () => {
     vi.useFakeTimers();
     const wrapper = mountPostflopActionBar();
-    const confirm = wrapper.find(".actions .btn-raise");
+    const confirm = wrapper.find(".raise-control .btn-raise");
     await confirm.trigger("click");
     expect((confirm.element as HTMLButtonElement).disabled).toBe(true);
     vi.advanceTimersByTime(4000);

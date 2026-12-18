@@ -17,7 +17,7 @@ export function fallbackReasonFromContextLoss(): Table3DFailureReason {
 }
 
 /**
- * 在**下载场景分包之前**判断 WebGL 是否可用：用一次性的探测画布，
+ * 在**下载场景分包之前**判断 WebGL 2 是否可用：用一次性的探测画布，
  * 探测完立即释放（`loseContext` + 归零尺寸），不会占用真实画布，
  * 因此“无 WebGL”时真正零下载。
  */
@@ -29,7 +29,8 @@ export function probeWebglSupport(): boolean {
     canvas = document.createElement("canvas");
     canvas.width = 1;
     canvas.height = 1;
-    context = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+    // 与 Three.js WebGLRenderer 一致，只有 WebGL 1 的设备直接进入经典桌。
+    context = canvas.getContext("webgl2");
     return !!context;
   } catch {
     return false;
@@ -44,14 +45,10 @@ export function probeWebglSupport(): boolean {
   }
 }
 
-/** 画面是否真的可用：getContext 返回 null 或抛错都视为无 WebGL。 */
+/** 检查画布能否创建 Three.js 需要的 WebGL 2 上下文。 */
 export function probeWebgl(canvas: HTMLCanvasElement): boolean {
   try {
-    const context =
-      canvas.getContext("webgl2") ??
-      canvas.getContext("webgl") ??
-      canvas.getContext("experimental-webgl");
-    return !!context;
+    return !!canvas.getContext("webgl2");
   } catch {
     return false;
   }

@@ -1,5 +1,5 @@
 /* global Buffer, console */
-// 本地原创 GLB 角色资产生成器（纯 Node，无三方依赖）。
+// 本地原创 GLB 角色资产生成器（Node + Three.js）。
 // 产物：web/public/table3d/avatars/{xiaoxia,azhe,leon,generic}.glb
 //       + manifest.json + thumbnails/*.svg
 // 特点：
@@ -11,11 +11,13 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { handMesh } from "../../src/table3d/handMesh.mjs";
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = join(HERE, "../../public/table3d/avatars");
 const THUMB_DIR = join(OUT_DIR, "thumbnails");
 
-const AVATAR_VERSION = "1.0.0";
+const AVATAR_VERSION = "1.1.0";
 const GENERATOR = "web/scripts/table3d/build-avatars.mjs";
 
 // ---------------------------------------------------------------------------
@@ -906,33 +908,22 @@ function buildAvatarParts(B, preset) {
       [0.322, 0.14, 0.209, 0.06, 0.061],
       [0.317, 0.134, 0.251, 0.068, 0.065],
       [0.273, 0.107, 0.323, 0.061, 0.056],
-      [0.222, 0.081, 0.42, 0.049, 0.045],
-      [0.212, 0.079, 0.439, 0.032, 0.03],
+      [0.241, 0.088, 0.385, 0.055, 0.047],
+      [0.225, 0.081, 0.412, 0.051, 0.039],
+      [0.217, 0.077, 0.435, 0.038, 0.03],
     ]);
-    arm("wrist", "skin", [
-      [0.225, 0.149, 0.403, 0.047, 0.042],
-      [0.209, 0.139, 0.462, 0.073, 0.05],
-      [0.203, 0.131, 0.511, 0.071, 0.041],
-      [0.204, 0.126, 0.537, 0.048, 0.025],
-      [0.204, 0.123, 0.542, 0.001, 0.001],
-    ]);
-    oval(
-      side("thumb"),
+    // 共用腕骨带动整只手，避免推筹和敲桌时指根从掌面脱开。
+    const hand = handMesh(sign, false);
+    add(
+      side("wrist"),
       "skin",
-      [sign * 0.143, 0.125, 0.484],
-      [0.023, 0.027, 0.051],
-      rotY(-sign * 0.62),
+      {
+        pos: hand.attributes.position.array,
+        nor: hand.attributes.normal.array,
+        idx: hand.index.array,
+      },
+      side("hand"),
     );
-    for (let k = 1; k <= 4; k++)
-      oval(
-        "finger_" + s + "_" + k,
-        "skin",
-        [sign * (0.202 + (k - 2.5) * 0.034), 0.115, 0.539],
-        [0.018, 0.024, 0.068 - Math.abs(k - 2) * 0.009],
-        rotX(0.19),
-        10,
-        side("hand"),
-      );
   }
   if (xia || leon) {
     const part = xia ? "glasses" : "sunglasses";

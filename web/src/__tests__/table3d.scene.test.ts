@@ -232,6 +232,18 @@ describe("B 四路故障注入：都回退并给出可继续游戏的信号", ()
     wrapper.unmount();
   });
 
+  it("只支持 WebGL 1 时直接回退，不下载 3D 分包", async () => {
+    useFakeScene();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+      (type: string) =>
+        type === "webgl" ? ({} as WebGLRenderingContext) : null,
+    );
+    const wrapper = await mountScene();
+    expect(wrapper.emitted("fallback")?.[0]).toEqual(["no-webgl"]);
+    expect(h.scene.loads).toBe(0);
+    wrapper.unmount();
+  });
+
   it("上下文丢失 → context-lost，并释放已建场景", async () => {
     useFakeScene();
     const wrapper = await mountScene();

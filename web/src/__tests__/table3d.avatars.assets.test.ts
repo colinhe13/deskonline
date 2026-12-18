@@ -218,7 +218,7 @@ describe("B2 资产结构：四个 GLB 头合法且 manifest 字段完整", () =
         triangles: number;
       }[];
     };
-    expect(manifest.version).toBe("1.0.0");
+    expect(manifest.version).toBe("1.1.0");
     expect(manifest.generator).toContain("build-avatars.mjs");
     expect(manifest.source).toContain("本地原创");
     expect(manifest.license).toContain("原创");
@@ -246,12 +246,19 @@ describe("B2 资产结构：四个 GLB 头合法且 manifest 字段完整", () =
       [],
     ]);
     for (const preset of manifest.presets) {
-      expect(preset.version).toBe("1.0.0");
+      expect(preset.version).toBe("1.1.0");
       expect(preset.source).toContain("本地原创");
       expect(preset.license).toContain("原创");
       expect(preset.attachmentPoints).toEqual(manifest.attachmentPoints);
       expect(preset.faceIndependentNodes).toEqual(INDEPENDENT_FACE);
-      expect(preset.parts.length).toBeGreaterThan(20);
+      // 每只手合并为一张连续网格，不再为腕、拇指单独增加绘制节点。
+      expect(preset.parts.length).toBeGreaterThanOrEqual(20);
+      expect(preset.parts).toEqual(
+        expect.arrayContaining(["part_hand_L", "part_hand_R"]),
+      );
+      expect(
+        preset.parts.some((name) => /^part_(thumb|wrist)_/.test(name)),
+      ).toBe(false);
       expect(preset.triangles).toBeGreaterThan(1000);
       // 缩略图引用必须落到真实文件
       const thumbFile = join(AVATAR_DIR, preset.thumbnail);

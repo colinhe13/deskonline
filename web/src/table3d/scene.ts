@@ -987,7 +987,6 @@ export function createTable3DScene(
     for (const hand of [left, right]) {
       hand.root.visible = false;
       hand.skin.color.set(skin);
-      hand.nail.color.set(skin).lerp(new THREE.Color(0xffffff), 0.23);
       hand.coat.color.set(coatColor(hero, palette.top));
       hand.cuff.color.set(coatColor(hero, palette.cuff, "cuff"));
     }

@@ -119,5 +119,5 @@ function assetBase(): string {
 }
 
 export function avatarAssetUrl(preset: AvatarPresetDef): string {
-  return `${assetBase()}${AVATAR_ASSET_DIR}${preset.file}`;
+  return `${assetBase()}${AVATAR_ASSET_DIR}${preset.file}?v=1.1.0`;
 }

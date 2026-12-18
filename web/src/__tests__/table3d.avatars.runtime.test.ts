@@ -43,7 +43,7 @@ function installFetch(plan: FetchPlan) {
           : input instanceof URL
             ? input.href
             : input.url;
-      const file = url.split("/").pop() ?? url;
+      const file = url.split("?")[0].split("/").pop() ?? url;
       calls.push(file);
       const mode = plan[file] ?? "404";
       if (mode === "404") {

@@ -1,18 +1,21 @@
 <template>
-  <dl class="table-3d-status" aria-label="牌局状态">
-    <div class="t3d-status-item t3d-status-phase">
-      <dt class="t3d-status-label">阶段</dt>
-      <dd class="t3d-status-value">{{ phaseText }}</dd>
-    </div>
-    <div class="t3d-status-item t3d-status-blind">
-      <dt class="t3d-status-label">盲注</dt>
-      <dd class="t3d-status-value">{{ blindText }}</dd>
-    </div>
-    <div class="t3d-status-item t3d-status-pot">
-      <dt class="t3d-status-label">底池</dt>
-      <dd class="t3d-status-value">{{ potText }}</dd>
-    </div>
-  </dl>
+  <div class="table-3d-status">
+    <dl aria-label="牌局状态">
+      <div class="t3d-status-item t3d-status-phase">
+        <dt class="t3d-status-label">阶段</dt>
+        <dd class="t3d-status-value">{{ phaseText }}</dd>
+      </div>
+      <div class="t3d-status-item t3d-status-blind">
+        <dt class="t3d-status-label">盲注</dt>
+        <dd class="t3d-status-value">{{ blindText }}</dd>
+      </div>
+      <div class="t3d-status-item t3d-status-pot">
+        <dt class="t3d-status-label">底池</dt>
+        <dd class="t3d-status-value">{{ potText }}</dd>
+      </div>
+    </dl>
+    <slot />
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -46,6 +49,10 @@ const potText = computed(() => formatPot(props.pot));
 </script>
 
 <style scoped>
+/* 让状态项继续参与外层网格，结算浮层直接锚定整栏的下沿。 */
+dl {
+  display: contents;
+}
 .table-3d-status {
   position: absolute;
   top: 12px;

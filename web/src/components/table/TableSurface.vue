@@ -30,7 +30,10 @@
       @switch-classic="leave3d"
       @fallback="on3dFallback"
       @ready="on3dReady"
-    />
+    >
+      <template #result><slot v-if="threeReady" name="result" /></template>
+    </component>
+    <slot v-if="!threeReady" name="result" />
 
     <div v-if="TABLE_3D_ENABLED && mode === 'classic'" class="surface-switch">
       <button

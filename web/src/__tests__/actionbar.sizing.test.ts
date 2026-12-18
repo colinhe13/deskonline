@@ -33,7 +33,7 @@ const facingRaiseActions: ActionOption[] = [
 
 function panelButtons(wrapper: ReturnType<typeof mount>): string[] {
   return wrapper
-    .findAll(".raise-panel .action-btn")
+    .findAll(".presets .btn-preset")
     .map((b) => b.text().replace(/\s+/g, " "));
 }
 
@@ -89,11 +89,11 @@ describe("ActionBar preflop sizing tiers", () => {
       myUserId: "me",
     });
     const mult = wrapper
-      .findAll(".raise-panel .action-btn")
+      .findAll(".presets .btn-preset")
       .find((b) => b.text().startsWith("2.5倍"));
     expect(mult).toBeTruthy();
     await mult!.trigger("click");
-    const confirm = wrapper.find(".actions .btn-raise");
+    const confirm = wrapper.find(".raise-control .btn-raise");
     await confirm.trigger("click");
     const emitted = wrapper.emitted("action");
     expect(emitted?.at(-1)).toEqual(["raise", 15]);

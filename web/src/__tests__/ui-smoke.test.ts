@@ -522,8 +522,8 @@ describe("UI smoke（SSR 渲染边界对抗）", () => {
     // 分行显示时金额带有独立标签，按用户可读的文本检查。
     const label = html.replace(/<[^>]*>/g, "");
     expect(label).toContain("跟注 (2)");
-    // 加注选项常驻，底部加注按钮直接携带确认金额
-    expect(label).toContain("加注 (4)");
+    // 已投入 2，再投入 4，确认按钮明确显示本街总额。
+    expect(html).toContain("加注到 6，本次投入 4");
     expect(html).toContain("最小加注");
   });
 

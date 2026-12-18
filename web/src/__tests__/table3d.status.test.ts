@@ -151,7 +151,7 @@ describe("F1 状态条组件：无障碍语义与样式约束", () => {
     const wrapper = mount(Table3DStatusBar, {
       props: { phase: "preflop", pot: 400, smallBlind: 1, bigBlind: 2 },
     });
-    const dl = wrapper.find("dl.table-3d-status");
+    const dl = wrapper.find(".table-3d-status dl");
     expect(dl.exists()).toBe(true);
     expect(dl.attributes("aria-label")).toBe("牌局状态");
     expect(wrapper.findAll("dt").map((node) => node.text())).toEqual([
@@ -240,11 +240,32 @@ describe("F1 3D 模式状态条：仅 3D 渲染、与快照实时同步", () => 
     expect(wrapper.find(".table-classic").classes()).toContain("is-hidden");
     expect(wrapper.findAll(".pot-display")).toHaveLength(1);
 
+    sock.onmessage?.({
+      data: JSON.stringify({
+        type: "poker:hand_result",
+        payload: {
+          winners: [{ userId: "a", amount: 8460 }],
+          handNames: { a: "一对" },
+          reason: "showdown",
+          showdownCards: {},
+          displayMs: 60000,
+        },
+      }),
+    });
+    await nextTick();
+    expect(wrapper.findAll(".hand-result-banner")).toHaveLength(1);
+    expect(
+      wrapper.get(".table-3d-status .hand-result-banner").text(),
+    ).toContain("+8,460");
+
     // 切回经典桌：状态条卸载，经典桌底池恢复唯一。
     await wrapper.find(".hud-classic").trigger("click");
     await nextTick();
     expect(wrapper.find("[data-surface-mode='classic']").exists()).toBe(true);
     expect(wrapper.find(".table-3d-status").exists()).toBe(false);
+    expect(wrapper.findAll(".hand-result-banner")).toHaveLength(1);
+    await wrapper.get(".result-close").trigger("click");
+    expect(wrapper.find(".hand-result-banner").exists()).toBe(false);
     expect(wrapper.find(".table-classic").classes()).not.toContain("is-hidden");
     expect(wrapper.findAll(".pot-display")).toHaveLength(1);
     wrapper.unmount();
