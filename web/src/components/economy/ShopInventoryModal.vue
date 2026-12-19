@@ -113,7 +113,7 @@
               :key="item.id"
               class="shop-item"
             >
-              <span class="item-icon" aria-hidden="true">{{ item.icon }}</span>
+              <ItemIcon :item-id="item.id" :fallback="item.icon" />
               <div class="item-main">
                 <div class="item-name-row">
                   <span class="item-name">{{ item.name }}</span>
@@ -158,7 +158,7 @@
           class="inv-item"
           :class="{ equipped: item.equipped, pledged: item.status !== 'owned' }"
         >
-          <span class="item-icon" aria-hidden="true">{{ item.icon }}</span>
+          <ItemIcon :item-id="item.itemId" :fallback="item.icon" />
           <div class="item-main">
             <div class="item-name-row">
               <span class="item-name">{{ item.name }}</span>
@@ -210,6 +210,7 @@
 </template>
 
 <script setup lang="ts">
+import ItemIcon from "./ItemIcon.vue";
 import { onMounted, ref } from "vue";
 import { useEconomyStore, type ItemSlot } from "../../stores/economy";
 import { formatChips } from "../../utils/format";
@@ -438,11 +439,6 @@ onMounted(() => {
 }
 .inv-item.pledged {
   opacity: 0.65;
-}
-.item-icon {
-  flex: none;
-  font-size: 1.4rem;
-  line-height: 1;
 }
 .item-main {
   flex: 1;

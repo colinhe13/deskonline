@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import itemIds from "../assets/wardrobe.json";
 import * as THREE from "three";
 import { decomposeChips } from "../table3d/chips";
 import { buildTable3DModel } from "../table3d/model";
 import { seatPose } from "../table3d/layout";
 import { createItemPropMesh, outerwearStyleForItem } from "../table3d/props";
+import { dress, type AvatarMotion } from "../table3d/wardrobe";
 import { createTable3DScene } from "../table3d/scene";
 import type { PresentationSeat } from "../composables/useTablePresentation";
 import type { EquippedItemView } from "../stores/economy";
@@ -456,46 +458,57 @@ describe("slice 4 3D economy scene", () => {
 });
 
 describe("slice 4 props", () => {
+  it("试穿礼服只替换前臂材质，卸下后恢复短袖和皮肤", () => {
+    const root = new THREE.Group();
+    root.name = "torso";
+    const skin = new THREE.MeshStandardMaterial({ name: "skin" });
+    const fabric = new THREE.MeshStandardMaterial({ name: "top" });
+    const cuff = new THREE.Mesh(
+      undefined,
+      new THREE.MeshStandardMaterial({ name: "cuff" }),
+    );
+    const hand = new THREE.Mesh(undefined, skin);
+    const arms = ["L", "R"].map((side) => {
+      const arm = new THREE.Mesh(undefined, skin);
+      arm.name = "part_elbow_" + side;
+      return arm;
+    });
+    root.add(...arms, hand, cuff, new THREE.Mesh(undefined, fabric));
+    const slot: AvatarMotion = {
+      seat: seatOf(1, {
+        equippedItems: [{ ...ITEMS[2], itemId: "outerwear_royal" }],
+      }),
+      lease: { root, url: "test", release: vi.fn(), setOpacity: vi.fn() },
+      reach: 0,
+      tap: 0,
+      foldProgress: 0,
+    };
+    dress(slot);
+    for (const arm of arms) expect(arm.material).toBe(fabric);
+    expect(hand.material).toBe(skin);
+    expect(cuff.visible).toBe(false);
+    expect(root.getObjectByName("prop-outerwear_royal-worn")).toBeDefined();
+    slot.seat = seatOf(1);
+    dress(slot);
+    for (const arm of arms) expect(arm.material).toBe(skin);
+    expect(cuff.visible).toBe(true);
+    expect(root.getObjectByName("prop-outerwear_royal-worn")).toBeUndefined();
+  });
   it("builds all 32 items with only PBR MeshStandardMaterial and no textures", () => {
     const info = outerwearStyleForItem("outerwear_suit");
     expect(info?.top).toBe(0x1c2d4a);
-    const itemIds = [
-      "card_guard_brass",
-      "card_guard_silver",
-      "card_guard_gold",
-      "hat_cap",
-      "hat_fedora",
-      "eyewear_aviator",
-      "eyewear_designer",
-      "eyewear_gold",
-      "outerwear_leather",
-      "outerwear_suit",
-      "outerwear_cashmere",
-      "wrist_mechanical",
-      "wrist_submariner",
-      "wrist_tourbillon",
-      "card_guard_lotus",
-      "card_guard_orbit",
-      "card_guard_crown",
-      "card_guard_lantern",
-      "card_guard_fox",
-      "hat_beret",
-      "hat_moon",
-      "hat_crown",
-      "eyewear_rose",
-      "eyewear_star",
-      "outerwear_sailor",
-      "outerwear_jade",
-      "outerwear_royal",
-      "wrist_pearl",
-      "wrist_jade",
-      "earring_pearl",
-      "earring_star",
-      "earring_ruby",
-    ];
+    expect(new Set(itemIds).size).toBe(32);
     for (const itemId of itemIds) {
       for (const mode of ["worn", "pot"] as const) {
         const prop = createItemPropMesh(itemId, mode);
+        const bounds = new THREE.Box3().setFromObject(prop, true);
+        expect(bounds.isEmpty()).toBe(false);
+        if (itemId.startsWith("card_guard_")) {
+          expect(bounds.min.y).toBeCloseTo(0, 4);
+          expect(
+            Math.max(-bounds.min.x, bounds.max.x, -bounds.min.z, bounds.max.z),
+          ).toBeLessThanOrEqual(0.058);
+        }
         let meshes = 0;
         prop.traverse((node) => {
           const mesh = node as THREE.Mesh;

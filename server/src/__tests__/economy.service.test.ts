@@ -682,8 +682,8 @@ describe("economy service", () => {
       {
         instanceId: "i2",
         itemId: "eyewear_designer",
-        name: "设计师潮牌墨镜",
-        icon: "👓",
+        name: "墨黑方框镜",
+        icon: "♠︎",
         slot: "eyewear",
         value: 6_000,
         originalOwnerId: null,
@@ -691,8 +691,8 @@ describe("economy service", () => {
       {
         instanceId: "i1",
         itemId: "wrist_submariner",
-        name: "潜航者名表",
-        icon: "⏱️",
+        name: "绿圈潜水表",
+        icon: "♠︎",
         slot: "wrist",
         value: 100_000,
         originalOwnerId: null,

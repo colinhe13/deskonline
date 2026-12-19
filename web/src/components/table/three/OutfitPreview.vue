@@ -122,9 +122,11 @@
           :key="item.id"
           type="button"
           :aria-pressed="current?.itemId === item.id"
+          class="item-option"
           @click="choose(item)"
         >
-          <span>{{ item.icon }} {{ item.name }}</span
+          <ItemIcon :item-id="item.id" :fallback="item.icon" />
+          <span>{{ item.name }}</span
           ><small>{{
             owned(item.id)?.equipped
               ? "已" + verb
@@ -181,6 +183,7 @@
   </section>
 </template>
 <script setup lang="ts">
+import ItemIcon from "../../economy/ItemIcon.vue";
 import { computed, ref, watch } from "vue";
 import {
   useEconomyStore,
@@ -447,7 +450,7 @@ nav button {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .options button {
-  min-height: 72px;
+  min-height: clamp(55px, 7.75dvh, 72px);
   display: grid;
   align-content: center;
   gap: 3px;
@@ -591,7 +594,7 @@ button:disabled {
   outline-offset: 2px;
 }
 .options {
-  max-height: min(35dvh, 310px);
+  max-height: min(44dvh, 392px);
 }
 nav[aria-label="选择装扮部位"] {
   gap: 3px;
@@ -604,6 +607,15 @@ nav[aria-label="选择装扮部位"] button {
   .fitting {
     gap: 6px;
     max-height: max(49%, min(350px, 59%));
+  }
+  .options {
+    gap: 4px;
+  }
+  .options button {
+    min-height: 42px;
+  }
+  footer {
+    padding: 2px 0;
   }
   .trait button {
     min-height: 35px;
@@ -622,6 +634,42 @@ nav[aria-label="选择装扮部位"] button {
   }
   footer p {
     font-size: 11px;
+  }
+}
+/* 图片占固定列，价格和名称在同一列对齐，小屏仍保留完整触控区域。 */
+.options .item-option {
+  grid-template-columns: auto 1fr;
+  text-align: left;
+  column-gap: 8px;
+  padding-inline: 7px;
+  align-items: center;
+}
+.item-option .item-icon {
+  grid-row: 1 / span 2;
+  width: 38px;
+}
+.item-option small {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 1160px), (max-height: 560px) {
+  .options .item-option {
+    padding-inline: 4px;
+    column-gap: 5px;
+  }
+  .item-option .item-icon {
+    width: 29px;
+  }
+  .item-option small {
+    font-size: 10px;
+  }
+}
+@media (max-width: 359px), (min-width: 741px) and (max-width: 850px) {
+  .options .item-option {
+    grid-template-columns: 1fr;
+    text-align: center;
+  }
+  .item-option .item-icon {
+    display: none;
   }
 }
 </style>

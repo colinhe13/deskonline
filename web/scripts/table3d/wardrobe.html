@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh">
+  <meta charset="utf-8" />
+  <title>装扮缩略图</title>
+  <!-- npm run dev 后打开 /scripts/table3d/wardrobe.html，保存到 src/assets/wardrobe.webp。新商品追加到 wardrobe.json。 -->
+  <a download="wardrobe.webp">下载商店图集</a>
+  <script type="module">
+    import * as T from "three";
+    import {
+      createItemPropMesh,
+      outerwearStyleForItem,
+    } from "../../src/table3d/props.ts";
+    import ids from "../../src/assets/wardrobe.json";
+
+    const cell = 128,
+      cols = 8;
+    const canvas = document.createElement("canvas");
+    canvas.width = cell * cols;
+    canvas.height = cell * Math.ceil(ids.length / cols);
+    const ctx = canvas.getContext("2d");
+    const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setSize(cell * 2, cell * 2);
+    const scene = new T.Scene();
+    const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 20);
+    camera.position.z = 4;
+    const key = new T.DirectionalLight(0xffedd4, 2.5),
+      rim = new T.DirectionalLight(0xfff3cf, 3);
+    key.position.set(-3, 5, 4);
+    rim.position.set(4, 3, -1);
+    scene.add(key, rim, new T.HemisphereLight(0xfffaff, 0xf0d7c0, 1.75));
+    function sample(id) {
+      const style = outerwearStyleForItem(id);
+      const obj = createItemPropMesh(id, style ? "worn" : "pot");
+      if (style) {
+        // 让领片像试穿时一样贴在上衣上，缩略图只画到胸口。
+        const fabric = new T.MeshStandardMaterial({
+          color: style.top,
+          roughness: style.roughness,
+        });
+        const chest = new T.Mesh(
+          new T.CylinderGeometry(0.27, 0.255, 0.335, 32).scale(1, 1, 0.56),
+          fabric,
+        );
+        chest.position.y = 0.165;
+        obj.add(chest);
+        for (const s of [-1, 1]) {
+          const shoulder = new T.Mesh(
+            new T.SphereGeometry(1, 24, 16).scale(0.075, 0.18, 0.075),
+            fabric,
+          );
+          shoulder.position.set(s * 0.257, 0.15, 0);
+          shoulder.rotation.z = s * 0.26;
+          obj.add(shoulder);
+        }
+        obj.scale.y = 1.36;
+      } else if (id.startsWith("card_guard"))
+        obj.rotation.set(id === "card_guard_fox" ? 0.52 : 1, -0.32, 0);
+      else if (id.startsWith("hat")) obj.rotation.set(0.38, -0.46, 0);
+      else if (id.startsWith("eyewear")) obj.rotation.set(0.16, -0.28, 0.12);
+      else if (id.startsWith("wrist")) obj.rotation.set(-0.28, -0.36, -0.23);
+      const box = new T.Box3().setFromObject(obj, true);
+      obj.position.sub(box.getCenter(new T.Vector3()));
+      const size = box.getSize(new T.Vector3());
+      camera.zoom = 1.78 / Math.max(size.x, size.y);
+      camera.updateProjectionMatrix();
+      scene.add(obj);
+      renderer.render(scene, camera);
+      scene.remove(obj);
+      obj.traverse((node) => {
+        if (node.isMesh) {
+          node.geometry.dispose();
+          node.material.dispose();
+        }
+      });
+    }
+    ids.forEach((id, i) => {
+      sample(id);
+      ctx.drawImage(
+        renderer.domElement,
+        (i % cols) * cell,
+        Math.floor(i / cols) * cell,
+        cell,
+        cell,
+      );
+    });
+    renderer.dispose();
+    document.body.append(canvas);
+    document.querySelector("a").href = canvas.toDataURL("image/webp", 0.95);
+  </script>
+</html>

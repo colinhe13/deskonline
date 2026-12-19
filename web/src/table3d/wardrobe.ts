@@ -56,33 +56,13 @@ export function wearable(
       prop.scale.setScalar(item.itemId === "hat_cap" ? 1.76 : 1.48);
       break;
     case "eyewear":
-      prop.scale.set(1.97, item.itemId === "eyewear_gold" ? 2.8 : 2, 2);
-      break;
-    case "outerwear":
-      prop.scale.setScalar(item.itemId === "outerwear_cashmere" ? 1.04 : 1.2);
+      prop.scale.set(1.97, 2, 2);
       break;
     case "wrist": {
       prop.scale.setScalar(view === "avatar" ? 1.15 : 1.86);
       // 表带环绕手腕，表盘朝上并略偏向镜头。
-      const band = prop.getObjectByName("watch-band");
-      if (band) {
-        band.rotation.x = 1.12;
-        band.position.z = -0.054;
-        band.position.y = -0.026;
-      }
       prop.rotation.x = -1.12;
       break;
-    }
-  }
-  if (item.slot === "eyewear") {
-    for (const side of [-1, 1]) {
-      const temple = prop.getObjectByName(
-        side < 0 ? "eyewear-temple-left" : "eyewear-temple-right",
-      );
-      if (temple) {
-        temple.rotation.y = -side * 0.29;
-        temple.position.x = side * 0.151;
-      }
     }
   }
   return prop;
@@ -152,11 +132,8 @@ export function dress(slot: AvatarMotion) {
       ?.scale.setScalar(feminine ? 1.3 : masculine ? 0.6 : 1);
   }
   const jacket = items.find((i) => i.slot === "outerwear");
-  const tailored =
-    jacket &&
-    ["outerwear_suit", "outerwear_cashmere", "outerwear_leather"].includes(
-      jacket.itemId,
-    );
+  const forearms: T.Mesh[] = [];
+  let fabric: T.Material | undefined;
   const hat = items.some((i) => i.slot === "headwear");
   const crown = root.getObjectByName("hair_top");
   if (crown) {
@@ -175,8 +152,12 @@ export function dress(slot: AvatarMotion) {
       }
       o.castShadow = true;
       const m = o.material;
-      // 翻领、门襟与金扣仅随正装显示，基础短袖保留干净的圆领。
-      if (m.name === "inner" || m.name === "accent") o.visible = !!tailored;
+      // 新外套自带领片。前臂复用上衣材质，卸下时还原原有皮肤。
+      if (m.name === "inner" || m.name === "accent") o.visible = false;
+      if (m.name === "top") fabric = m;
+      if (m.name === "cuff") o.visible = !jacket;
+      if (m.name === "skin" && o.name.startsWith("part_elbow_"))
+        forearms.push(o);
       if (
         m instanceof T.MeshStandardMaterial &&
         ["top", "cuff"].includes(m.name)
@@ -192,26 +173,30 @@ export function dress(slot: AvatarMotion) {
       }
     }
   });
+  const armMaterials = forearms.map((o) => o.material);
+  if (jacket && fabric) for (const arm of forearms) arm.material = fabric;
   for (const item of items) {
     const parent =
       item.slot === "outerwear" ? torso : item.slot === "wrist" ? wrist : head;
     if (!parent || item.slot === "card_guard") continue;
     const prop = wearable(item);
-    if (item.slot === "outerwear")
-      prop.position.set(
-        0,
-        item.itemId === "outerwear_cashmere" ? 0.282 : 0.207,
-        item.itemId === "outerwear_cashmere" ? 0.052 : 0.157,
-      );
+    if (item.slot === "outerwear") prop.position.y = -0.12;
     if (item.slot === "earring") prop.position.set(0, -0.125, 0.09);
     if (item.slot === "headwear")
       prop.position.set(0, seat.avatar?.hair === "curls" ? 0.36 : 0.298, -0.01);
     if (item.slot === "eyewear") prop.position.set(0, -0.033, 0.362);
-    if (item.slot === "wrist") prop.position.set(0.007, 0.083, -0.026);
+    if (item.slot === "wrist") {
+      // 左前臂向内收，表带沿腕骨斜向包裹。
+      prop.position.set(0.017, 0.055, -0.033);
+      prop.rotateOnWorldAxis(new T.Vector3(0, 1, 0), -0.38);
+    }
     parent.add(prop);
     added.push(prop);
   }
   slot.undoDress = () => {
+    forearms.forEach((arm, i) => {
+      arm.material = armMaterials[i]!;
+    });
     for (const prop of added) {
       prop.removeFromParent();
       disposeProps(prop);

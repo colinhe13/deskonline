@@ -537,7 +537,7 @@ describe("lobby item pledge integration", () => {
     expect(stolen.equipped).toBe(true);
     expect(stolen.status).toBe("owned");
     expect(systemChatTexts()).toContain(
-      "😈 AI_XiaoMei 收下并装备了 alice 的 ✨金丝奢华墨镜，等它下次押上桌再夺回来！",
+      "😈 AI_XiaoMei 收下并装备了 alice 的 ♦︎香槟金圆镜，等它下次押上桌再夺回来！",
     );
     expect(latestRoomStateFor(ai!.id)?.equippedItems).toEqual([
       expect.objectContaining({
@@ -579,7 +579,7 @@ describe("lobby item pledge integration", () => {
     expect(pledgedAgain.status).toBe("pledged");
     expect(pledgedAgain.pledgedRoomId).toBe(room.id);
     expect(systemChatTexts()).toContain(
-      "🔥 AI_XiaoMei 得意地将夺自 alice 的 ✨金丝奢华墨镜（¥18,000）拍上了牌桌，赢下底池即可原物夺回！",
+      "🔥 AI_XiaoMei 得意地将夺自 alice 的 ♦︎香槟金圆镜（¥18,000）拍上了牌桌，赢下底池即可原物夺回！",
     );
 
     await handler.handleMessage("h1", "alice", "poker:action", {
@@ -615,7 +615,7 @@ describe("lobby item pledge integration", () => {
     expect(restored.status).toBe("owned");
     expect(restored.pledgedRoomId).toBeNull();
     expect(systemChatTexts()).toContain(
-      "🏆 alice 复仇成功！从 AI_XiaoMei 手中原物夺回了 ✨金丝奢华墨镜！",
+      "🏆 alice 复仇成功！从 AI_XiaoMei 手中原物夺回了 ♦︎香槟金圆镜！",
     );
     expect(latestRoomStateFor(ai!.id)?.equippedItems).toEqual([]);
 

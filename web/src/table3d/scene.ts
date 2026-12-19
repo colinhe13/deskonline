@@ -279,11 +279,7 @@ export function createTable3DScene(
       -1.717 +
         Math.max(2.48 / area, 1.65 / (camera.aspect * (stacked ? 1 : 0.57))),
     );
-    const highHat = fitting?.seat.equippedItems?.some(
-      (i) => i.itemId === "hat_moon",
-    );
-    if (highHat) portrait.position.z += 0.32 / area;
-    portrait.lookAt(0, highHat ? 0.715 : 0.55, -1.717);
+    portrait.lookAt(0, 0.55, -1.717);
     // 查看压牌器时将镜头移至牌背上方，保持牌桌上的实际物品尺寸。
     if (focus === "card_guard") {
       const distance = Math.max(
