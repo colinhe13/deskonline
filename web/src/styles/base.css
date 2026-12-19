@@ -121,3 +121,35 @@ input[type="range"]::-moz-range-track {
     scroll-behavior: auto !important;
   }
 }
+
+/* 主操作与选择使用同一套反馈，金额、输赢保留独立语义色。 */
+.play-cta {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 0;
+  border-radius: 100px;
+  padding: 14px 20px;
+  color: #102e46;
+  background: linear-gradient(110deg, #ffeb65, #ffcf43);
+  font-size: 19px;
+  font-weight: 850;
+  letter-spacing: 0.04em;
+  box-shadow:
+    0 4px 0 #d69526,
+    0 10px 20px #07557125;
+  transition:
+    transform 0.16s var(--ease-spring),
+    box-shadow 0.16s;
+}
+.play-cta:is(:hover, :focus-visible):not(:disabled) {
+  transform: scale(1.025);
+  outline: 3px solid #00bfae;
+  outline-offset: 5px;
+}
+.play-cta:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #ce9421;
+}

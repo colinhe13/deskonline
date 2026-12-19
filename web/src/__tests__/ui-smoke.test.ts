@@ -521,10 +521,10 @@ describe("UI smoke（SSR 渲染边界对抗）", () => {
     expect(html).toContain("弃牌");
     // 分行显示时金额带有独立标签，按用户可读的文本检查。
     const label = html.replace(/<[^>]*>/g, "");
-    expect(label).toContain("跟注 (2)");
-    // 已投入 2，再投入 4，确认按钮明确显示本街总额。
-    expect(html).toContain("加注到 6，本次投入 4");
-    expect(html).toContain("最小加注");
+    expect(label).toMatch(/跟注\s*2/);
+    expect(html).toContain("加注");
+    expect(html).not.toContain("最小加注");
+    expect(html).not.toContain("raise-slider");
   });
 
   it("ChipFlight：空列表与飞行中筹码渲染", async () => {

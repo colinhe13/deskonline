@@ -1,50 +1,53 @@
 <template>
   <div class="lobby-page">
-    <header class="lobby-header">
-      <h1>大厅</h1>
-      <div class="user-info">
-        <span class="user-name">{{ auth.user?.username }}</span>
-        <span class="points-pill">
-          <span class="points-label">积分</span>
-          <span class="points">{{ formatChips(displayPoints) }}</span>
-        </span>
-        <span v-if="economy.summary" class="assets-pill">
-          <span class="points-label">总资产</span>
-          <span class="assets-value">
-            {{ formatChips(economy.summary.totalAssets) }}
-          </span>
-        </span>
+    <GameStage>
+      <template #tools>
+        <div class="profile">
+          <strong>{{ auth.user?.username }}</strong>
+          <GameIcon name="chips" /><span aria-label="可用筹码">{{
+            formatChips(economy.summary?.points ?? displayPoints)
+          }}</span>
+        </div>
         <ThemeToggle />
-        <button class="shop-btn" @click="showShop = true">商店 / 衣橱</button>
-        <button class="leaderboard-btn" @click="showLeaderboard = true">
-          排行榜
+        <button
+          class="logout-btn"
+          title="退出登录"
+          aria-label="退出登录"
+          @click="auth.logout()"
+        >
+          <GameIcon name="exit" />
         </button>
-        <button class="logout-btn" @click="auth.logout()">退出</button>
-      </div>
-    </header>
-    <div
-      v-if="economy.summary?.bailout.eligible"
-      class="broke-banner"
-      role="status"
-    >
-      <span>
-        当前处于吃土状态，可领取今日低保 +{{
-          formatChips(economy.summary.bailout.amount)
-        }}
-        翻身
-      </span>
-      <button
-        type="button"
-        class="claim-bailout-btn"
-        :disabled="economy.busy"
-        @click="claimBailout"
+      </template>
+      <div
+        v-if="economy.summary?.bailout.eligible"
+        class="broke-banner"
+        role="status"
       >
-        一键领取
-      </button>
-    </div>
-    <main class="lobby-content">
+        <span>
+          今日补给 +{{ formatChips(economy.summary.bailout.amount) }}
+        </span>
+        <button
+          type="button"
+          class="claim-bailout-btn"
+          :disabled="economy.busy"
+          @click="claimBailout"
+        >
+          一键领取
+        </button>
+      </div>
       <RoomList :rooms="lobby.rooms" @join="joinRoom" />
-    </main>
+      <nav aria-label="大厅">
+        <button @click="openStudio(false)">
+          <GameIcon name="wardrobe" />装扮
+        </button>
+        <button class="shop-btn" @click="showShop = true">
+          <GameIcon name="shop" />商店
+        </button>
+        <button class="leaderboard-btn" @click="showLeaderboard = true">
+          <GameIcon name="trophy" />排行
+        </button>
+      </nav>
+    </GameStage>
     <Transition name="modal">
       <LeaderboardModal
         v-if="showLeaderboard"
@@ -53,23 +56,17 @@
     </Transition>
     <Transition name="modal">
       <ShopInventoryModal v-if="showShop" @close="showShop = false">
-        <button
-          type="button"
-          class="shop-btn"
-          @click="
-            studio = true;
-            showShop = false;
-          "
-        >
+        <button type="button" class="shop-btn" @click="openStudio(true)">
           我的形象
         </button>
       </ShopInventoryModal>
     </Transition>
     <AvatarStudio
       v-if="studio"
+      :close-label="returnToShop ? '返回商店' : '返回大厅'"
       @close="
         studio = false;
-        showShop = true;
+        showShop = returnToShop;
       "
     />
     <Transition name="toast">
@@ -99,6 +96,8 @@ import { formatChips } from "../utils/format";
 import RoomList from "../components/lobby/RoomList.vue";
 import LeaderboardModal from "../components/lobby/LeaderboardModal.vue";
 import ShopInventoryModal from "../components/economy/ShopInventoryModal.vue";
+import GameStage from "../components/common/GameStage.vue";
+import GameIcon from "../components/common/GameIcon.vue";
 import ThemeToggle from "../components/common/ThemeToggle.vue";
 import type { RoomSummary } from "../stores/lobby";
 import type { RoomDetail } from "../stores/game";
@@ -139,6 +138,12 @@ const toastKind = ref<"error" | "info">("info");
 const showLeaderboard = ref(false);
 const showShop = ref(false);
 const studio = ref(false);
+const returnToShop = ref(false);
+function openStudio(fromShop: boolean) {
+  returnToShop.value = fromShop;
+  showShop.value = false;
+  studio.value = true;
+}
 const AvatarStudio = defineAsyncComponent(
   () => import("../components/economy/AvatarStudio.vue"),
 );
@@ -182,147 +187,99 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.lobby-page {
-  min-height: 100dvh;
-  background:
-    radial-gradient(90% 50% at 50% -10%, var(--bg-1) 0%, var(--glow-fade) 60%),
-    var(--bg-0);
-}
-.lobby-header {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 1rem 2rem;
-  background: var(--surface-glass);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--border);
-}
-.lobby-header h1 {
-  margin: 0;
-  font-size: var(--fs-lg);
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--text);
-}
-.user-info {
-  display: flex;
-  align-items: center;
-  gap: 0.8rem;
-  font-size: var(--fs-sm);
-}
-.user-name {
-  color: var(--text-2);
-}
-.points-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.35rem 0.8rem;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  box-shadow: var(--shadow-sm);
-}
-.points-label {
-  color: var(--text-3);
-  font-size: var(--fs-xs);
-}
-.points {
-  min-width: 2ch;
-  text-align: right;
-  color: var(--text);
-  font-weight: 600;
-}
-.assets-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.35rem 0.8rem;
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-ring);
-  border-radius: var(--radius-pill);
-}
-.assets-value {
-  color: var(--accent);
-  font-weight: 600;
-}
+.profile,
+nav,
+nav button,
 .broke-banner {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-  padding: 0.55rem 1rem;
-  background: var(--warn-soft);
-  border-bottom: 1px solid var(--warn);
-  color: var(--warn);
-  font-size: var(--fs-sm);
 }
-.claim-bailout-btn {
-  min-height: 34px;
-  padding: 0.25rem 0.85rem;
+.profile {
+  margin-right: auto;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 750;
+  min-width: 0;
+}
+.profile strong {
+  max-width: 14ch;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding-right: 16px;
+  margin-right: 6px;
+  border-right: 1px solid #91a4aa;
+}
+.profile svg {
+  color: var(--menu-accent);
+}
+nav {
+  justify-content: space-evenly;
+  margin-top: clamp(18px, 4dvh, 42px);
+}
+nav button {
+  background: none;
   border: none;
-  border-radius: var(--radius-pill);
-  background: var(--btn-solid);
-  color: var(--on-solid);
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  cursor: pointer;
+  font-size: 15px;
+  gap: 7px;
+  flex-direction: column;
+  font-weight: 800;
+  color: inherit;
+  min-width: 25%;
+  transition: transform 0.17s;
 }
-.claim-bailout-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+nav .game-icon {
+  width: 32px;
+  height: 32px;
+  stroke-width: 1.8;
 }
-.logout-btn,
-.leaderboard-btn,
-.shop-btn {
-  padding: 0.4rem 0.9rem;
-  min-height: 44px;
-  border-radius: var(--radius-pill);
-  cursor: pointer;
-  font-size: var(--fs-sm);
-  transition:
-    color var(--dur-fast),
-    border-color var(--dur-fast),
-    background var(--dur-fast);
+nav button:hover,
+nav button:focus-visible {
+  color: var(--menu-accent);
+  transform: translateY(-4px);
 }
-.logout-btn {
-  background: transparent;
-  color: var(--text-2);
-  border: 1px solid var(--border-strong);
+nav button:active {
+  transform: scale(0.93);
 }
-.logout-btn:hover {
-  color: var(--text);
-  background: var(--surface-2);
+.shop-modal .shop-btn,
+.claim-bailout-btn {
+  color: var(--accent);
+  font-weight: bold;
+  background: none;
+  border: none;
+  padding: 8px;
 }
-.leaderboard-btn,
-.shop-btn {
-  background: var(--surface-2);
-  color: var(--text);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-sm);
+.broke-banner {
+  justify-content: space-between;
+  color: var(--menu-ink);
 }
-.leaderboard-btn:hover,
-.shop-btn:hover {
-  border-color: var(--border-strong);
-  background: var(--bg-1);
+@media (max-width: 800px) and (orientation: portrait), (max-width: 600px) {
+  .profile {
+    padding: 8px 14px;
+    background: #0a213eb3;
+    border-radius: 24px;
+    font-size: 14px;
+  }
+  .profile svg {
+    color: #ffdf5e;
+  }
+  .profile strong {
+    padding-right: 9px;
+    margin-right: 0;
+  }
 }
-.modal-enter-active,
-.modal-leave-active {
-  transition: opacity var(--dur-base) var(--ease-out);
-}
-.modal-enter-from,
-.modal-leave-to {
-  opacity: 0;
-}
-.lobby-content {
-  padding: 2rem;
-  max-width: 820px;
-  margin: 0 auto;
+@media (max-height: 540px) {
+  nav {
+    margin-top: 12px;
+  }
+  nav button {
+    font-size: 13px;
+    gap: 3px;
+  }
+  nav svg {
+    width: 24px;
+    height: 24px;
+  }
 }
 .lobby-toast {
   position: fixed;
@@ -354,101 +311,5 @@ onUnmounted(() => {
 .toast-leave-to {
   opacity: 0;
   transform: translate(-50%, 16px);
-}
-
-/* 积分与资产占独立空间，窄屏下工具栏移到下一行。 */
-.lobby-header h1,
-.user-info > button {
-  flex: none;
-  white-space: nowrap;
-}
-.user-info {
-  min-width: 0;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-.user-name {
-  max-width: 16ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-@media (max-width: 1000px) {
-  .lobby-header {
-    padding: 8px max(12px, env(safe-area-inset-right)) 8px
-      max(12px, env(safe-area-inset-left));
-    gap: 12px;
-  }
-  .user-info {
-    gap: 6px;
-  }
-  .user-name {
-    display: none;
-  }
-  .user-info > button:not(.theme-toggle),
-  .points-pill,
-  .assets-pill {
-    padding-inline: 10px;
-  }
-  .lobby-content {
-    padding: 14px
-      max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
-  }
-}
-@media (max-width: 730px) {
-  .lobby-header {
-    display: grid;
-    grid-template-columns: 44px minmax(0, 1fr) minmax(0, 0.77fr) auto;
-    gap: 8px;
-  }
-  .lobby-header h1 {
-    font-size: 18px;
-  }
-  .user-info {
-    display: contents;
-  }
-  .points-pill,
-  .assets-pill {
-    justify-content: center;
-    gap: 5px;
-    padding: 5px;
-    font-size: 12px;
-    line-height: 1.4;
-    border-radius: 11px;
-    flex-wrap: wrap;
-    overflow-wrap: anywhere;
-  }
-
-  .points-label {
-    white-space: nowrap;
-  }
-  .user-info > button {
-    grid-row: 2;
-    font-size: 13px;
-  }
-
-  .assets-pill {
-    grid-column: 3 / -1;
-  }
-  .lobby-header:not(:has(.assets-pill)) .points-pill {
-    grid-column: 2/-1;
-  }
-  .user-info > button:not(.theme-toggle) {
-    padding-inline: 5px;
-    border-radius: 12px;
-  }
-}
-@media (max-height: 500px) {
-  .lobby-header {
-    position: static;
-  }
-}
-@media (orientation: portrait) and (max-width: 768px) {
-  .lobby-page {
-    padding-bottom: env(safe-area-inset-bottom, 0px);
-  }
-  .lobby-header {
-    padding-top: max(8px, env(safe-area-inset-top, 0px));
-  }
 }
 </style>

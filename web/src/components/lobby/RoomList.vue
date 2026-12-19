@@ -1,189 +1,158 @@
 <template>
-  <div class="room-list">
-    <p v-if="rooms.length === 0" class="empty">
-      <span class="empty-suits" aria-hidden="true">♠ ♥ ♦ ♣</span>
-      暂无可用房间
-    </p>
-    <div
-      v-for="(room, i) in rooms"
-      :key="room.id"
-      class="room-card"
-      role="button"
-      tabindex="0"
-      :aria-label="`进入房间 #${room.id}`"
-      :style="{ '--i': i }"
-      @click="$emit('join', room)"
-      @keydown.enter.prevent="$emit('join', room)"
-      @keydown.space.prevent="$emit('join', room)"
-    >
-      <div class="room-id">#{{ room.id }}</div>
-      <div class="room-info">
-        <span>{{ room.playerCount }}/{{ room.maxPlayers }} 人</span>
-        <span>已确认 {{ room.confirmedCount }}</span>
-        <span>盲注 {{ room.smallBlind }}/{{ room.bigBlind }}</span>
-        <span>带入 {{ room.minBuyIn }}-{{ room.maxBuyIn }}</span>
-        <span v-if="room.spectatorCount > 0">
-          观战 {{ room.spectatorCount }}
-        </span>
-        <span v-if="room.pendingSeatReservationCount">
-          待入座 {{ room.pendingSeatReservationCount }}
-        </span>
+  <section class="room-list" aria-label="选择牌桌">
+    <p v-if="rooms.length === 0" class="empty">暂无可用房间</p>
+    <article v-for="(room, i) in rooms" :key="room.id" :style="{ '--i': i }">
+      <div class="room-meta">
+        <h2>{{ room.id === "main" ? "主桌" : "#" + room.id }}</h2>
+        <span class="room-status" :class="room.status">{{
+          room.status === "waiting" ? "等待中" : "游戏中"
+        }}</span>
+        <span class="count"
+          ><GameIcon name="users" />{{ room.playerCount }} /
+          {{ room.maxPlayers }}</span
+        >
       </div>
-      <div class="room-status" :class="room.status">
-        <span class="status-dot" aria-hidden="true"></span>
-        {{ room.status === "waiting" ? "等待中" : "游戏中" }}
-      </div>
-    </div>
-  </div>
+      <button class="play-cta" @click="$emit('join', room)">
+        <GameIcon name="play" />
+        {{
+          room.status === "playing" || room.playerCount >= room.maxPlayers
+            ? "进入观战"
+            : "进入牌桌"
+        }}
+        <GameIcon name="arrow" />
+      </button>
+      <details>
+        <summary>
+          <span
+            >盲注
+            <b
+              >{{ formatChips(room.smallBlind) }} /
+              {{ formatChips(room.bigBlind) }}</b
+            ></span
+          >
+          <span
+            >带入 <b>{{ formatChips(room.minBuyIn) }} 起</b></span
+          >
+          <GameIcon name="detail" />
+        </summary>
+        <p>
+          带入 {{ formatChips(room.minBuyIn) }} –
+          {{ formatChips(room.maxBuyIn) }}
+        </p>
+        <p>
+          已确认 {{ room.confirmedCount }} · 观战 {{ room.spectatorCount
+          }}<span v-if="room.pendingSeatReservationCount">
+            · 待入座 {{ room.pendingSeatReservationCount }}</span
+          >
+        </p>
+      </details>
+    </article>
+  </section>
 </template>
-
 <script setup lang="ts">
 import type { RoomSummary } from "../../stores/lobby";
-
+import GameIcon from "../common/GameIcon.vue";
+import { formatChips } from "../../utils/format";
 defineProps<{ rooms: RoomSummary[] }>();
 defineEmits<{ join: [room: RoomSummary] }>();
 </script>
-
 <style scoped>
-.room-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.9rem;
+article + article {
+  animation: show-table 0.24s var(--ease-out) min(0.3s, calc(40ms * var(--i)))
+    both;
 }
-.empty {
-  text-align: center;
-  color: var(--text-3);
-  padding: 4rem 1rem;
-  font-size: var(--fs-sm);
-}
-.empty-suits {
-  display: block;
-  font-size: 1.6rem;
-  letter-spacing: 0.5em;
-  color: var(--text-3);
-  opacity: 0.4;
-  margin-bottom: 0.9rem;
-}
-.room-card {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  flex-wrap: wrap;
-  padding: 1.15rem 1.4rem;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  cursor: pointer;
-  overflow: hidden;
-  box-shadow: var(--shadow-sm);
-  animation: card-in 0.45s var(--ease-out) both;
-  animation-delay: calc(var(--i, 0) * 50ms);
-  transition:
-    transform var(--dur-fast) var(--ease-out),
-    box-shadow var(--dur-fast) var(--ease-out),
-    border-color var(--dur-fast) var(--ease-out);
-}
-@keyframes card-in {
+@keyframes show-table {
   from {
     opacity: 0;
     transform: translateY(8px);
   }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
-.room-card:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-md);
-  border-color: var(--border-strong);
+.room-list {
+  display: grid;
+  gap: 24px;
 }
-.room-card:active {
-  transform: translateY(0) scale(0.995);
-}
-.room-card:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.room-id {
-  font-weight: 600;
-  color: var(--text);
-  min-width: 3ch;
-  font-variant-numeric: tabular-nums;
-}
-.room-info {
+.room-meta,
+summary,
+.count {
   display: flex;
-  gap: 1rem;
-  flex-wrap: wrap;
-  font-size: var(--fs-sm);
-  color: var(--text-2);
+  align-items: center;
+}
+.room-meta {
+  gap: 12px;
+  padding: 0 10px 13px;
+}
+h2 {
+  font-size: clamp(21px, 2.2vw, 30px);
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.count {
+  margin-left: auto;
+  gap: 8px;
+  font-weight: 800;
+  white-space: nowrap;
 }
 .room-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  font-size: var(--fs-xs);
-  padding: 0.25rem 0.7rem;
-  border-radius: var(--radius-pill);
-  font-weight: 500;
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+  color: var(--menu-accent);
 }
-.status-dot {
-  width: 6px;
-  height: 6px;
+.room-status::before {
+  content: "";
+  display: inline-block;
+  background: currentColor;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-}
-.room-status.waiting {
-  background: var(--success-soft);
-  color: var(--success);
-}
-.room-status.waiting .status-dot {
-  background: var(--success);
+  margin-right: 6px;
 }
 .room-status.playing {
-  background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--menu-muted);
 }
-.room-status.playing .status-dot {
-  background: var(--accent);
+.play-cta {
+  justify-content: space-between;
+  padding-inline: 7%;
+  font-size: clamp(21px, 2vw, 30px);
+  min-height: clamp(58px, 9vh, 85px);
 }
-/* 房号和状态同排，房间参数在卡片内部换行，不受父组件 scoped 样式限制。 */
-@media (max-width: 1000px) {
-  .room-list {
-    gap: 10px;
-  }
-  .room-card {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 9px;
-    padding: 14px 16px;
-  }
-  .room-id {
-    overflow-wrap: anywhere;
-  }
-  .room-status {
-    grid-column: 2;
-    grid-row: 1;
-    white-space: nowrap;
-  }
-  .room-info {
-    grid-column: 1/-1;
-    gap: 5px 16px;
-    font-size: 13px;
-  }
-  .room-info span {
-    overflow-wrap: anywhere;
-    max-width: 100%;
-  }
+.play-cta svg:first-child {
+  fill: currentColor;
+  width: 1em;
 }
-@media (max-width: 390px) {
-  .room-card {
-    padding: 12px;
+details {
+  font-size: clamp(12px, 1vw, 15px);
+  color: var(--menu-muted);
+  text-align: center;
+  margin-top: 8px;
+}
+summary {
+  list-style: none;
+  cursor: pointer;
+  gap: 10px;
+  min-height: 44px;
+  justify-content: space-around;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary b {
+  color: var(--menu-ink);
+}
+details[open] svg,
+summary:hover svg {
+  color: var(--menu-accent);
+}
+@media (max-height: 540px) {
+  .room-meta {
+    padding-bottom: 5px;
   }
-  .room-info {
-    gap: 5px 12px;
-    font-size: 12px;
+  .play-cta {
+    min-height: 47px;
+  }
+  details {
+    margin-top: 4px;
   }
 }
 </style>

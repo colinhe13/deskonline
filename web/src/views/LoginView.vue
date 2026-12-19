@@ -1,57 +1,53 @@
 <template>
-  <div class="login-page">
-    <ThemeToggle class="theme-slot" />
-    <div class="login-card">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true">♠</span>
-        <h1>Texas Poker</h1>
+  <GameStage>
+    <template #tools><ThemeToggle class="theme-slot" /></template>
+    <form @submit.prevent="handleSubmit">
+      <div class="field">
+        <input
+          v-model="username"
+          type="text"
+          placeholder="用户名"
+          aria-label="用户名"
+          autocomplete="username"
+        />
       </div>
-      <p class="brand-sub">和朋友安静地打一局牌</p>
-      <form @submit.prevent="handleSubmit">
-        <div class="field">
-          <input
-            v-model="username"
-            type="text"
-            placeholder="用户名"
-            autocomplete="username"
-            autofocus
-          />
-        </div>
-        <div class="field">
-          <input
-            v-model="password"
-            type="password"
-            placeholder="密码"
-            autocomplete="current-password"
-          />
-        </div>
-        <div v-if="isRegister" class="field">
-          <input
-            v-model="registerCode"
-            type="password"
-            placeholder="注册口令"
-            autocomplete="off"
-          />
-        </div>
-        <p v-if="error" class="error" role="alert">{{ error }}</p>
-        <button type="submit" :disabled="loading" class="submit-btn">
-          <span v-if="loading" class="btn-spinner" aria-hidden="true"></span>
-          {{ loading ? "" : isRegister ? "注册" : "登录" }}
-        </button>
-      </form>
-      <p class="toggle">
-        <a href="#" @click.prevent="isRegister = !isRegister">
-          {{ isRegister ? "已有账号？去登录" : "没有账号？去注册" }}
-        </a>
-      </p>
-    </div>
-  </div>
+      <div class="field">
+        <input
+          v-model="password"
+          type="password"
+          placeholder="密码"
+          aria-label="密码"
+          :autocomplete="isRegister ? 'new-password' : 'current-password'"
+        />
+      </div>
+      <div v-if="isRegister" class="field">
+        <input
+          v-model="registerCode"
+          type="password"
+          placeholder="注册口令"
+          aria-label="注册口令"
+          autocomplete="off"
+        />
+      </div>
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <button type="submit" :disabled="loading" class="submit-btn play-cta">
+        <span v-if="loading" class="btn-spinner" aria-hidden="true"></span>
+        {{ loading ? "" : isRegister ? "注册" : "登录" }}
+      </button>
+    </form>
+    <p class="toggle">
+      <a href="#" @click.prevent="isRegister = !isRegister">
+        {{ isRegister ? "已有账号？去登录" : "没有账号？去注册" }}
+      </a>
+    </p>
+  </GameStage>
 </template>
 
 <script setup lang="ts">
 import { ref } from "vue";
 import { useRoute } from "vue-router";
 import { useAuthStore } from "../stores/auth";
+import GameStage from "../components/common/GameStage.vue";
 import ThemeToggle from "../components/common/ThemeToggle.vue";
 
 const auth = useAuthStore();
@@ -103,69 +99,11 @@ async function handleSubmit() {
 
 <style scoped>
 .theme-slot {
-  position: absolute;
-  top: 1rem;
-  right: 1rem;
+  margin-left: auto;
 }
-.login-page {
-  min-height: 100dvh;
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1.5rem;
-  background:
-    radial-gradient(90% 60% at 50% -10%, var(--bg-1) 0%, var(--glow-fade) 60%),
-    var(--bg-0);
-}
-
-.login-card {
-  width: 90%;
-  max-width: 380px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  padding: 2.75rem 2.25rem;
-  box-shadow: var(--shadow-lg);
-  animation: card-in 0.45s var(--ease-out) both;
-}
-
-@keyframes card-in {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-}
-.brand-mark {
-  font-size: 1.3rem;
-  color: var(--text);
-}
-.login-card h1 {
-  text-align: center;
-  margin: 0;
-  font-size: var(--fs-lg);
+.field input {
   font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--text);
 }
-.brand-sub {
-  text-align: center;
-  color: var(--text-3);
-  font-size: var(--fs-sm);
-  margin: 0.5rem 0 2rem;
-}
-
 .field {
   margin-bottom: 0.9rem;
 }
@@ -192,35 +130,6 @@ async function handleSubmit() {
   box-shadow: 0 0 0 3px var(--accent-ring);
 }
 
-.submit-btn {
-  width: 100%;
-  padding: 0.75rem;
-  margin-top: 0.5rem;
-  background: var(--btn-solid);
-  color: var(--on-solid);
-  font-weight: 500;
-  border: none;
-  border-radius: var(--radius-md);
-  font-size: var(--fs-md);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  box-shadow: var(--shadow-sm);
-  transition:
-    transform var(--dur-fast) var(--ease-out),
-    box-shadow var(--dur-fast) var(--ease-out),
-    background var(--dur-fast) var(--ease-out);
-}
-.submit-btn:hover:not(:disabled) {
-  background: var(--btn-solid-hover);
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-md);
-}
-.submit-btn:active:not(:disabled) {
-  transform: translateY(0) scale(0.98);
-}
 .submit-btn:disabled {
   opacity: 0.65;
   cursor: not-allowed;
@@ -252,17 +161,12 @@ async function handleSubmit() {
   margin-top: 1.4rem;
 }
 .toggle a {
-  color: var(--accent);
+  color: var(--menu-accent);
   text-decoration: none;
   font-size: var(--fs-sm);
   transition: color var(--dur-fast);
 }
 .toggle a:hover {
   color: var(--accent-strong);
-}
-@media (max-width: 480px) {
-  .login-card {
-    padding: 2rem 1.5rem;
-  }
 }
 </style>

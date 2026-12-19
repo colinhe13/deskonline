@@ -1,13 +1,25 @@
 <template>
   <div class="modal-overlay" @click.self="$emit('close')">
-    <div class="modal">
-      <h2>总资产排行榜</h2>
-      <p class="board-note">
-        总资产 = 流动筹码 + 桌上筹码 + 物品原价 · 今日变化仅统计牌局盈亏（北京时间
-        0 点起算）
-      </p>
+    <div
+      class="modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="board-title"
+    >
+      <header>
+        <h2 id="board-title"><GameIcon name="trophy" />总资产排行榜</h2>
+        <button type="button" aria-label="关闭排行榜" @click="$emit('close')">
+          ×
+        </button>
+      </header>
+      <details class="board-note">
+        <summary>排名规则</summary>
+        总资产 = 流动筹码 + 桌上筹码 + 物品原价 ·
+        今日变化仅统计牌局盈亏（北京时间 0 点起算）
+      </details>
       <p v-if="loading" class="board-status">加载中…</p>
       <p v-else-if="error" class="board-status error">{{ error }}</p>
+      <p v-else-if="!entries.length" class="board-status">暂无排名</p>
       <ol v-else class="board">
         <li
           v-for="entry in entries"
@@ -17,26 +29,24 @@
         >
           <span class="rank">{{ entry.rank }}</span>
           <span class="name">
-            {{ entry.username }}
+            <strong :title="entry.username">{{ entry.username }}</strong>
             <span v-if="entry.isAi" class="ai-badge">AI</span>
             <span v-if="entry.isBroke" class="broke-tag">吃土中</span>
           </span>
-          <span class="daily" :class="dailyClass(entry.dailyDelta)">
-            {{ formatDaily(entry.dailyDelta) }}
-          </span>
-          <span class="total">{{ formatChips(entry.total) }}</span>
+          <div class="score">
+            <span class="total">{{ formatChips(entry.total) }}</span>
+            <span class="daily" :class="dailyClass(entry.dailyDelta)"
+              >今日 {{ formatDaily(entry.dailyDelta) }}</span
+            >
+          </div>
         </li>
       </ol>
-      <div class="modal-actions">
-        <button type="button" class="btn-ghost" @click="$emit('close')">
-          关闭
-        </button>
-      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import GameIcon from "../common/GameIcon.vue";
 import { ref, onMounted, onUnmounted } from "vue";
 import { http } from "../../utils/http";
 import { formatChips } from "../../utils/format";
@@ -135,13 +145,33 @@ onUnmounted(() => {
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
-  padding: 1.75rem 1.5rem;
-  width: 90%;
+  padding: 1rem;
+  width: 100%;
+  max-height: 92dvh;
+  overflow: auto;
   max-width: 430px;
   box-shadow: var(--shadow-lg);
 }
+header,
 .modal h2 {
-  margin-bottom: 0.9rem;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+header button {
+  margin-left: auto;
+  background: none;
+  border: 0;
+  color: var(--text-2);
+  width: 44px;
+  height: 44px;
+  font-size: 26px;
+}
+.modal h2 svg {
+  color: var(--accent);
+}
+.modal h2 {
+  font-size: 20px;
   color: var(--text);
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -165,21 +195,27 @@ onUnmounted(() => {
 .board-row {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.55rem 0.6rem;
-  border-radius: var(--radius-sm);
+  gap: 8px;
+  padding: 9px 2px;
+  border-bottom: 1px solid var(--border);
   font-size: var(--fs-sm);
   color: var(--text);
 }
-.board-row:nth-child(odd) {
-  background: var(--bg-1);
-}
 .board-row.top-rank .rank {
-  color: var(--text);
-  font-weight: 700;
+  background: #ffdf53;
+  color: #182d44;
+  font-weight: 800;
+}
+.board-row:nth-child(2) .rank {
+  background: #cce0ee;
+}
+.board-row:nth-child(3) .rank {
+  background: #edb78d;
 }
 .rank {
-  width: 2.2ch;
+  width: 28px;
+  line-height: 28px;
+  border-radius: 50%;
   text-align: center;
   color: var(--text-3);
   flex: none;
@@ -212,6 +248,15 @@ onUnmounted(() => {
   color: var(--allin);
   border: 1px solid rgba(122, 107, 192, 0.25);
 }
+.name strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.score {
+  display: grid;
+  text-align: right;
+}
 .total {
   font-weight: 600;
   color: var(--text);
@@ -219,7 +264,7 @@ onUnmounted(() => {
 }
 .daily {
   flex: none;
-  width: 6.5ch;
+
   text-align: right;
   font-variant-numeric: tabular-nums;
   font-size: var(--fs-xs);
@@ -234,34 +279,13 @@ onUnmounted(() => {
   color: var(--text-3);
 }
 .board-note {
-  margin: -0.5rem 0 0.8rem;
   font-size: var(--fs-xs);
   color: var(--text-3);
 }
-.modal-actions {
-  display: flex;
-  gap: 0.5rem;
-  margin-top: 1.1rem;
-}
-.modal-actions button {
-  flex: 1;
-  min-height: 44px;
-  padding: 0.6rem;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
+.board-note summary {
+  padding: 8px 0;
   cursor: pointer;
-  font-size: var(--fs-sm);
-  font-weight: 500;
-  transition:
-    background var(--dur-fast),
-    color var(--dur-fast);
-}
-.btn-ghost {
-  background: transparent;
-  color: var(--text-2);
-}
-.btn-ghost:hover {
-  color: var(--text);
-  background: var(--bg-1);
+  font-size: 14px;
+  color: var(--accent);
 }
 </style>

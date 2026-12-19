@@ -3,6 +3,7 @@
     <div class="hud-group camera-tools" role="group" aria-label="视角">
       <button
         type="button"
+        v-show="canReset !== false"
         class="hud-btn hud-reset"
         :disabled="!ready"
         title="回正视角（Home）"
@@ -83,6 +84,7 @@ import { watch } from "vue";
 const props = defineProps<{
   ready: boolean;
   overview: boolean;
+  canReset?: boolean;
   seated: boolean;
   peeking: boolean;
   canPeek: boolean;
@@ -139,24 +141,25 @@ function leaveHold(event: PointerEvent) {
   gap: 12px;
   padding: 12px var(--desk-edge, 12px);
 }
+.hud-group {
+  text-shadow: 0 1px 3px #04172c;
+}
 .hud-group,
 .hud-peek {
   display: flex;
   align-items: center;
   pointer-events: auto;
-  border-radius: 14px;
-  border: 1px solid #ffffff38;
-  background: var(--desk-panel, #19182bf2);
-  box-shadow: 0 4px 16px #140d2226;
+  border-radius: 28px;
 }
 .room-tools {
   margin-left: auto;
 }
-.hud-group > :not(:first-child) {
+.room-tools > :not(:first-child) {
   border-left: 1px solid #ffffff24;
 }
 .hud-btn,
 .hud-group :deep(.roster-trigger) {
+  text-shadow: inherit;
   cursor: pointer;
   color: #fff6e8;
   display: inline-flex;
@@ -221,15 +224,14 @@ function leaveHold(event: PointerEvent) {
   padding: 0 22px;
   letter-spacing: 0.04em;
   font-size: 15px;
-  border: 1px solid #ffffff55;
+  border-radius: 30px;
+  background: var(--desk-panel, #162942);
 }
 .hud-peek:not(:disabled) {
-  background: linear-gradient(#ffdf98, #ffc369);
-  color: #30202a;
+  background: #f4fffd;
+  color: #102a40;
   font-weight: 750;
-  box-shadow:
-    0 3px 0 #bc7439,
-    0 7px 20px #10092365;
+  box-shadow: 0 3px 0 #8aafba;
 }
 .hud-peek.is-active:not(:disabled) {
   background: #85ecd5;

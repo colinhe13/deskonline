@@ -49,14 +49,17 @@
           class="amount-input"
           aria-label="带入金额"
         />
-        <button class="confirm-btn" :disabled="!valid" @click="confirm">
+        <button
+          class="confirm-btn play-cta"
+          :disabled="!valid"
+          @click="confirm"
+        >
           {{ submitLabel || "确认带入"
           }}{{ valid ? ` ${formatChips(amount)}` : "" }}
         </button>
       </div>
       <p v-if="!valid" class="error">
-        金额需在 {{ formatChips(minBuyIn) }} -
-        {{ formatChips(maxBuyIn) }} 之间
+        金额需在 {{ formatChips(minBuyIn) }} - {{ formatChips(maxBuyIn) }} 之间
       </p>
       <button
         v-if="bailoutEligible"
@@ -115,6 +118,8 @@ function confirm() {
   left: 0;
   right: 0;
   z-index: var(--z-actionbar);
+  max-height: 82dvh;
+  overflow: auto;
   background: var(--surface-glass);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
@@ -153,21 +158,31 @@ function confirm() {
 }
 .slider {
   width: 100%;
-  margin-bottom: 0.75rem;
+  height: 36px;
+  border-block: 16px solid transparent;
+  background-clip: content-box;
+  cursor: pointer;
+}
+.slider::-webkit-slider-thumb {
+  background: var(--accent);
+}
+.slider::-moz-range-thumb {
+  background: var(--accent);
 }
 .quick-row {
   display: flex;
   gap: 0.4rem;
   justify-content: center;
   margin-bottom: 0.65rem;
-  flex-wrap: wrap;
+  align-items: stretch;
 }
 .quick-btn {
-  min-height: 36px;
-  padding: 0.3rem 0.75rem;
+  min-height: 44px;
+  flex: 1;
+  padding: 4px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--border-strong);
-  background: var(--surface-2);
+  border: none;
+  background: transparent;
   color: var(--text-2);
   font-size: var(--fs-xs);
   cursor: pointer;
@@ -193,7 +208,8 @@ function confirm() {
   align-items: center;
 }
 .amount-input {
-  width: 120px;
+  width: min(32vw, 135px);
+  font-weight: 700;
   padding: 0.55rem;
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
@@ -211,28 +227,10 @@ function confirm() {
   box-shadow: 0 0 0 3px var(--accent-ring);
 }
 .confirm-btn {
-  padding: 0.6rem 1.2rem;
-  min-height: 44px;
-  background: var(--btn-solid);
-  color: var(--on-solid);
-  font-weight: 500;
-  border: none;
-  border-radius: var(--radius-md);
-  font-size: var(--fs-md);
-  cursor: pointer;
-  box-shadow: var(--shadow-sm);
-  transition:
-    background var(--dur-fast) var(--ease-out),
-    transform var(--dur-fast) var(--ease-out),
-    box-shadow var(--dur-fast) var(--ease-out);
-}
-.confirm-btn:hover:not(:disabled) {
-  background: var(--btn-solid-hover);
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-md);
-}
-.confirm-btn:active:not(:disabled) {
-  transform: scale(0.97);
+  flex: 1;
+  font-size: clamp(14px, 4vw, 18px);
+  min-height: 48px;
+  padding: 8px;
 }
 .confirm-btn:disabled {
   opacity: 0.5;

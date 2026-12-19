@@ -134,20 +134,19 @@ describe("ActionBar pledge drawer", () => {
     expect(economy.fetchMe).toHaveBeenCalledTimes(1);
     const panel = wrapper.find(".pledge-panel");
     expect(panel.exists()).toBe(true);
-    expect(panel.text()).toContain("选择要押上牌桌的物品（不限数量）");
+    expect(panel.text()).toContain("可多选");
+    await wrapper.get(".btn-open-shop").trigger("click");
+    expect(wrapper.emitted("open-shop")).toHaveLength(1);
     expect(panel.text()).not.toContain("当前没有可抵押的随身物品");
     const items = wrapper.findAll(".pledge-item");
     expect(items).toHaveLength(2);
     expect(items[0].text()).toContain("穿戴中");
     expect(items[1].text()).toContain("背包中");
     expect(items[0].text()).toContain("¥6,000");
-    expect(wrapper.find(".pledge-preview").text()).toBe(
-      "请至少勾选 1 件物品",
-    );
+    expect(wrapper.find(".pledge-preview").text()).toBe("请至少勾选 1 件物品");
     expect(
-      (
-        wrapper.find(".btn-confirm-pledge").element as HTMLButtonElement
-      ).disabled,
+      (wrapper.find(".btn-confirm-pledge").element as HTMLButtonElement)
+        .disabled,
     ).toBe(true);
 
     await items[0].trigger("click");
@@ -172,12 +171,12 @@ describe("ActionBar pledge drawer", () => {
 
     const panel = wrapper.find(".pledge-panel");
     expect(panel.text()).toContain("当前没有可抵押的随身物品");
-    expect(panel.text()).toContain("去商店现买现押");
+    expect(panel.text()).toContain("去商店");
     await wrapper.find(".btn-open-shop-empty").trigger("click");
     expect(wrapper.emitted("open-shop")).toHaveLength(1);
 
-    await wrapper.find(".btn-open-shop").trigger("click");
-    expect(wrapper.emitted("open-shop")).toHaveLength(2);
+    expect(wrapper.find(".btn-open-shop").exists()).toBe(false);
+    expect(wrapper.find(".btn-confirm-pledge").exists()).toBe(false);
   });
 
   it("previews automatic chip top-up and all-in when the pledge is short of the call", async () => {

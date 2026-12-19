@@ -598,6 +598,11 @@ describe("A4 一次确认只发一条", () => {
     expect(wrapper.findAll(".table-main canvas")).toHaveLength(0);
 
     const before = mark();
+    expect(wrapper.find(".raise-control").exists()).toBe(false);
+    await wrapper.get(".btn-size").trigger("click");
+    await wrapper.get(".back-action").trigger("click");
+    expect(sentAfter(sock, before)).toEqual([]);
+    await wrapper.get(".btn-size").trigger("click");
     await clickText(wrapper, "3BB");
     await wrapper.find(".raise-control .btn-raise").trigger("click");
     await nextTick();

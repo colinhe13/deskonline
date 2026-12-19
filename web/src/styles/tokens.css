@@ -1,21 +1,21 @@
 :root {
-  /* 背景与表面层级：暖白 → 悬浮表面 */
-  --bg-0: #f1eee8;
-  --bg-1: #f8f6f1;
-  --surface-1: #fcfbf8;
+  /* 背景与表面层级：浅海绿与白色 */
+  --bg-0: #e9f7f5;
+  --bg-1: #f2faf9;
+  --surface-1: #f8fcfb;
   --surface-2: #ffffff;
-  --surface-sunken: #ebe7df;
+  --surface-sunken: #deeef0;
 
   /* 文字层级：深炭 → 灰阶 */
-  --text: #26292e;
-  --text-2: #5d6167;
-  --text-3: #9a9da3;
+  --text: #102b42;
+  --text-2: #38566c;
+  --text-3: #557487;
 
-  /* 唯一强调色：克制的靛蓝 */
-  --accent: #5160c2;
-  --accent-strong: #43509f;
-  --accent-soft: rgba(81, 96, 194, 0.1);
-  --accent-ring: rgba(81, 96, 194, 0.22);
+  /* 交互强调色 */
+  --accent: #00796e;
+  --accent-strong: #005950;
+  --accent-soft: rgba(0, 151, 138, 0.1);
+  --accent-ring: rgba(0, 151, 138, 0.22);
 
   /* 语义色（低饱和） */
   --danger: #c65a51;
@@ -40,7 +40,7 @@
   --surface-glass-soft: rgba(255, 255, 255, 0.6);
   --felt: #f7f7f7;
   --felt-border: rgba(38, 41, 46, 0.04);
-  --btn-solid: #26292e;
+  --btn-solid: #102b42;
   --btn-solid-hover: #3a3f46;
   --on-solid: #ffffff;
   --badge-muted: rgba(38, 41, 46, 0.4);
@@ -98,20 +98,20 @@
 
 /* 深色主题：同一设计语言的暗色表达，经 html[data-theme="dark"] 启用 */
 :root[data-theme="dark"] {
-  --bg-0: #131519;
-  --bg-1: #1a1d22;
-  --surface-1: #1e2127;
-  --surface-2: #25282f;
-  --surface-sunken: #101216;
+  --bg-0: #071d2c;
+  --bg-1: #0b243a;
+  --surface-1: #102c40;
+  --surface-2: #19374e;
+  --surface-sunken: #081d2c;
 
   --text: #e9eaed;
   --text-2: #a6aab2;
-  --text-3: #6e737d;
+  --text-3: #a1bfce;
 
-  --accent: #7b8ae6;
-  --accent-strong: #9aa6f0;
-  --accent-soft: rgba(123, 138, 230, 0.14);
-  --accent-ring: rgba(123, 138, 230, 0.3);
+  --accent: #60efcf;
+  --accent-strong: #a6fbe2;
+  --accent-soft: rgba(96, 239, 207, 0.14);
+  --accent-ring: rgba(96, 239, 207, 0.3);
 
   --danger: #e08077;
   --danger-soft: rgba(224, 128, 119, 0.14);
@@ -129,14 +129,14 @@
   --border-strong: rgba(255, 255, 255, 0.16);
 
   --overlay: rgba(5, 6, 8, 0.55);
-  --surface-glass: rgba(30, 33, 39, 0.92);
-  --surface-glass-soft: rgba(30, 33, 39, 0.6);
+  --surface-glass: rgba(16, 44, 64, 0.92);
+  --surface-glass-soft: rgba(16, 44, 64, 0.6);
   --felt: #22262d;
   --felt-border: rgba(255, 255, 255, 0.04);
   /* 深色下实心按钮反转为浅色，保持“墨色主按钮”的对比逻辑 */
   --btn-solid: #e9eaed;
   --btn-solid-hover: #ffffff;
-  --on-solid: #1a1d22;
+  --on-solid: #0b243a;
   --badge-muted: rgba(255, 255, 255, 0.22);
   --badge-muted-soft: rgba(255, 255, 255, 0.14);
   --glow-fade: rgba(26, 29, 34, 0);

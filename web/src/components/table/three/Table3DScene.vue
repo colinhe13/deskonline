@@ -28,6 +28,7 @@
       <Table3DToolbar
         :ready="ready"
         :overview="overview"
+        :can-reset="Math.abs(yaw) > 0.01 || Math.abs(tilt) > 0.01"
         :seated="!!hero"
         @overview="toggleOverview"
         :peeking="peeking"

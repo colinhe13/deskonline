@@ -4,9 +4,9 @@
   background: #171526;
   --dock: 14px;
   --desk-edge: clamp(12px, 1.6vw, 28px);
-  --desk-panel: #152334f2;
+  --desk-panel: #102a40f5;
   --desk-line: #ffffff2e;
-  --desk-gold: #ffcf74;
+  --desk-gold: #ffdf59;
   --desk-ink: #fff6e8;
 }
 .table-page:has(.table-3d.is-ready)
@@ -35,48 +35,58 @@
   color: var(--desk-ink);
 }
 .table-page:has(.table-3d.is-ready) .table-header {
+  flex: none;
   padding: 4px var(--desk-edge);
-  border-bottom: 1px solid var(--desk-line);
+  color: white;
+  background: #102a40;
+  border: 0;
 }
-.table-page:has(.table-3d.is-ready) .table-header .room-no {
-  color: #cdc6db;
+.table-page:has(.table-3d.is-ready) :is(.start-hint, .nonhost-waiting-hint) {
+  background: #102a40;
+  color: #cde6ef;
+  border: 0;
+  padding-block: 2px;
+}
+.table-page:has(.table-3d.is-ready) .room-no {
   display: flex;
   align-items: center;
-  gap: 16px;
-  margin-right: auto;
+  gap: 14px;
+  color: #b5d5d9;
 }
 .table-page:has(.table-3d.is-ready) .room-no::before {
   content: "♠  DeskOnline";
+  color: #65f7d8;
   font:
-    bold 21px Georgia,
-    serif;
-  letter-spacing: -0.04em;
-  color: var(--desk-gold);
+    italic 950 20px/1.4 Arial,
+    sans-serif;
+  letter-spacing: -0.05em;
 }
-
 .table-page:has(.table-3d.is-ready) .table-header button:not(.start-btn) {
-  color: #dde5ef;
+  color: white;
+  background: none;
   box-shadow: none;
-  border: 1px solid transparent;
-  background: transparent;
-  border-radius: 10px !important;
-  min-height: 40px;
+  border: 0;
   height: 40px;
+  min-height: 40px;
 }
-.table-page:has(.table-3d.is-ready) .table-header button:hover:not(:disabled) {
-  background: #ffffff14;
-  border-color: var(--desk-line);
+.table-page:has(.table-3d.is-ready) .table-header .start-btn {
+  min-height: 40px;
 }
-.table-page:has(.table-3d.is-ready) .header-right {
-  gap: 3px;
+.table-page:has(.table-3d.is-ready)
+  .table-header
+  button:hover:not(:disabled, .start-btn) {
+  color: #65f7d8;
+  background: #ffffff12;
 }
-.table-page:has(.table-3d.is-ready) .table-header .advice-btn {
-  color: var(--desk-gold);
-  border: 1px solid #ffcf7438;
-  background: #ffcf740c;
-}
-.table-page:has(.table-3d.is-ready) .header-btn .shop-icon {
-  display: block;
+@media (max-width: 570px) {
+  .table-page:has(.table-3d.is-ready) .room-no::before {
+    content: "♠";
+    font-size: 22px;
+  }
+  .table-page:has(.table-3d.is-ready) .table-header {
+    padding-inline: 4px;
+    gap: 0;
+  }
 }
 .table-page:has(.table-3d.is-ready) .table-main {
   padding: 0;
@@ -90,9 +100,11 @@
   padding-bottom: 0;
 }
 .table-page:has(.table-3d.is-ready) .chat-toggle {
-  border: 1px solid var(--desk-line);
+  border: none;
+  background: transparent;
+  box-shadow: none;
   right: var(--desk-edge);
-  border-radius: 14px;
+  border-radius: 28px;
 }
 .table-page:has(.table-3d.is-ready) .action-bar {
   position: relative;
@@ -103,57 +115,6 @@
   padding: 8px var(--desk-edge) max(9px, env(safe-area-inset-bottom));
   border-color: var(--desk-line);
   box-shadow: 0 -8px 30px #100b2330;
-}
-.table-page:has(.table-3d.is-ready) .action-bar .actions .action-btn {
-  background: #402b37;
-  color: #fff6e8;
-  border: 1px solid var(--desk-line);
-  border-radius: 14px;
-  font-size: clamp(12px, 1.3vw, 16px);
-  font-weight: 650;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  line-height: 1.25;
-}
-.table-page:has(.table-3d.is-ready) .action-bar .actions .btn-call {
-  background: #80e2c7;
-  color: #0e2c2b;
-}
-.table-page:has(.table-3d.is-ready) .action-bar .raise-control .btn-raise {
-  background: var(--desk-gold);
-  color: #30202a;
-}
-.table-page:has(.table-3d.is-ready)
-  .action-bar
-  :is(.actions .btn-allin, .raise-control .btn-raise.is-allin) {
-  background: #ff9761;
-  color: #371924;
-}
-.table-page:has(.table-3d.is-ready) .action-bar .actions .btn-pledge {
-  background: #363150;
-  color: #dfd5fc;
-}
-.table-page:has(.table-3d.is-ready) .actions button:hover:not(:disabled) {
-  filter: brightness(1.18);
-}
-.table-page:has(.table-3d.is-ready) .turn-status {
-  color: var(--desk-gold);
-}
-.table-page:has(.table-3d.is-ready)
-  .action-bar
-  .turn-status.raise-hint.invalid {
-  color: #ffb6b6;
-  margin: 0;
-}
-.table-page:has(.table-3d.is-ready) .action-bar .raise-panel {
-  gap: 6px;
-}
-.table-page:has(.table-3d.is-ready) .actions .btn-fold {
-  color: #ffb6b6;
-  flex: 0.62;
-}
-.table-page:has(.table-3d.is-ready) .actions .btn-pledge {
-  flex: 0.65;
 }
 .table-page:has(.table-3d.is-ready) .action-bar .btn-preset {
   border-radius: 9px;
@@ -196,32 +157,6 @@
 .table-page:has(.table-3d.is-ready) .pledge-panel {
   width: 100%;
 }
-@media (min-width: 1000px) and (min-height: 501px) {
-  .table-page:has(.table-3d.is-ready)
-    .action-bar:not(:has(.pledge-panel)):has(.raise-panel) {
-    display: grid;
-    grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
-    align-items: center;
-    column-gap: 2.5vw;
-    padding-inline: 3vw;
-  }
-  .table-page:has(.table-3d.is-ready) .raise-panel {
-    grid-column: 1;
-    grid-row: 1/3;
-  }
-  .table-page:has(.table-3d.is-ready) .action-bar .turn-status {
-    grid-column: 2;
-    align-self: end;
-  }
-  .table-page:has(.table-3d.is-ready) .action-bar .actions {
-    grid-column: 2;
-    align-self: start;
-  }
-  .table-page:has(.table-3d.is-ready) .action-bar .actions .action-btn {
-    padding-inline: 4px;
-    min-height: 50px;
-  }
-}
 .table-3d.is-ready {
   container: desk / size;
   --desk-edge: clamp(8px, 1.5cqw, 22px);
@@ -238,8 +173,12 @@
   width: fit-content;
   padding: 7px 17px;
   border-radius: 14px;
-  background: var(--desk-panel);
-  border: 1px solid var(--desk-line);
+  background: none;
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  text-shadow: 0 1px 4px #061826;
 }
 .table-3d.is-ready .t3d-status-phase dt {
   display: none;
@@ -253,7 +192,13 @@
   inset: 0;
   pointer-events: none;
   background:
-    linear-gradient(#130d2645, transparent 21%, transparent 75%, #100b238a),
+    linear-gradient(
+      #102a40,
+      #102a40e8 32px,
+      transparent 59px,
+      transparent 69%,
+      #0a1b30f5
+    ),
     radial-gradient(ellipse, transparent 56%, #150c2629);
 }
 .table-3d :is(.hero-info, .desk-info, .roster-trigger, .roster) {
@@ -261,7 +206,7 @@
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
-.table-3d :is(.hero-info, .desk-info button, .roster) {
+.table-3d :is(.desk-info button, .roster) {
   border-radius: 14px;
   background: var(--desk-panel);
   border: 1px solid #ffffff35;
@@ -625,14 +570,17 @@
   .table-page:has(.table-3d.is-ready) .amount-field {
     width: 100%;
   }
-  .table-page:has(.table-3d.is-ready) .action-bar .actions {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(48px, 1fr));
-    gap: 4px;
+  .table-page:has(.table-3d.is-ready) .action-bar .actions.decision {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
   }
-  .table-page:has(.table-3d.is-ready) .actions .action-btn {
-    padding: 4px;
+  .table-page:has(.table-3d.is-ready) .decision .action-btn {
+    flex: none;
     min-height: 40px;
+    flex-direction: row;
+    padding: 4px;
   }
   .table-page:has(.table-3d.is-ready) .chat-toggle {
     min-height: 36px;
@@ -693,13 +641,9 @@
   flex-wrap: wrap;
 }
 
-.table-3d.in-hand::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0;
-  height: min(34%, 210px);
-  pointer-events: none;
-  background: linear-gradient(transparent, #100e21a8 72%, #100e21f0);
+.table-3d.in-hand .hero-info {
+  text-shadow: 0 1px 3px #091425;
+  color: white;
 }
 /* 提示与操作浮在固定画布上，状态切换绝不参与高度分配。 */
 .table-page:has(.table-3d.is-ready) .hand-result-banner {
@@ -1037,7 +981,7 @@
     position: absolute;
     bottom: var(--controls);
     max-height: var(--turn-space);
-    background: #172638;
+    background: var(--desk-panel);
     padding: 5px 8px;
     gap: 4px;
   }
@@ -1062,36 +1006,6 @@
   }
   .table-page:has(.table-3d.is-ready.in-hand) .action-bar .presets {
     scrollbar-width: none;
-  }
-  .table-page:has(.table-3d.is-ready.in-hand) .action-bar .actions .action-btn {
-    border-radius: 12px;
-    padding: 3px 1px;
-    min-height: 46px;
-    font-size: 14px;
-    font-weight: 750;
-    line-height: 1.15;
-  }
-  .table-page:has(.table-3d.is-ready.in-hand) .actions .commit {
-    display: block;
-    font-size: 13px;
-    font-weight: 700;
-  }
-  .table-page:has(.table-3d.is-ready.in-hand) .action-bar .actions .btn-fold {
-    border-color: #f2878a91;
-    background: #492935;
-    color: #ffb5b8;
-  }
-  .table-page:has(.table-3d.is-ready.in-hand) .action-bar .actions .btn-pledge {
-    background: #362f53;
-    color: #dfd2ff;
-    border-color: #beacff7a;
-  }
-  .table-page:has(.table-3d.is-ready.in-hand)
-    .action-bar
-    .actions
-    button:active:not(:disabled) {
-    box-shadow: inset 0 3px #07162e44;
-    transform: translateY(2px) scale(0.96);
   }
   .table-3d.is-ready.in-hand .camera-frame {
     height: max(1px, calc(100% - var(--controls) - var(--turn-space)));
@@ -1249,22 +1163,16 @@
   position: relative;
   min-height: 0;
 }
-.table-page:has(.table-3d.is-ready) .table-header .shop-btn {
-  color: #ffdb94;
-  background: #59412670;
-  border: 1px solid #efbf665e;
-}
-.table-page:has(.table-3d.is-ready) .table-header .shop-btn .btn-label {
-  display: inline;
-}
 .table-3d .desk-shortcuts {
   position: absolute;
   z-index: 31;
   display: flex;
-  gap: 6px;
+  flex-direction: row-reverse;
   align-items: center;
   bottom: var(--dock);
   right: calc(var(--desk-edge) + 98px);
+  border-radius: 34px;
+  background: #102a40e8;
 }
 .desk-shortcuts button {
   display: flex;
@@ -1272,10 +1180,10 @@
   align-items: center;
   justify-content: center;
   min-height: 44px;
-  background: #152334f7;
-  border: 1px solid #ffffff40;
-  color: #fff6e8;
-  border-radius: 12px;
+  border: 0;
+  background: none;
+  color: white;
+  border-radius: 24px;
   padding: 0 12px;
   font-size: 14px;
   font-weight: 650;
@@ -1285,13 +1193,10 @@
   color: #102b30;
 }
 .desk-shortcuts .wardrobe-btn {
-  border-color: #ffc97780;
-  color: #ffdc96;
-  background: #423226;
+  color: #9df5e2;
 }
 .desk-shortcuts button:disabled {
-  opacity: 0.62;
-  cursor: default;
+  display: none;
 }
 .desk-shortcuts svg {
   width: 17px;
@@ -1343,8 +1248,10 @@
     position: absolute;
     bottom: var(--controls);
     max-height: var(--turn-space);
-    left: 2%;
-    right: 2%;
+    left: 0;
+    right: 0;
+    margin-inline: auto;
+    max-width: 700px;
     border-radius: 16px;
     border: 1px solid var(--desk-line);
     padding-block: 6px;
@@ -1441,4 +1348,20 @@
   .table-page:has(.table-3d.is-ready.in-hand) .reveal-bar {
     right: var(--side);
   }
+}
+
+/* 平时把决策放在桌沿的暗部，输入金额或选择押物时才使用实色背景。 */
+@media (min-height: 501px), (max-width: 559px) {
+  .table-page:has(.table-3d.is-ready.in-hand) .action-bar:has(.decision) {
+    background: linear-gradient(transparent, #0a1d3280 30%, transparent);
+    text-shadow: 0 1px 4px #001426;
+    border: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+}
+.table-3d.is-ready .mini-board:not(.expanded) {
+  border: 0;
+  border-radius: 28px;
+  background: #102a40dc;
 }

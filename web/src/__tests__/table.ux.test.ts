@@ -237,6 +237,7 @@ describe("ActionBar 下注操作体验", () => {
 
   it("显示本次投入与目标总额，并按局面使用下注/加注措辞", async () => {
     const wrapper = mountPostflopActionBar();
+    await wrapper.get(".btn-size").trigger("click");
     const confirm = wrapper.get(".raise-control .btn-raise");
     expect(confirm.attributes("aria-label")).toContain("下注 2");
     await wrapper.findAll(".presets .btn-preset")[1].trigger("click");
@@ -254,6 +255,7 @@ describe("ActionBar 下注操作体验", () => {
 
   it("无效金额禁止提交，快捷全下仍需明确确认", async () => {
     const wrapper = mountPostflopActionBar();
+    await wrapper.get(".btn-size").trigger("click");
     const confirm = wrapper.get(".raise-control .btn-raise");
     await wrapper.get('input[type="number"]').setValue("1");
     expect(confirm.attributes("disabled")).toBeDefined();
@@ -268,6 +270,7 @@ describe("ActionBar 下注操作体验", () => {
 
   it("提交一次后禁用所有操作，防止连点重复发送", async () => {
     const wrapper = mountPostflopActionBar();
+    await wrapper.get(".btn-size").trigger("click");
     const confirm = wrapper.find(".raise-control .btn-raise");
     await confirm.trigger("click");
     await confirm.trigger("click");
@@ -284,13 +287,17 @@ describe("ActionBar 下注操作体验", () => {
     // 服务器新快照（actions 替换）后解除锁定
     await wrapper.setProps({ actions: [...baseActions] });
     await nextTick();
-    expect((confirm.element as HTMLButtonElement).disabled).toBe(false);
+    expect(wrapper.find(".raise-panel").exists()).toBe(false);
+    expect(wrapper.get(".btn-size").attributes("disabled")).toBeUndefined();
+    await wrapper.get(".btn-size").trigger("click");
+    expect(wrapper.get(".btn-raise").attributes("disabled")).toBeUndefined();
     wrapper.unmount();
   });
 
   it("超时后自动解除提交锁定", async () => {
     vi.useFakeTimers();
     const wrapper = mountPostflopActionBar();
+    await wrapper.get(".btn-size").trigger("click");
     const confirm = wrapper.find(".raise-control .btn-raise");
     await confirm.trigger("click");
     expect((confirm.element as HTMLButtonElement).disabled).toBe(true);

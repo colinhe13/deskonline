@@ -16,250 +16,117 @@
         aria-label="离开房间"
         @click="leaveRoom"
       >
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-          <polyline points="16 17 21 12 16 7" />
-          <line x1="21" y1="12" x2="9" y2="12" />
-        </svg>
+        <GameIcon name="back" />
       </button>
-      <span class="room-no">房间 #{{ game.room?.id }}</span>
+      <span class="room-no">{{
+        game.room?.id === "main" ? "主桌" : "#" + (game.room?.id ?? "")
+      }}</span>
       <div class="header-right">
+        <VoicePanel v-if="VOICE_ENABLED" />
         <button
+          v-if="mySeat && game.room?.status === 'waiting' && !isRoomFull"
+          type="button"
+          class="header-btn add-ai-btn"
+          aria-label="添加 AI"
+          @click="addAi"
+        >
+          <GameIcon name="plus" />添加 AI
+        </button>
+        <template v-if="isHost && game.room?.status === 'waiting'">
+          <button class="start-btn" :disabled="!canStart" @click="startGame">
+            开始游戏
+          </button>
+        </template>
+        <button
+          v-if="canUseAdvice && game.isMyTurn"
+          type="button"
+          class="header-btn advice-btn"
+          @click="openAdvice"
+        >
+          <GameIcon name="ai" />AI 建议
+        </button>
+        <button
+          v-if="game.room?.status !== 'waiting' || !isHost"
           type="button"
           class="header-btn shop-btn"
           title="商城与衣橱"
           aria-label="商城"
           @click="showShop = true"
         >
-          <svg
-            class="shop-icon"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M4 8h16l1 13H3L4 8Z M8 11V7a4 4 0 0 1 8 0v4" />
-          </svg>
-          <span class="btn-label">商城</span>
-        </button>
-        <ThemeToggle class="header-secondary header-theme" />
-        <VoicePanel v-if="VOICE_ENABLED" />
-        <button
-          v-if="canUseAdvice"
-          type="button"
-          class="header-btn advice-btn header-secondary"
-          title="AI 建议"
-          aria-label="AI 建议"
-          @click="openAdvice"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path
-              d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"
-            />
-            <path
-              d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"
-            />
-          </svg>
-          <span class="btn-label">AI 建议</span>
+          <GameIcon name="shop" /><span class="btn-label">商城</span>
         </button>
         <button
-          v-if="!!mySeat"
           type="button"
-          class="header-btn add-ai-btn header-secondary"
-          title="添加 AI"
-          aria-label="添加 AI"
-          :disabled="isRoomFull"
-          @click="addAi"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            aria-hidden="true"
-          >
-            <line x1="12" y1="5" x2="12" y2="19" />
-            <line x1="5" y1="12" x2="19" y2="12" />
-          </svg>
-          <span class="btn-label">添加 AI</span>
-        </button>
-        <template v-if="isHost && game.room?.status === 'waiting'">
-          <button
-            type="button"
-            class="header-btn settings-btn header-secondary"
-            title="房间设置"
-            aria-label="房间设置"
-            @click="showSettings = true"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="12" r="3" />
-              <path
-                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"
-              />
-            </svg>
-            <span class="btn-label">设置</span>
-          </button>
-          <button
-            type="button"
-            class="header-btn transfer-btn header-secondary"
-            title="移交房主"
-            aria-label="移交房主"
-            @click="showTransfer = true"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M3 17l1.5-8L9 13l3-7 3 7 4.5-4L21 17z" />
-              <path d="M5 20h14" />
-            </svg>
-            <span class="btn-label">移交</span>
-          </button>
-          <button class="start-btn" :disabled="!canStart" @click="startGame">
-            开始游戏
-          </button>
-        </template>
-        <button
-          type="button"
-          class="header-btn sound-btn"
-          :class="{ 'is-off': !soundOn }"
+          class="icon-btn sound-btn"
           :title="soundOn ? '关闭音效' : '开启音效'"
           :aria-label="soundOn ? '关闭音效' : '开启音效'"
           :aria-pressed="soundOn"
           @click="toggleSound"
         >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M11 5 6 9H3v6h3l5 4V5z" />
-            <template v-if="soundOn">
-              <path d="M15.5 8.5a5 5 0 0 1 0 7" />
-              <path d="M18.5 5.5a9 9 0 0 1 0 13" />
-            </template>
-            <template v-else>
-              <line x1="22" y1="9" x2="16" y2="15" />
-              <line x1="16" y1="9" x2="22" y2="15" />
-            </template>
-          </svg>
-          <span class="btn-label">{{ soundOn ? "音效" : "静音" }}</span>
+          <GameIcon :name="soundOn ? 'sound' : 'mute'" />
         </button>
         <button
           type="button"
           class="icon-btn more-btn"
           title="更多操作"
           aria-label="更多操作"
-          aria-haspopup="menu"
           :aria-expanded="moreOpen"
           @click="moreOpen = !moreOpen"
         >
-          <svg
-            viewBox="0 0 24 24"
-            fill="currentColor"
-            stroke="none"
-            aria-hidden="true"
-          >
-            <circle cx="5" cy="12" r="2" />
-            <circle cx="12" cy="12" r="2" />
-            <circle cx="19" cy="12" r="2" />
-          </svg>
+          <GameIcon name="more" />
         </button>
       </div>
     </header>
-
     <div v-if="moreOpen" class="more-backdrop" @click="moreOpen = false"></div>
     <Transition name="menu">
-      <div v-if="moreOpen" class="more-menu" role="menu" aria-label="更多操作">
-        <button
-          type="button"
-          class="more-item"
-          role="menuitem"
-          @click="toggleThemeFromMenu"
-        >
-          {{ theme === "dark" ? "切换到浅色模式" : "切换到深色模式" }}
+      <div v-if="moreOpen" class="more-menu" role="group" aria-label="更多操作">
+        <button type="button" class="more-item" @click="toggleThemeFromMenu">
+          <GameIcon name="sun" />{{
+            theme === "dark" ? "切换到浅色模式" : "切换到深色模式"
+          }}
         </button>
         <button
           v-if="canUseAdvice"
           type="button"
           class="more-item"
-          role="menuitem"
           @click="adviceFromMenu"
         >
-          AI 建议
+          <GameIcon name="ai" />AI 建议
         </button>
         <button
           type="button"
           class="more-item"
-          role="menuitem"
           @click="
             showShop = true;
             moreOpen = false;
           "
         >
-          商店
+          <GameIcon name="shop" />商店
         </button>
         <button
           v-if="!!mySeat"
           type="button"
           class="more-item"
-          role="menuitem"
           :disabled="isRoomFull"
           @click="addAiFromMenu"
         >
-          添加 AI
+          <GameIcon name="plus" />添加 AI
         </button>
         <button
           v-if="isHost && game.room?.status === 'waiting'"
           type="button"
           class="more-item"
-          role="menuitem"
           @click="settingsFromMenu"
         >
-          房间设置
+          <GameIcon name="settings" />房间设置
         </button>
         <button
           v-if="isHost && game.room?.status === 'waiting'"
           type="button"
           class="more-item"
-          role="menuitem"
           @click="transferFromMenu"
         >
-          移交房主
+          <GameIcon name="users" />移交房主
         </button>
       </div>
     </Transition>
@@ -632,7 +499,7 @@ import AiPickerModal from "../components/table/AiPickerModal.vue";
 import EmptySeatModal from "../components/table/EmptySeatModal.vue";
 import ShopInventoryModal from "../components/economy/ShopInventoryModal.vue";
 import SpectatorList from "../components/table/SpectatorList.vue";
-import ThemeToggle from "../components/common/ThemeToggle.vue";
+import GameIcon from "../components/common/GameIcon.vue";
 import ChatPanel from "../components/chat/ChatPanel.vue";
 import type { ChatMessage } from "../types/protocol";
 import type { ProfileView } from "../stores/profiles";
@@ -797,6 +664,7 @@ const settingsForm = computed(() => ({
 // 抽屉/建议/弹窗打开时，3D 侧释放指针捕获，不抢焦点、不拦截表单。
 const tableOverlayOpen = computed(
   () =>
+    moreOpen.value ||
     chatOpen.value ||
     advice.open ||
     showSettings.value ||
@@ -1374,12 +1242,11 @@ onUnmounted(() => {
 .table-header button {
   padding: 0.4rem 0.85rem;
   min-height: 44px;
-  background: var(--surface-2);
+  background: transparent;
   color: var(--text-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border: 0;
+  border-radius: var(--radius-pill);
   cursor: pointer;
-  box-shadow: var(--shadow-sm);
   transition:
     background var(--dur-fast),
     border-color var(--dur-fast),
@@ -1412,79 +1279,44 @@ onUnmounted(() => {
   height: 19px;
   display: block;
 }
-.header-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  padding: 0.4rem 0.8rem !important;
-  min-height: 44px;
-  flex: 0 0 auto;
-  border-radius: var(--radius-pill) !important;
-}
-.header-btn svg.shop-icon {
-  display: none;
-}
-.header-btn svg {
-  width: 18px;
-  height: 18px;
-  flex: 0 0 auto;
-  display: block;
-}
-.btn-label {
-  white-space: nowrap;
-  font-size: var(--fs-sm);
-  font-weight: 500;
-  line-height: 1;
-}
-.room-no {
-  flex: 1;
-  min-width: 0;
-  text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--text-3);
-  letter-spacing: 0.04em;
-}
-.start-btn {
-  background: var(--btn-solid) !important;
-  color: var(--on-solid) !important;
-  font-weight: 500;
-  border-color: transparent !important;
-  white-space: nowrap;
-  flex: 0 0 auto;
-}
-.start-btn:hover:not(:disabled) {
-  background: var(--btn-solid-hover) !important;
-}
-.add-ai-btn {
-  background: var(--accent) !important;
-  color: var(--on-solid) !important;
-  font-weight: 500;
-  border-color: transparent !important;
-}
-.add-ai-btn:hover:not(:disabled) {
-  background: var(--accent-strong) !important;
-}
-.advice-btn {
-  background: var(--accent-soft) !important;
-  color: var(--accent) !important;
-  font-weight: 500;
-  border-color: rgba(81, 96, 194, 0.28) !important;
-  box-shadow: none !important;
-}
-.sound-btn.is-off {
-  color: var(--text-3);
-}
+.header-right,
+.header-btn,
 .more-btn {
-  display: none;
-}
-.header-right {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  flex: 0 0 auto;
+  gap: 6px;
+  flex: none;
+}
+.table-header .header-btn {
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font-weight: 750;
+  white-space: nowrap;
+  min-width: 44px;
+  justify-content: center;
+}
+.table-header .header-btn svg {
+  width: 20px;
+  height: 20px;
+}
+.room-no {
+  margin-right: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 750;
+}
+.table-header .start-btn {
+  color: #10283c;
+  background: #ffdf55;
+  font-weight: 800;
+  white-space: nowrap;
+  border-radius: 40px;
+}
+.table-header .start-btn:hover:not(:disabled) {
+  background: #ffec86;
 }
 .more-backdrop {
   position: fixed;
@@ -1694,6 +1526,10 @@ onUnmounted(() => {
 .chat-close:hover {
   color: var(--text);
   background: var(--bg-1);
+}
+/* 带入面板占据底部时，不允许聊天浮钮覆盖金额或截走确认点击。 */
+.table-page:has(.confirm-buyin) .chat-toggle {
+  display: none;
 }
 .chat-toggle {
   display: inline-flex;
@@ -1956,26 +1792,14 @@ onUnmounted(() => {
   transform: translateY(-100%);
 }
 
-@media (min-width: 769px) {
-  .more-btn,
-  .more-menu,
-  .more-backdrop {
-    display: none !important;
-  }
-}
-
-@media (max-width: 1100px) {
+@media (max-width: 670px) {
   .header-btn .btn-label {
     display: none;
   }
-  .header-btn {
-    width: 44px;
-    height: 44px;
-    padding: 0 !important;
-    border-radius: 50% !important;
+  .header-right {
+    gap: 2px;
   }
 }
-
 @media (max-width: 768px) {
   .table-page {
     --actionbar-fallback: 196px;
@@ -2000,12 +1824,6 @@ onUnmounted(() => {
   }
   .header-right {
     gap: 0.35rem;
-  }
-  .header-secondary {
-    display: none !important;
-  }
-  .more-btn {
-    display: inline-flex;
   }
   .start-btn {
     padding: 0.35rem 0.7rem !important;
@@ -2046,20 +1864,6 @@ onUnmounted(() => {
     padding: 0.3rem 0.8rem;
   }
 }
-.table-header .shop-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  width: auto;
-  padding-inline: 9px !important;
-  color: var(--accent);
-  border: 1px solid var(--border-strong);
-  white-space: nowrap;
-  font-weight: 700;
-}
-.table-header .shop-btn .btn-label {
-  display: inline;
-}
 .winner-card {
   background: #fffaed;
   color: #18212e;
@@ -2080,12 +1884,30 @@ onUnmounted(() => {
   color: var(--text-2);
   text-align: center;
 }
-@media (max-width: 440px) {
-  .table-header .room-no {
-    display: none !important;
+.more-item {
+  gap: 12px;
+  font-weight: 650;
+}
+.more-menu {
+  max-height: calc(100dvh - 84px - env(safe-area-inset-top));
+  overflow: auto;
+}
+@media (max-width: 480px) {
+  .table-header {
+    padding-inline: 6px;
+    gap: 0;
   }
-  .table-header .shop-btn {
-    padding-inline: 6px !important;
+  .table-header .header-btn {
+    padding-inline: 5px;
+  }
+  .header-right {
+    gap: 0;
+  }
+  .table-header .room-no {
+    font-size: 0;
+  }
+  .table-header .add-ai-btn svg {
+    display: none;
   }
 }
 </style>

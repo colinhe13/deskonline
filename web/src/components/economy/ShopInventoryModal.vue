@@ -7,7 +7,7 @@
       aria-labelledby="shop-modal-title"
     >
       <header class="shop-header">
-        <h2 id="shop-modal-title">商店 / 衣橱</h2>
+        <h2 id="shop-modal-title">商城</h2>
         <slot />
         <button
           type="button"
@@ -15,25 +15,31 @@
           aria-label="关闭商店"
           @click="$emit('close')"
         >
-          关闭
+          ×
         </button>
       </header>
 
       <section class="assets-bar">
-        <div class="assets-total-row">
-          <span class="assets-total-label">总资产</span>
-          <span class="assets-total economy-total">
-            {{ formatChips(economy.summary?.totalAssets ?? 0) }}
-          </span>
-        </div>
-        <p class="assets-breakdown">
-          流动筹码 {{ formatChips(economy.summary?.points ?? 0) }} · 桌上筹码
-          {{ formatChips(economy.summary?.tableChips ?? 0) }} · 物品原价
-          {{ formatChips(economy.summary?.itemsValue ?? 0) }}
-        </p>
-        <p class="assets-note">
-          无损消费：购买装饰品不减少总资产与排行榜名次
-        </p>
+        <details>
+          <summary>
+            可用筹码
+            <strong>{{ formatChips(economy.summary?.points ?? 0) }}</strong>
+          </summary>
+          <div class="assets-total-row">
+            <span class="assets-total-label">总资产</span>
+            <span class="assets-total economy-total">
+              {{ formatChips(economy.summary?.totalAssets ?? 0) }}
+            </span>
+          </div>
+          <p class="assets-breakdown">
+            流动筹码 {{ formatChips(economy.summary?.points ?? 0) }} · 桌上筹码
+            {{ formatChips(economy.summary?.tableChips ?? 0) }} · 物品原价
+            {{ formatChips(economy.summary?.itemsValue ?? 0) }}
+          </p>
+          <p class="assets-note">
+            无损消费：购买装饰品不减少总资产与排行榜名次
+          </p>
+        </details>
         <div v-if="economy.summary?.bailout.eligible" class="bailout-row">
           <button
             type="button"
@@ -106,7 +112,7 @@
           :key="section.slot"
           class="slot-section"
         >
-          <h3 class="slot-title">{{ section.label }}</h3>
+          <h3 v-if="!category" class="slot-title">{{ section.label }}</h3>
           <div class="shop-items">
             <article
               v-for="item in itemsBySlot(section.slot)"
@@ -115,30 +121,38 @@
             >
               <ItemIcon :item-id="item.id" :fallback="item.icon" />
               <div class="item-main">
-                <div class="item-name-row">
-                  <span class="item-name">{{ item.name }}</span>
-                  <span
-                    v-if="ownedCount(item.id) > 0"
-                    class="owned-badge"
-                  >
-                    已持有 ×{{ ownedCount(item.id) }}
-                  </span>
-                </div>
-                <p class="item-desc">{{ item.description }}</p>
+                <details>
+                  <summary class="item-name-row">
+                    <span class="item-name">{{ item.name }}</span>
+                    <span v-if="ownedCount(item.id) > 0" class="owned-badge">
+                      已持有 ×{{ ownedCount(item.id) }}
+                    </span>
+                  </summary>
+                  <p class="item-desc">{{ item.description }}</p>
+                </details>
               </div>
               <div class="item-action">
-                <span class="item-price">¥{{ formatChips(item.price) }}</span>
                 <button
                   type="button"
                   class="buy-btn"
                   :disabled="
                     economy.busy || (economy.summary?.points ?? 0) < item.price
                   "
+                  :aria-label="
+                    ((economy.summary?.points ?? 0) < item.price
+                      ? '筹码不足'
+                      : '购买') +
+                    item.name +
+                    '，' +
+                    formatChips(item.price) +
+                    ' 筹码'
+                  "
                   @click="handleBuy(item.id)"
                 >
+                  <span class="item-price">¥{{ formatChips(item.price) }}</span>
                   {{
                     (economy.summary?.points ?? 0) < item.price
-                      ? "流动筹码不足"
+                      ? "不足"
                       : "购买"
                   }}
                 </button>
@@ -275,7 +289,8 @@ onMounted(() => {
 }
 .shop-modal {
   width: min(94vw, 720px);
-  max-height: 88vh;
+  max-height: 91dvh;
+  overflow: auto;
   display: flex;
   flex-direction: column;
   padding: 1.25rem 1.4rem;
@@ -315,8 +330,10 @@ onMounted(() => {
     border-color var(--dur-fast);
 }
 .close-btn {
-  min-height: 36px;
-  padding: 0.3rem 0.8rem;
+  min-height: 44px;
+  width: 44px;
+  font-size: 26px;
+  border: 0;
 }
 .close-btn:hover,
 .tab-btn:hover,
@@ -326,12 +343,30 @@ onMounted(() => {
   color: var(--text);
   background: var(--bg-1);
 }
+summary {
+  cursor: pointer;
+  color: var(--text-2);
+  padding: 7px 0;
+  font-size: 14px;
+}
+summary strong {
+  color: var(--accent);
+  font-size: 18px;
+  margin-left: 6px;
+}
+summary.item-name-row::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid var(--text-3);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+details[open] summary.item-name-row::after {
+  transform: rotate(225deg);
+}
 .assets-bar {
-  padding: 0.85rem 1rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface-1);
-  margin-bottom: 0.85rem;
+  margin-bottom: 8px;
 }
 .assets-total-row {
   display: flex;
@@ -387,14 +422,17 @@ onMounted(() => {
   margin-bottom: 0.7rem;
 }
 .tab-btn {
-  min-height: 38px;
-  padding: 0.35rem 0.95rem;
+  flex: 1;
+  min-height: 44px;
+  border: none;
+  border-radius: 0;
+  border-bottom: 3px solid var(--border);
+  font-size: 16px;
 }
 .tab-btn.active {
-  background: var(--accent-soft);
   border-color: var(--accent);
   color: var(--accent);
-  font-weight: 600;
+  font-weight: 750;
 }
 .economy-error {
   margin-bottom: 0.6rem;
@@ -403,8 +441,8 @@ onMounted(() => {
 }
 .tab-panel {
   overflow-y: auto;
-  flex: 1;
-  min-height: 0;
+  flex: auto;
+  min-height: 115px;
   padding-right: 0.2rem;
 }
 .slot-section {
@@ -428,14 +466,13 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 0.7rem;
-  padding: 0.6rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface-1);
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border);
 }
-.inv-item.equipped {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+.shop-item .item-icon,
+.inv-item .item-icon {
+  width: clamp(48px, 13vw, 66px);
+  border-radius: 50%;
 }
 .inv-item.pledged {
   opacity: 0.65;
@@ -489,7 +526,7 @@ onMounted(() => {
   gap: 0.25rem;
 }
 .item-price {
-  color: var(--text);
+  color: inherit;
   font-size: var(--fs-xs);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -502,13 +539,18 @@ onMounted(() => {
   font-size: var(--fs-xs);
 }
 .buy-btn {
-  background: var(--btn-solid);
-  color: var(--on-solid);
-  border-color: transparent;
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 0;
+  font-weight: bold;
 }
 .buy-btn:hover:not(:disabled) {
-  background: var(--btn-solid-hover);
-  color: var(--on-solid);
+  background: #ffdf53;
+  color: #102a40;
 }
 .item-actions {
   flex: none;
@@ -528,11 +570,27 @@ button:disabled {
   font-size: var(--fs-sm);
 }
 @media (max-width: 560px) {
+  .modal-overlay {
+    padding: 6px;
+  }
+  .shop-modal {
+    padding: 12px;
+    width: 100%;
+  }
+  .shop-header {
+    margin: 0;
+  }
   .shop-item,
+  .inv-item {
+    gap: 6px;
+  }
   .inv-item {
     flex-wrap: wrap;
   }
-  .item-action,
+  .buy-btn {
+    padding-inline: 10px;
+    gap: 4px;
+  }
   .item-actions {
     align-items: flex-start;
     flex-direction: row;
@@ -549,16 +607,18 @@ button:disabled {
 .categories button {
   white-space: nowrap;
   padding: 7px 9px;
-  background: var(--surface-1);
-  border-radius: 9px;
+  background: none;
+  border-radius: 30px;
   color: var(--text-2);
-  border: 1px solid var(--border);
+  border: 0;
+  min-height: 38px;
   font-size: 13px;
   cursor: pointer;
 }
 .categories button[aria-pressed="true"] {
-  background: var(--btn-solid);
-  color: var(--on-solid);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: bold;
 }
 @media (max-width: 480px) {
   .categories {

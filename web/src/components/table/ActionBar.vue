@@ -1,21 +1,28 @@
 <template>
-  <div class="action-bar" v-if="actions.length > 0" :aria-busy="submitting">
+  <div
+    class="action-bar"
+    v-if="actions.length > 0"
+    :aria-busy="submitting"
+    :class="{ 'is-sizing': sizing }"
+    @keydown.esc.stop="closePanel"
+  >
     <div v-if="showPledgePanel" class="pledge-panel">
       <div class="pledge-header">
-        <span class="pledge-title">选择要押上牌桌的物品（不限数量）</span>
+        <span class="pledge-title">押物 · 可多选</span>
         <button
           type="button"
+          v-if="pledgeableItems.length"
           class="pledge-header-btn btn-open-shop"
           @click="emit('open-shop')"
         >
-          局内买物
+          商店
         </button>
         <button
           type="button"
           class="pledge-header-btn btn-pledge-close"
-          @click="showPledgePanel = false"
+          @click="closePanel"
         >
-          收起
+          返回
         </button>
       </div>
       <div v-if="pledgeableItems.length === 0" class="pledge-empty">
@@ -25,7 +32,7 @@
           class="pledge-header-btn btn-open-shop-empty"
           @click="emit('open-shop')"
         >
-          去商店现买现押
+          去商店
         </button>
       </div>
       <div v-else class="pledge-items">
@@ -38,7 +45,11 @@
           :aria-pressed="selectedItemIds.includes(item.instanceId)"
           @click="togglePledgeItem(item.instanceId)"
         >
-          <span class="pledge-icon">{{ item.icon }}</span>
+          <ItemIcon
+            class="pledge-icon"
+            :item-id="item.itemId"
+            :fallback="item.icon"
+          />
           <span class="pledge-name">{{ item.name }}</span>
           <span class="pledge-where">{{
             item.equipped ? "穿戴中" : "背包中"
@@ -48,9 +59,12 @@
           >
         </button>
       </div>
-      <p class="pledge-preview">{{ pledgePreview }}</p>
+      <p v-if="pledgeableItems.length" class="pledge-preview">
+        {{ pledgePreview }}
+      </p>
       <button
         type="button"
+        v-if="pledgeableItems.length"
         class="action-btn btn-confirm-pledge"
         :disabled="submitting || selectedItemIds.length === 0"
         @click="confirmPledge"
@@ -59,22 +73,38 @@
       </button>
     </div>
 
-    <p
-      v-if="raiseAction && !canConfirmBet"
-      class="turn-status raise-hint invalid"
-      role="alert"
-    >
-      请输入 {{ raiseMin }}–{{ raiseMax }} 之间的整数
-    </p>
-    <p v-else class="turn-status">
-      轮到你了<span v-if="toCall !== null"> · 需跟注 {{ toCall }}</span>
-      <span v-if="submitting" class="submitting-note">
-        · 正在等待服务器确认…</span
+    <div v-if="sizing" class="size-title">
+      <button
+        type="button"
+        class="back-action"
+        :disabled="submitting"
+        @click="closePanel"
       >
-    </p>
-
+        <GameIcon name="back" />返回
+      </button>
+      <p
+        v-if="raiseAction && !canConfirmBet"
+        class="turn-status raise-hint invalid"
+        role="alert"
+      >
+        请输入 {{ raiseMin }}–{{ raiseMax }} 之间的整数
+      </p>
+      <strong v-else>{{
+        submitting ? "提交中…" : raiseAction ? "选择金额" : "确认全下"
+      }}</strong>
+    </div>
+    <div v-if="sizing && !raiseAction && allInAction" class="actions">
+      <button
+        type="button"
+        class="action-btn btn-allin"
+        :disabled="submitting"
+        @click="confirmSizing"
+      >
+        全下 {{ formatChips(allInAction.amount ?? chips) }}
+      </button>
+    </div>
     <div
-      v-if="raiseAction"
+      v-if="sizing && raiseAction"
       class="raise-panel"
       :class="{ 'is-busy': submitting }"
     >
@@ -235,7 +265,7 @@
           :class="{ 'is-allin': isAllIn }"
           :disabled="submitting || !canConfirmBet"
           :aria-label="confirmAriaLabel"
-          @click="confirmBet"
+          @click="confirmSizing"
         >
           <template v-if="canConfirmBet">
             <span>{{ confirmVerb }}</span>
@@ -246,7 +276,10 @@
       </div>
     </div>
 
-    <div class="actions">
+    <div v-if="!sizing && !showPledgePanel" class="actions decision">
+      <p class="turn-status" role="status">
+        {{ submitting ? "提交中…" : "轮到你了" }}
+      </p>
       <button
         v-if="foldAction"
         type="button"
@@ -254,7 +287,7 @@
         :disabled="submitting"
         @click="handleAction(foldAction)"
       >
-        弃牌
+        <GameIcon name="fold" />弃牌
       </button>
       <button
         v-if="callAction"
@@ -263,23 +296,31 @@
         :disabled="submitting"
         @click="handleAction(callAction)"
       >
-        <template v-if="callAction.type === 'check'">过牌</template>
+        <template v-if="callAction.type === 'check'"
+          ><GameIcon name="check" />过牌</template
+        >
         <template v-else
-          >跟注 <span class="commit">({{ callAction.amount }})</span></template
+          >跟注
+          <span class="commit">{{
+            formatChips(callAction.amount ?? 0)
+          }}</span></template
         >
       </button>
       <button
-        v-if="!raiseAction && allInAction"
+        v-if="raiseAction || allInAction"
         type="button"
-        class="action-btn btn-allin"
+        class="action-btn btn-size"
+        :class="{ 'btn-allin': !raiseAction }"
         :disabled="submitting"
-        @click="handleAction(allInAction)"
+        @click="openSizing"
       >
-        全下 <span class="commit">({{ allInAction.amount }})</span>
+        <GameIcon name="raise" />{{
+          raiseAction ? (currentBet > 0 ? "加注" : "下注") : "全下"
+        }}
       </button>
       <button
         type="button"
-        class="action-btn btn-pledge"
+        class="btn-pledge"
         :disabled="submitting"
         @click="togglePledgePanel"
       >
@@ -294,7 +335,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onUnmounted } from "vue";
+import ItemIcon from "../economy/ItemIcon.vue";
+import GameIcon from "../common/GameIcon.vue";
+import { ref, computed, watch, onUnmounted, nextTick } from "vue";
 import { getActivePinia } from "pinia";
 import type { PokerState } from "../../stores/game";
 import { useEconomyStore } from "../../stores/economy";
@@ -358,6 +401,46 @@ try {
 }
 
 const showPledgePanel = ref(false);
+const sizing = ref(false);
+// 金额确认有时与入口落在同一触点，避免一次双击直接发出加注或全下。
+let sizingTap: { x: number; y: number; time: number } | null = null;
+function confirmSizing(event: MouseEvent) {
+  if (!sizing.value || submitting.value) return;
+  if (
+    sizingTap &&
+    event.detail > 0 &&
+    event.timeStamp - sizingTap.time < 320 &&
+    Math.hypot(event.clientX - sizingTap.x, event.clientY - sizingTap.y) < 18
+  )
+    return;
+  if (raiseAction.value) confirmBet();
+  else if (allInAction.value) handleAction(allInAction.value);
+}
+
+async function openSizing(event: MouseEvent) {
+  if (submitting.value) return;
+  const root = (event.currentTarget as HTMLElement).closest(".action-bar");
+  sizingTap =
+    event.detail > 0
+      ? { x: event.clientX, y: event.clientY, time: event.timeStamp }
+      : null;
+  sizing.value = true;
+  await nextTick();
+  root
+    ?.querySelector<HTMLButtonElement>(".back-action")
+    ?.focus({ preventScroll: true });
+}
+async function closePanel(event: Event) {
+  if (submitting.value) return;
+  const root = (event.currentTarget as HTMLElement).closest(".action-bar");
+  const selector = sizing.value ? ".btn-size" : ".btn-pledge";
+  sizing.value = false;
+  showPledgePanel.value = false;
+  await nextTick();
+  root
+    ?.querySelector<HTMLButtonElement>(selector)
+    ?.focus({ preventScroll: true });
+}
 const selectedItemIds = ref<string[]>([]);
 const pledgeableItems = computed(() =>
   (economyStore?.inventory ?? []).filter((item) => item.status === "owned"),
@@ -433,11 +516,17 @@ function togglePledgeItem(instanceId: string) {
   }
 }
 
-function togglePledgePanel() {
+function togglePledgePanel(event: MouseEvent) {
   if (submitting.value) return;
   const opening = !showPledgePanel.value;
   showPledgePanel.value = opening;
   if (!opening) return;
+  const root = (event.currentTarget as HTMLElement).closest(".action-bar");
+  void nextTick(() =>
+    root
+      ?.querySelector<HTMLButtonElement>(".btn-pledge-close")
+      ?.focus({ preventScroll: true }),
+  );
   const auth = (
     pinia as unknown as {
       _s?: Map<string, unknown>;
@@ -593,7 +682,7 @@ function presetCommit(kind: QuickPreset): number {
   }
 }
 
-// 加注选项常驻显示；新一轮行动开始时把金额重置为最小合法加注。
+// 新一轮行动从最小合法加注开始，点开金额面板才显示。
 watch(
   [raiseAction, raiseMin],
   ([action]) => {
@@ -619,12 +708,6 @@ const inputValue = computed(() => {
   const amount = selectedAmount.value;
   return amount === null ? "" : String(amount);
 });
-
-const toCall = computed(() =>
-  callAction.value?.type === "call" && callAction.value.amount != null
-    ? callAction.value.amount
-    : null,
-);
 
 // 本次投入（追加额）与加注后的本街总额，帮助玩家区分“投多少”和“加到多少”。
 const targetTotal = computed(() =>
@@ -729,7 +812,7 @@ function commitAction(type: string, amount?: number) {
 }
 
 function confirmBet() {
-  if (submitting.value || !canConfirmBet.value) return;
+  if (!sizing.value || submitting.value || !canConfirmBet.value) return;
   if (isAllIn.value) {
     commitAction("allin", chips.value);
   } else {
@@ -748,6 +831,8 @@ watch(
   () => props.actions,
   () => {
     resetSubmitting();
+    sizing.value = false;
+    showPledgePanel.value = false;
     selectedItemIds.value = [];
   },
 );
@@ -940,32 +1025,136 @@ onUnmounted(() => {
   opacity: 0.5;
   cursor: not-allowed;
 }
-.btn-fold,
-.btn-call {
-  background: var(--surface-2);
+/* 只有当前步骤的操作可以获得焦点。主行动保持固定顺序。 */
+.action-bar .actions.decision {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-template-rows: auto auto;
+  align-items: center;
+  gap: 2px 10px;
+}
+.action-bar .actions.decision:not(:has(.btn-size)),
+.action-bar .actions.decision:not(:has(.btn-call)),
+.action-bar .actions.decision:not(:has(.btn-fold)) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.decision .turn-status {
+  grid-column: 1/-2;
+  grid-row: 1;
+  justify-self: start;
+  font-weight: 800;
+  font-size: 15px;
   color: var(--text);
-  border: 1px solid var(--border-strong);
 }
-.btn-fold:hover:not(:disabled),
-.btn-call:hover:not(:disabled) {
-  background: var(--bg-1);
+.decision .turn-status::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  background: #00c49d;
+  border-radius: 50%;
+  margin: 0 8px 1px 4px;
 }
-.btn-raise,
-.btn-allin {
-  background: var(--btn-solid);
-  color: var(--on-solid);
+.decision .btn-pledge {
+  grid-row: 1;
+  grid-column: -2/-1;
+  justify-self: end;
+  color: var(--text-2);
+  background: none;
+  font-size: 13px;
+  border: none;
+  font-weight: 650;
+  min-height: 36px;
+  padding: 0 6px;
+  white-space: nowrap;
 }
-.btn-raise:hover:not(:disabled),
-.btn-allin:hover:not(:disabled) {
-  background: var(--btn-solid-hover);
+.decision .btn-pledge:hover,
+.back-action:hover {
+  text-decoration: underline;
 }
-.btn-pledge {
-  background: var(--accent-soft);
-  color: var(--accent);
-  border: 1px solid var(--border-strong);
+.actions .action-btn {
+  text-shadow: none;
+  grid-row: 2;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  font-size: clamp(14px, 1.4vw, 18px);
+  font-weight: 800;
+  min-height: 52px;
+  padding: 6px 10px;
+  line-height: 1.2;
+  white-space: nowrap;
 }
-.btn-pledge:hover:not(:disabled) {
-  background: var(--bg-1);
+.actions .action-btn,
+.raise-control .btn-raise,
+.btn-confirm-pledge {
+  border-radius: 36px;
+  color: #0c2a40;
+  background: #ffdf53;
+  box-shadow:
+    inset 0 -3px #0002,
+    0 3px 8px #03172c20;
+}
+.actions .btn-fold {
+  background: #fff1f0;
+  color: #ae344f;
+}
+.actions .btn-call {
+  background: #62efd6;
+}
+.actions .btn-allin,
+.raise-control .btn-raise.is-allin {
+  background: #ff9064;
+  color: #42192b;
+}
+@media (hover: hover) {
+  .actions .action-btn:hover:not(:disabled),
+  .raise-control .btn-raise:hover:not(:disabled) {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+  }
+}
+.actions .action-btn:active:not(:disabled),
+.raise-control .btn-raise:active:not(:disabled) {
+  transform: scale(0.955);
+}
+.size-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 640px;
+  width: 100%;
+  margin: 0 auto;
+  font-size: 14px;
+  flex: none;
+}
+.back-action {
+  display: flex;
+  align-items: center;
+  border: none;
+  gap: 5px;
+  background: none;
+  color: var(--text);
+  min-height: 36px;
+  font-weight: bold;
+}
+.raise-control .btn-raise {
+  font-size: 13px;
+}
+@media (max-width: 500px), (max-height: 500px) {
+  .actions .action-btn {
+    gap: 4px;
+    min-height: 48px;
+  }
+  .btn-call:has(.commit) {
+    flex-direction: column;
+    gap: 1px;
+  }
+  .decision .btn-pledge {
+    font-size: 12px;
+  }
 }
 .pledge-panel {
   display: flex;
@@ -974,10 +1163,7 @@ onUnmounted(() => {
   width: 100%;
   max-width: 640px;
   margin: 0 auto;
-  padding: 0.55rem 0.65rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface-2);
+  padding: 0 6px;
 }
 .pledge-header {
   display: flex;
@@ -993,10 +1179,10 @@ onUnmounted(() => {
 }
 .pledge-header-btn {
   padding: 0.25rem 0.6rem;
-  min-height: 30px;
-  border: 1px solid var(--border-strong);
+  min-height: 36px;
+  border: none;
   border-radius: var(--radius-pill);
-  background: var(--surface);
+  background: none;
   color: var(--text-2);
   font-size: var(--fs-xs);
   cursor: pointer;
@@ -1013,21 +1199,35 @@ onUnmounted(() => {
   font-size: var(--fs-xs);
   color: var(--text-3);
 }
+.pledge-empty .btn-open-shop-empty {
+  margin-left: auto;
+  background: #62efd6;
+  color: #102a40;
+  font-weight: bold;
+  min-height: 40px;
+  padding-inline: 18px;
+}
+.pledge-item .pledge-icon {
+  width: 32px;
+  border-radius: 50%;
+}
 .pledge-items {
   display: flex;
-  flex-wrap: wrap;
+  overflow-x: auto;
+  flex: none;
   gap: 0.35rem;
   max-height: 140px;
   overflow-y: auto;
 }
 .pledge-item {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 0.25rem;
   padding: 0.3rem 0.5rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background: transparent;
   color: var(--text-2);
   font-size: var(--fs-xs);
   cursor: pointer;

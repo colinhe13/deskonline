@@ -10,7 +10,7 @@
     <p v-if="failed" role="status">当前设备无法预览 3D，仍可保存形象</p>
     <OutfitPreview
       :hero="hero"
-      close-label="返回商店"
+      :close-label="closeLabel"
       @change="preview"
       @close="$emit('close')"
     />
@@ -25,6 +25,9 @@ import { createTable3DScene } from "../../table3d/scene";
 import type { Table3DSceneHandle, Table3DSeat } from "../../table3d/types";
 import OutfitPreview from "../table/three/OutfitPreview.vue";
 
+withDefaults(defineProps<{ closeLabel?: string }>(), {
+  closeLabel: "返回商店",
+});
 defineEmits<{ close: [] }>();
 const auth = useAuthStore(),
   economy = useEconomyStore();

@@ -132,9 +132,7 @@
               ? "已" + verb
               : owned(item.id)
                 ? "已拥有"
-                : (slot === "card_guard" ? "预览 · " : "试穿 · ") +
-                  formatChips(item.price) +
-                  " 筹码"
+                : formatChips(item.price) + " 筹码"
           }}</small>
         </button>
       </div>
@@ -417,20 +415,22 @@ small {
   color: var(--desk-gold, #ffcf74);
 }
 button {
-  background: #26374a;
-  border: 1px solid #ffffff28;
+  background: transparent;
+  border: none;
   color: #fff6e8;
   cursor: pointer;
-  border-radius: 10px;
+  border-radius: 22px;
   min-height: 42px;
   padding: 6px 12px;
   font-size: 13px;
 }
-button:hover {
-  border-color: #ffcf74;
+@media (hover: hover) {
+  button:hover:not(:disabled) {
+    background: #ffffff14;
+  }
 }
-button[aria-pressed="true"] {
-  background: #ffcf74;
+button[aria-pressed="true"]:enabled {
+  background: #69ebd4;
   color: #211b2c;
 }
 button[aria-pressed="true"] small {
@@ -460,7 +460,7 @@ p {
   color: #d5cedf;
 }
 footer {
-  background: #152334;
+  border-top: 1px solid #ffffff26;
   padding: 6px 0;
 }
 .checkout {
@@ -473,8 +473,9 @@ footer {
 footer p {
   width: 100%;
 }
-.apply-outfit {
-  background: #ffcf74;
+.apply-outfit,
+.apply-outfit:hover:not(:disabled) {
+  background: #ffdf53;
   color: #281929;
   font-weight: 700;
   flex: 1;
@@ -498,20 +499,24 @@ button:disabled {
   padding-inline: 3px;
   white-space: nowrap;
 }
-.tabs {
-  background: #0d1929;
-  border-radius: 12px;
-  padding: 3px;
-}
 .tabs button {
-  background: transparent;
-  border: none;
+  border-radius: 0;
   color: #c5d2df;
+  border-bottom: 3px solid #ffffff26;
+  font-size: 15px;
 }
-.tabs button[aria-pressed="true"] {
-  background: #31465b;
-  color: #ffdb93;
+.tabs button[aria-pressed="true"]:enabled {
+  background: none;
+  color: #69ebd4;
+  border-color: currentColor;
   font-weight: bold;
+}
+.options button {
+  border-radius: 14px;
+}
+.options button[aria-pressed="true"]:enabled {
+  color: #69ebd4;
+  background: #69ebd420;
 }
 @media (max-width: 740px) and (orientation: portrait) {
   .fitting {
@@ -582,7 +587,7 @@ button:disabled {
 .swatches i {
   display: grid;
   place-items: center;
-  width: 29px;
+  width: 36px;
   height: 29px;
   border-radius: 50%;
   color: white;
@@ -646,7 +651,8 @@ nav[aria-label="选择装扮部位"] button {
 }
 .item-option .item-icon {
   grid-row: 1 / span 2;
-  width: 38px;
+  width: 46px;
+  border-radius: 50%;
 }
 .item-option small {
   font-variant-numeric: tabular-nums;

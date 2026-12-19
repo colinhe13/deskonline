@@ -336,6 +336,7 @@ describe("默认进入 3D，经典桌可切换并自动兜底", () => {
     const actionBar = wrapper.find(".action-bar");
     expect(actionBar.exists()).toBe(true);
     const actionBarNode = actionBar.element;
+    await wrapper.get(".btn-size").trigger("click");
     const amountInput = wrapper.find(".raise-control input[type='number']");
     await amountInput.setValue("137");
     expect((amountInput.element as HTMLInputElement).value).toBe("137");

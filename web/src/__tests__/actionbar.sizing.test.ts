@@ -42,10 +42,33 @@ async function openPanel(props: {
   pokerState: PokerState;
   myUserId: string;
 }): Promise<ReturnType<typeof mount>> {
-  // 加注选项常驻显示，无需展开操作。
-  return mount(ActionBar, { props });
+  const wrapper = mount(ActionBar, { props });
+  await wrapper.get(".btn-size").trigger("click");
+  return wrapper;
 }
 
+describe("ActionBar confirmation", () => {
+  it("短筹码全下需要独立确认，双击入口和 Esc 返回都不会下注", async () => {
+    const wrapper = mount(ActionBar, {
+      props: {
+        actions: [{ type: "fold" }, { type: "allin", amount: 3 }],
+        pokerState: pokerState({
+          players: [{ userId: "me", chips: 3, bet: 0 }],
+        }),
+        myUserId: "me",
+      },
+    });
+    const tap = { detail: 1, clientX: 201, clientY: 560 };
+    await wrapper.get(".btn-size").trigger("click", tap);
+    await wrapper.get(".btn-allin").trigger("click", { ...tap, detail: 2 });
+    await wrapper.get(".back-action").trigger("keydown", { key: "Escape" });
+    expect(wrapper.emitted("action")).toBeUndefined();
+    await wrapper.get(".btn-size").trigger("click");
+    await wrapper.get(".btn-allin").trigger("click");
+    expect(wrapper.emitted("action")).toEqual([["allin", 3]]);
+    wrapper.unmount();
+  });
+});
 describe("ActionBar preflop sizing tiers", () => {
   it("shows multiplier tiers when facing a preflop raise", async () => {
     const wrapper = await openPanel({
