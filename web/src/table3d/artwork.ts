@@ -216,17 +216,10 @@ export function cardBackTexture() {
   });
 }
 // 用同一套轮廓画角标和牌心，避免手机字体把花色替换成彩色符号。
-function pip(
-  g: Brush,
-  suit: string,
-  x: number,
-  y: number,
-  size: number,
-  height = size,
-) {
+function pip(g: Brush, suit: string, x: number, y: number, size: number) {
   g.save();
   g.translate(x, y);
-  g.scale(size / 100, (y > 224 ? -height : height) / 100);
+  g.scale(size / 100, (y > 224 ? -size : size) / 100);
   g.beginPath();
   if (suit === "diamonds") {
     g.moveTo(0, -53);
@@ -295,7 +288,7 @@ function facePips(g: Brush, { rank, suit }: Table3DCard) {
   }
 }
 
-export function cardFaceTexture(card: Table3DCard, close = false) {
+export function cardFaceTexture(card: Table3DCard) {
   return texture(320, 448, (g) => {
     box(g, 0, 0, 320, 448, 16, "#fffefb");
     box(g, 1, 1, 318, 446, 15, null, "#d3d6d7", 2);
@@ -303,7 +296,7 @@ export function cardFaceTexture(card: Table3DCard, close = false) {
       card.suit === "hearts" || card.suit === "diamonds"
         ? "#ce0928"
         : "#10141b";
-    // 桌面牌平放时纵向会被压扁，适当拉高角码。按字形边界让 10 与单字符等高。
+    // 公共牌和手牌共用相同的角码比例。按字形边界让 10 与单字符等高。
     g.font = "bold 160px Arial, sans-serif";
     g.textAlign = "left";
     g.textBaseline = "alphabetic";
@@ -312,7 +305,7 @@ export function cardFaceTexture(card: Table3DCard, close = false) {
       ink.actualBoundingBoxRight + ink.actualBoundingBoxLeft || ink.width;
     const height =
       ink.actualBoundingBoxAscent + ink.actualBoundingBoxDescent || 116;
-    const h = close ? 109 : 134;
+    const h = 109;
     const w = card.rank === "10" ? 92 : card.rank === "J" ? 68 : 81;
     for (let i = 0; i < 2; i++) {
       g.save();
@@ -324,7 +317,7 @@ export function cardFaceTexture(card: Table3DCard, close = false) {
         ink.actualBoundingBoxAscent || 116,
       );
       g.restore();
-      pip(g, card.suit, 58, h + 72, 80, close ? 80 : 92);
+      pip(g, card.suit, 58, h + 72, 80);
       g.translate(320, 448);
       g.rotate(Math.PI);
     }

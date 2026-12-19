@@ -1030,7 +1030,7 @@ export function createTable3DScene(
       const front = new THREE.Mesh(
         geometry,
         new THREE.MeshBasicMaterial({
-          map: trackRound(cardFaceTexture(card, true)),
+          map: trackRound(cardFaceTexture(card)),
           alphaTest: 0.45,
         }),
       );
