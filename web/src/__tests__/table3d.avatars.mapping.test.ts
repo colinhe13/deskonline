@@ -19,7 +19,7 @@ describe("基础角色只按发型选模型", () => {
     expect(avatarPresetById("nope").id).toBe("generic");
     for (const preset of AVATAR_PRESETS) {
       const url = avatarAssetUrl(preset);
-      expect(url.endsWith(`/table3d/avatars/${preset.file}?v=1.4.0`)).toBe(
+      expect(url.endsWith(`/table3d/avatars/${preset.file}?v=1.5.0`)).toBe(
         true,
       );
     }

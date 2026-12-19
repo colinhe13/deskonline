@@ -139,29 +139,35 @@ function leaveHold(event: PointerEvent) {
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  padding: 12px var(--desk-edge, 12px);
+  padding: 7px var(--desk-edge, 12px);
 }
 .hud-group {
-  text-shadow: 0 1px 3px #04172c;
+  background: var(--club-paper);
+  box-shadow: var(--club-shadow);
+  color: var(--club-navy);
+  text-shadow: none;
 }
 .hud-group,
 .hud-peek {
   display: flex;
   align-items: center;
   pointer-events: auto;
+  transition:
+    background-color 0.14s,
+    box-shadow 0.14s;
   border-radius: 28px;
 }
 .room-tools {
   margin-left: auto;
 }
 .room-tools > :not(:first-child) {
-  border-left: 1px solid #ffffff24;
+  border-left: 1px solid #0d476722;
 }
 .hud-btn,
 .hud-group :deep(.roster-trigger) {
   text-shadow: inherit;
   cursor: pointer;
-  color: #fff6e8;
+  color: var(--club-navy);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -171,10 +177,10 @@ function leaveHold(event: PointerEvent) {
   border: 0;
   padding: 0 13px;
   background: transparent;
-  border-radius: 12px;
+  border-radius: 28px;
   font-size: 13px;
   white-space: nowrap;
-  font-weight: 550;
+  font-weight: 800;
 }
 .hud-btn svg,
 .hud-group :deep(svg) {
@@ -189,8 +195,8 @@ function leaveHold(event: PointerEvent) {
 .hud-group button:hover,
 .hud-group :deep(button[aria-expanded="true"]),
 .hud-overview[aria-pressed="true"] {
-  color: #81f2d7;
-  background: #ffffff14;
+  color: #10334e;
+  background: var(--club-mint);
 }
 .hud-btn:disabled {
   color: #b6acbd;
@@ -228,13 +234,13 @@ function leaveHold(event: PointerEvent) {
   background: var(--desk-panel, #162942);
 }
 .hud-peek:not(:disabled) {
-  background: #f4fffd;
+  background: var(--club-paper);
   color: #102a40;
   font-weight: 750;
-  box-shadow: 0 3px 0 #8aafba;
+  box-shadow: var(--club-shadow);
 }
 .hud-peek.is-active:not(:disabled) {
-  background: #85ecd5;
+  background: var(--club-mint);
   box-shadow: 0 2px 0 #277f70;
 }
 @container desk (width < 860px) {

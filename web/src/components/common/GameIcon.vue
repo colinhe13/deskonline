@@ -21,6 +21,9 @@ const icons = {
   micOff:
     "M3 3l18 18M9 5a3 3 0 0 1 6 1v5m-6-2v3a3 3 0 0 0 4 3m-8-3a7 7 0 0 0 10 6m-3 1v3",
 
+  cards:
+    "M8 20l-3 1L1 6l9-3 1 3 M12 5h9a1 1 0 0 1 1 1v15H11V6a1 1 0 0 1 1-1zm4.5 5-2 3 2 3 2-3z",
+  history: "M3 12a9 9 0 1 1 3 6M3 6v6h6m3-5v5l4 2",
   play: "M8 4l12 8-12 8z",
   shop: "M4 8h16l1 13H3L4 8Z M8 10V7a4 4 0 0 1 8 0v3",
   trophy:

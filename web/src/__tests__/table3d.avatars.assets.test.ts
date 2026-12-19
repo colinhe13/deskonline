@@ -217,7 +217,7 @@ describe("B2 资产结构：四个 GLB 头合法且 manifest 字段完整", () =
         triangles: number;
       }[];
     };
-    expect(manifest.version).toBe("1.4.0");
+    expect(manifest.version).toBe("1.5.0");
     expect(manifest.generator).toContain("build-avatars.mjs");
     expect(manifest.source).toContain("本地原创");
     expect(manifest.license).toContain("原创");
@@ -239,7 +239,7 @@ describe("B2 资产结构：四个 GLB 头合法且 manifest 字段完整", () =
     }
     expect(manifest.presets.map((p) => p.id)).toEqual([...FILES]);
     for (const preset of manifest.presets) {
-      expect(preset.version).toBe("1.4.0");
+      expect(preset.version).toBe("1.5.0");
       expect(preset.source).toContain("本地原创");
       expect(preset.license).toContain("原创");
       expect(preset.attachmentPoints).toEqual(manifest.attachmentPoints);

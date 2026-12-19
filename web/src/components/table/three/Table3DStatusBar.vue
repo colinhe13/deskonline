@@ -10,7 +10,7 @@
         <dd class="t3d-status-value">{{ blindText }}</dd>
       </div>
       <div class="t3d-status-item t3d-status-pot">
-        <dt class="t3d-status-label">底池</dt>
+        <dt class="t3d-status-label"><GameIcon name="chips" />底池</dt>
         <dd class="t3d-status-value">{{ potText }}</dd>
       </div>
     </dl>
@@ -19,6 +19,7 @@
 </template>
 
 <script setup lang="ts">
+import GameIcon from "../../common/GameIcon.vue";
 import { computed } from "vue";
 import { formatBlinds, formatPot, phaseLabel } from "../../../table3d/status";
 
@@ -87,7 +88,10 @@ dl {
   border-left: 1px solid rgba(255, 255, 255, 0.14);
 }
 .t3d-status-label {
-  color: #a9b4c9;
+  color: #c9e9f4;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   letter-spacing: 0.06em;
 }
 .t3d-status-value {
@@ -95,11 +99,13 @@ dl {
   color: #f7f3ea;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  font-family:
-    ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-family: inherit;
+  letter-spacing: 0.01em;
 }
 .t3d-status-pot .t3d-status-value {
-  color: #ffcf74;
+  color: #ffe674;
+  font-size: 1.24em;
+  font-weight: 900;
 }
 @media (max-width: 768px) {
   .table-3d-status {

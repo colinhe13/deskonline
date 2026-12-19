@@ -1,10 +1,15 @@
 /* 仅在场景就绪后启用全幅布局。回退时保留原操作栏与经典桌的尺寸和主题。 */
 .table-page:has(.table-3d.is-ready) {
   height: 100dvh;
-  background: #171526;
+  --club-navy: #102f4a;
+  --club-mint: #65efd3;
+  --club-teal: #006d69;
+  --club-paper: #faffff;
+  --club-shadow: 0 3px 0 #0e415e42, 0 5px 15px #05234720;
+  background: #0e3451;
   --dock: 14px;
   --desk-edge: clamp(12px, 1.6vw, 28px);
-  --desk-panel: #102a40f5;
+  --desk-panel: #10324ef7;
   --desk-line: #ffffff2e;
   --desk-gold: #ffdf59;
   --desk-ink: #fff6e8;
@@ -37,13 +42,19 @@
 .table-page:has(.table-3d.is-ready) .table-header {
   flex: none;
   padding: 4px var(--desk-edge);
-  color: white;
-  background: #102a40;
+  color: var(--club-navy);
+  background: linear-gradient(
+    115deg,
+    #d1fbf4 15%,
+    #e6fffa 15% 16%,
+    var(--club-paper) 16%
+  );
+  box-shadow: 0 2px #1a779527;
   border: 0;
 }
 .table-page:has(.table-3d.is-ready) :is(.start-hint, .nonhost-waiting-hint) {
-  background: #102a40;
-  color: #cde6ef;
+  background: #dffbf6;
+  color: var(--club-teal);
   border: 0;
   padding-block: 2px;
 }
@@ -51,18 +62,18 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  color: #b5d5d9;
+  color: var(--club-navy);
 }
 .table-page:has(.table-3d.is-ready) .room-no::before {
   content: "♠  DeskOnline";
-  color: #65f7d8;
+  color: var(--club-teal);
   font:
     italic 950 20px/1.4 Arial,
     sans-serif;
   letter-spacing: -0.05em;
 }
 .table-page:has(.table-3d.is-ready) .table-header button:not(.start-btn) {
-  color: white;
+  color: var(--club-navy);
   background: none;
   box-shadow: none;
   border: 0;
@@ -75,8 +86,8 @@
 .table-page:has(.table-3d.is-ready)
   .table-header
   button:hover:not(:disabled, .start-btn) {
-  color: #65f7d8;
-  background: #ffffff12;
+  color: var(--club-teal);
+  background: #bcf8eb;
 }
 @media (max-width: 570px) {
   .table-page:has(.table-3d.is-ready) .room-no::before {
@@ -101,8 +112,10 @@
 }
 .table-page:has(.table-3d.is-ready) .chat-toggle {
   border: none;
-  background: transparent;
-  box-shadow: none;
+  color: var(--club-navy);
+  background: var(--club-paper);
+  box-shadow: var(--club-shadow);
+  font-weight: 800;
   right: var(--desk-edge);
   border-radius: 28px;
 }
@@ -116,8 +129,30 @@
   border-color: var(--desk-line);
   box-shadow: 0 -8px 30px #100b2330;
 }
+/* 金额选择与押物共用浅色操作面板；只有直接决策时才露出桌沿。 */
+.table-page:has(.table-3d.is-ready.in-hand) .action-bar:not(:has(.decision)) {
+  --text: var(--club-navy);
+  --text-2: #19435a;
+  --text-3: #3e6076;
+  --surface-2: #e0f5f3;
+  --surface-sunken: #c5dfdf;
+  --bg-1: #bcf8eb;
+  --accent: var(--club-teal);
+  --accent-soft: #d0fcf3;
+  --border-strong: #80c4be;
+  --border: #cae3e2;
+  --btn-solid: var(--club-mint);
+  --on-solid: var(--club-navy);
+  background: var(--club-paper);
+  color: var(--club-navy);
+  border: 0;
+  box-shadow: var(--club-shadow);
+  border-radius: 24px;
+}
 .table-page:has(.table-3d.is-ready) .action-bar .btn-preset {
-  border-radius: 9px;
+  border-radius: 16px;
+  font-weight: 750;
+  border: 0;
   flex: 1 0 auto;
   padding: 5px 8px;
 }
@@ -146,8 +181,8 @@
 .table-page:has(.table-3d.is-ready)
   .raise-control
   input[type="range"]::-webkit-slider-thumb {
-  background: #ffcf74;
-  box-shadow: 0 0 0 4px #ffcf741c;
+  background: var(--club-teal);
+  box-shadow: 0 0 0 4px #00887626;
 }
 .table-page:has(.table-3d.is-ready)
   .action-bar:has(.pledge-panel)
@@ -165,41 +200,45 @@
   display: contents;
 }
 .table-3d.is-ready .table-3d-status {
-  inset: 12px 0 auto;
+  inset: 6px 0 auto;
   margin: 0 auto;
   align-items: center;
   justify-content: center;
   min-height: 42px;
   width: fit-content;
   padding: 7px 17px;
-  border-radius: 14px;
-  background: none;
+  border-radius: 28px;
+  background: var(--club-navy);
   border: 0;
-  box-shadow: none;
+  box-shadow: var(--club-shadow);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  text-shadow: 0 1px 4px #061826;
+  text-shadow: none;
 }
 .table-3d.is-ready .t3d-status-phase dt {
   display: none;
 }
 .table-3d.is-ready .t3d-status-phase dd {
-  color: #81f2d7;
+  color: var(--club-mint);
+  font-weight: 900;
+}
+.table-3d.is-ready .table-3d-status .t3d-status-item {
+  align-items: center;
+}
+.table-3d.is-ready .t3d-status-pot svg {
+  color: var(--desk-gold);
+}
+@container desk (width < 860px) or (height < 420px) {
+  .table-3d.is-ready .t3d-status-pot svg {
+    display: none;
+  }
 }
 .table-3d.is-ready::after {
   content: "";
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background:
-    linear-gradient(
-      #102a40,
-      #102a40e8 32px,
-      transparent 59px,
-      transparent 69%,
-      #0a1b30f5
-    ),
-    radial-gradient(ellipse, transparent 56%, #150c2629);
+  background: linear-gradient(transparent 66%, #07264159 79%, #092743f5);
 }
 .table-3d :is(.hero-info, .desk-info, .roster-trigger, .roster) {
   color: var(--desk-ink, #fff6e8);
@@ -207,10 +246,11 @@
   font-variant-numeric: tabular-nums;
 }
 .table-3d :is(.desk-info button, .roster) {
-  border-radius: 14px;
-  background: var(--desk-panel);
-  border: 1px solid #ffffff35;
-  box-shadow: 0 6px 16px #0c09211c;
+  border-radius: 24px;
+  background: var(--club-paper);
+  color: var(--club-navy);
+  border: 0;
+  box-shadow: var(--club-shadow);
 }
 .table-3d .hero-info,
 .table-3d .desk-info {
@@ -228,16 +268,30 @@
 }
 .table-3d .hero-info small {
   display: block;
-  color: #ccc6df;
+  color: #d7f4f6;
   font-size: 12px;
 }
 .table-3d .hero-info strong {
   font-size: 20px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 900;
 }
+.table-3d .hero-info strong svg {
+  width: 1.1em;
+  height: 1.1em;
+  color: var(--club-mint);
+}
+.table-3d .hero-bet {
+  color: var(--desk-gold);
+  font-weight: 800;
+}
+
 .table-3d .dealer {
   border-radius: 50%;
-  color: #19182b;
-  background: #ffcf74;
+  color: var(--club-navy);
+  background: var(--desk-gold);
   font-weight: 800;
   width: 32px;
   text-align: center;
@@ -251,7 +305,6 @@
 .table-3d .desk-info button {
   min-height: 42px;
   padding: 0 13px;
-  color: #fff6e8;
   pointer-events: auto;
   cursor: pointer;
   white-space: nowrap;
@@ -260,7 +313,8 @@
   max-width: 200px;
   text-overflow: ellipsis;
   overflow: hidden;
-  color: #74efd1;
+  color: var(--club-teal);
+  font-weight: 800;
 }
 .table-3d .mini-board {
   display: flex;
@@ -298,18 +352,21 @@
   transform: rotate(135deg);
 }
 .table-3d .mini-board span {
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.02;
   padding: 0 4px;
   min-width: 30px;
   height: 41px;
-  color: #141221;
-  background: #fff9e9;
+  color: var(--club-navy);
+  background: white;
   border-radius: 5px;
   font-weight: 800;
 }
 .table-3d .mini-board span.red {
-  color: #bd1633;
+  color: #d31842;
 }
 .table-3d .pledge-detail {
   position: absolute;
@@ -322,16 +379,16 @@
   align-items: center;
   gap: 3px 12px;
   padding: 9px 14px;
-  border-radius: 13px;
-  background: #152334f7;
-  color: #fff6e8;
+  border-radius: 20px;
+  background: var(--club-paper);
+  color: var(--club-navy);
   z-index: 32;
   border: 1px solid #ffcf74;
   cursor: pointer;
   font-size: 13px;
 }
 .pledge-detail strong {
-  color: #ffcf74;
+  color: var(--club-teal);
   font-size: 16px;
 }
 .pledge-detail b {
@@ -363,7 +420,32 @@
   align-items: center;
   gap: 8px;
   padding: 6px;
-  border-bottom: 1px solid #ffffff20;
+  border-bottom: 1px solid #113b521c;
+}
+.table-3d .roster header {
+  font-weight: 850;
+  font-size: 16px;
+  justify-content: start;
+  background: var(--club-paper);
+  position: sticky;
+  top: -8px;
+}
+.table-3d .roster header button {
+  margin-left: auto;
+}
+.table-3d .roster header svg,
+.table-3d .roster header button,
+.table-3d .seat-row button + button {
+  color: var(--club-teal);
+  font-weight: 750;
+}
+.table-3d .roster > button {
+  font-weight: 750;
+  padding-inline: 14px;
+  color: var(--club-teal);
+  border-radius: 24px;
+  background: #e3faf5;
+  margin: 8px 8px 8px 0;
 }
 .table-3d .seat-row button:first-child {
   flex: 1;
@@ -375,14 +457,16 @@
   overflow-wrap: anywhere;
 }
 .table-3d .seat-row small {
-  color: #ffcf74;
+  color: var(--club-teal);
 }
 .table-3d .roster button:disabled {
   cursor: default;
 }
 .table-3d .seat-row.acting,
 .table-3d .roster button:hover:not(:disabled) {
-  color: #74efd1;
+  color: var(--club-teal);
+  background: #dcfbf4;
+  border-radius: 14px;
 }
 @media (max-width: 768px) {
   .table-page:has(.table-3d.is-ready) .room-no::before {
@@ -431,7 +515,7 @@
 @container desk (width >= 940px) and (height >= 420px) {
   .table-3d.is-ready .table-readout {
     position: absolute;
-    top: 12px;
+    top: 6px;
     left: 50%;
     transform: translateX(-50%);
     display: flex;
@@ -658,8 +742,8 @@
   max-height: min(25dvh, 166px);
   overflow: auto;
   justify-content: flex-start;
-  border: 1px solid #ffce70aa;
-  background: linear-gradient(120deg, #402b26, #211d32 65%);
+  border: 0;
+  background: linear-gradient(112deg, #ffe066 12px, #116169 13px, #12344e 66%);
   box-shadow: 0 6px 24px #17111e70;
   padding: 5px 44px 5px 10px;
   border-radius: 14px;
@@ -687,7 +771,7 @@
   overflow-wrap: anywhere;
 }
 .table-page:has(.table-3d.is-ready) .winner-amount {
-  color: #ffd176;
+  color: #ffe665;
   font-size: 19px;
   font-weight: 800;
 }
@@ -931,15 +1015,15 @@
   align-items: center;
   min-height: 34px;
   padding-inline: 8px;
-  color: #fff6e8;
-  font-size: 13px;
-  border-top: 1px solid #ffffff16;
+  color: var(--club-navy);
+  font-size: 14px;
+  border-top: 1px solid #14364b18;
 }
 .table-3d .action-entry small {
-  color: #c1cde0;
+  color: #4a687a;
 }
 .table-3d .action-entry span {
-  color: var(--desk-gold);
+  color: var(--club-teal);
   font-weight: 700;
 }
 .table-3d .action-entry b {
@@ -957,6 +1041,8 @@
     --dock: max(9px, env(safe-area-inset-bottom, 0px));
     --controls: calc(52px + var(--dock));
     --turn-space: 180px;
+    /* 固定快捷入口与金额面板的间距，对局状态切换不改变画布高度。 */
+    --shortcut-bottom: calc(var(--controls) + 146px);
 
     height: 100svh;
     height: min(100dvh, var(--visible-height, 100dvh));
@@ -980,12 +1066,15 @@
   .table-page:has(.table-3d.is-ready.in-hand) .action-bar {
     position: absolute;
     bottom: var(--controls);
-    max-height: var(--turn-space);
+    max-height: calc(var(--shortcut-bottom) - var(--controls) - 6px);
     background: var(--desk-panel);
     padding: 5px 8px;
     gap: 4px;
   }
-  .table-page:has(.table-3d.is-ready.in-hand) .action-bar .turn-status {
+  .table-page:has(.table-3d.is-ready.in-hand)
+    .action-bar
+    .decision
+    .turn-status {
     line-height: 18px;
     font-size: 13px;
     font-weight: 700;
@@ -999,9 +1088,8 @@
     font-size: 12px;
   }
   .table-page:has(.table-3d.is-ready.in-hand) .action-bar .btn-preset.selected {
-    background: #ffcf7426;
-    border-color: #ffcf74;
-    color: #ffdb95;
+    background: var(--club-mint);
+    color: var(--club-navy);
     font-weight: 700;
   }
   .table-page:has(.table-3d.is-ready.in-hand) .action-bar .presets {
@@ -1066,7 +1154,7 @@
       .hud-reset span,
       .hud-classic span,
       .hud-overview svg,
-      .roster-trigger svg
+      .roster-trigger span
     ) {
     display: none;
   }
@@ -1115,10 +1203,13 @@
     transform: none;
     align-items: center;
     gap: 3px;
-    bottom: calc(var(--controls) + var(--turn-space) + 4px);
+    bottom: var(
+      --shortcut-bottom,
+      calc(var(--controls) + var(--turn-space) + 4px)
+    );
   }
   .table-3d.is-ready.in-hand .mini-board span {
-    width: clamp(26px, calc((100vw - 192px) / 5), 44px);
+    width: clamp(23px, calc((100vw - 208px) / 5), 40px);
     min-width: 0;
     font-size: clamp(14px, 4.1vw, 18px);
     padding: 0;
@@ -1139,11 +1230,6 @@
   .table-3d.is-ready .roster {
     top: 50px;
     max-height: calc(100% - 124px);
-  }
-  .table-3d .roster header {
-    position: sticky;
-    top: -8px;
-    background: #142334;
   }
 }
 @media (orientation: portrait) and (max-width: 369px) {
@@ -1172,7 +1258,8 @@
   bottom: var(--dock);
   right: calc(var(--desk-edge) + 98px);
   border-radius: 34px;
-  background: #102a40e8;
+  background: var(--club-paper);
+  box-shadow: var(--club-shadow);
 }
 .desk-shortcuts button {
   display: flex;
@@ -1182,7 +1269,7 @@
   min-height: 44px;
   border: 0;
   background: none;
-  color: white;
+  color: var(--club-navy);
   border-radius: 24px;
   padding: 0 12px;
   font-size: 14px;
@@ -1193,7 +1280,7 @@
   color: #102b30;
 }
 .desk-shortcuts .wardrobe-btn {
-  color: #9df5e2;
+  color: var(--club-teal);
 }
 .desk-shortcuts button:disabled {
   display: none;
@@ -1209,7 +1296,7 @@
 }
 .table-3d .history-empty {
   padding: 18px;
-  color: #c4cde1;
+  color: #4a687a;
   text-align: center;
 }
 .table-3d.is-ready .roster {
@@ -1269,7 +1356,10 @@
     position: absolute;
   }
   .table-3d.is-ready.in-hand .desk-shortcuts {
-    bottom: calc(var(--controls) + var(--turn-space) + 4px);
+    bottom: var(
+      --shortcut-bottom,
+      calc(var(--controls) + var(--turn-space) + 4px)
+    );
     right: 8px;
     gap: 4px;
   }
@@ -1352,8 +1442,25 @@
 
 /* 平时把决策放在桌沿的暗部，输入金额或选择押物时才使用实色背景。 */
 @media (min-height: 501px), (max-width: 559px) {
+  .table-page:has(.table-3d.is-ready.in-hand)
+    .action-bar
+    .decision
+    .btn-pledge {
+    padding: 0 12px;
+    min-height: 32px;
+    color: #fff;
+    background: #0d304eee;
+    border-radius: 28px;
+    text-decoration: none;
+  }
+  .table-page:has(.table-3d.is-ready.in-hand) .decision .turn-status {
+    padding: 5px 12px 5px 6px;
+    border-radius: 0 20px 20px 0;
+    background: linear-gradient(110deg, #082a46ec, #10324eb0);
+    color: #94ffe9;
+  }
   .table-page:has(.table-3d.is-ready.in-hand) .action-bar:has(.decision) {
-    background: linear-gradient(transparent, #0a1d3280 30%, transparent);
+    background: linear-gradient(transparent, #07234170 30%, transparent);
     text-shadow: 0 1px 4px #001426;
     border: 0;
     box-shadow: none;
@@ -1363,5 +1470,59 @@
 .table-3d.is-ready .mini-board:not(.expanded) {
   border: 0;
   border-radius: 28px;
-  background: #102a40dc;
+  background: var(--club-paper);
+  color: var(--club-navy);
+  box-shadow: var(--club-shadow);
+}
+
+.table-page:has(.table-3d.is-ready) .action-bar .decision .action-btn {
+  border: 0;
+  border-radius: 16px;
+  box-shadow:
+    inset 0 -4px #0c294d22,
+    0 3px 6px #04223844;
+  background-image: linear-gradient(
+    115deg,
+    #fff3 12%,
+    transparent 12% 14%,
+    #fff2 14% 16%,
+    transparent 16%
+  );
+}
+@media (min-height: 501px), (max-width: 559px) {
+  .table-page:has(.table-3d.is-ready) .action-bar .decision .btn-fold {
+    border-radius: 30px 16px 16px 30px;
+  }
+  .table-page:has(.table-3d.is-ready) .action-bar .decision .btn-size {
+    border-radius: 16px 30px 30px 16px;
+  }
+}
+.table-3d.is-ready button:focus-visible,
+.table-page:has(.table-3d.is-ready) .action-bar button:focus-visible {
+  outline: 3px solid #08c6b1;
+  outline-offset: 1px;
+}
+.table-3d.is-ready
+  :is(.desk-shortcuts button, .hud-btn, .roster-trigger, .mini-board):active {
+  scale: 0.97;
+}
+@media (hover: hover) {
+  .table-3d.is-ready .desk-shortcuts button:hover,
+  .table-3d.is-ready .mini-board:not(.expanded):hover,
+  .table-page:has(.table-3d.is-ready) .chat-toggle:hover {
+    background: var(--club-mint);
+  }
+}
+@media (max-height: 500px) and (min-width: 560px) {
+  .table-page:has(.table-3d.is-ready.in-hand) .action-bar:not(:has(.decision)) {
+    border-radius: 0;
+  }
+  .table-3d.is-ready.in-hand .mini-board:not(.expanded) {
+    border-radius: 0;
+  }
+  .table-3d.is-ready.in-hand .mini-board.expanded span {
+    min-width: 0;
+    flex: 0 1 44px;
+    font-size: clamp(15px, 4.8dvh, 19px);
+  }
 }

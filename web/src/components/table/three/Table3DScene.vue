@@ -50,7 +50,7 @@
               d="M2 20v-2a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v2M16 5a3 3 0 0 1 0 6m2 3q4 1 4 6"
             />
           </svg>
-          座位 {{ occupied }}/{{ model.maxPlayers }}
+          <span>座位</span> {{ occupied }}/{{ model.maxPlayers }}
         </button>
       </Table3DToolbar>
       <section
@@ -60,7 +60,9 @@
         :aria-label="historyOpen ? '本手行动' : '全桌座位'"
       >
         <header>
-          {{ historyOpen ? "本手行动" : "座位与装备" }}
+          <GameIcon :name="historyOpen ? 'history' : 'users'" />{{
+            historyOpen ? "本手行动" : "座位与装备"
+          }}
           <button type="button" @click="listing = false">关闭</button>
         </header>
         <template v-if="historyOpen">
@@ -127,6 +129,14 @@
                         : ""
                 }}</span
               >
+              <small v-if="seat.isDealer">庄家</small>
+              <small v-if="seat.isSmallBlind">小盲</small>
+              <small v-if="seat.isBigBlind">大盲</small>
+              <small v-if="seat.pendingLeave">待离场</small>
+              <small v-else-if="seat.autoManaged">托管</small>
+              <small v-else-if="seat.connected === false && seat.userId"
+                >离线</small
+              >
               <small v-if="seat.bet">已下 {{ formatChips(seat.bet) }}</small>
               <small v-if="seat.equippedItems?.length">{{
                 seat.equippedItems
@@ -180,9 +190,7 @@
           :aria-expanded="historyOpen && listing"
           @click="showHistory"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 12a9 9 0 1 1 3 6M3 6v6h6m3-5v5l4 2" /></svg
-          >记录
+          <GameIcon name="history" />记录
         </button>
         <button
           type="button"
@@ -190,18 +198,16 @@
           :disabled="hero.isCurrent"
           @click="openPreview"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              d="m8 3-6 4 3 5 2-1v10h10V11l2 1 3-5-6-4a4 4 0 0 1-8 0Z"
-            /></svg
-          >装扮
+          <GameIcon name="wardrobe" />装扮
         </button>
       </nav>
       <div v-if="ready" class="hero-info">
         <span v-if="hero?.isDealer" class="dealer">D</span>
         <div>
           <small>{{ hero ? "我的筹码" : "观战中" }}</small
-          ><strong v-if="hero">{{ formatChips(hero.chips) }}</strong>
+          ><strong v-if="hero"
+            ><GameIcon name="chips" />{{ formatChips(hero.chips) }}</strong
+          >
         </div>
         <span v-if="hero?.bet" class="hero-bet"
           >本轮 {{ formatChips(hero.bet) }}</span
@@ -263,10 +269,11 @@
               v-for="card in model.communityCards"
               :key="card.rank + card.suit"
               :class="{ red: ['hearts', 'diamonds'].includes(card.suit) }"
-              >{{ card.rank }}{{ SUIT_SYMBOLS[card.suit] }}</span
+              ><b>{{ card.rank }}</b
+              ><b>{{ SUIT_SYMBOLS[card.suit] }}</b></span
             >
           </template>
-          <template v-else>公共牌</template>
+          <template v-else><GameIcon name="cards" />公共牌</template>
         </button>
       </div>
     </template>
@@ -277,6 +284,7 @@
 </template>
 
 <script setup lang="ts">
+import GameIcon from "../../common/GameIcon.vue";
 import type { ItemSlot } from "../../../stores/economy";
 import { SUIT_SYMBOLS } from "../../../utils/cards";
 import { formatChips } from "../../../utils/format";

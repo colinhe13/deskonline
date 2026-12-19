@@ -63,66 +63,101 @@ function noise() {
 }
 export function skylineTexture() {
   const rnd = noise();
+  // 远景烘在同一圆柱上。低对比的海湾和天际线给前景名签与发型留出轮廓。
   return texture(4096, 1024, (g, w, h) => {
-    const grad = g.createLinearGradient(0, 0, 0, 870);
-    ["#161333", "#483678", "#b55a98", "#ff9965", "#fcbb79"].forEach((s, i) =>
-      grad.addColorStop([0, 0.4, 0.64, 0.84, 1][i], s),
-    );
-    g.fillStyle = grad;
+    const sky = g.createLinearGradient(0, 240, 0, 765);
+    sky.addColorStop(0, "#258ee3");
+    sky.addColorStop(0.68, "#77d7fb");
+    sky.addColorStop(1, "#fff7cf");
+    g.fillStyle = sky;
     g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 500; i++) {
-      g.fillStyle = "#ffebe78a";
-      g.fillRect(rnd() * w, rnd() * 600, rnd() * 3, 2);
-    }
-    for (let i = 0; i < 110; i++) {
-      g.fillStyle = "#ff998414";
+    for (let i = 0; i < 34; i++) {
+      const x = rnd() * w,
+        y = 345 + rnd() * 305,
+        size = 30 + 75 * rnd();
+      g.fillStyle = "#ffffffab";
       g.beginPath();
-      g.ellipse(
-        rnd() * w,
-        440 + 310 * rnd(),
-        rnd() * 220,
-        2 + 10 * rnd(),
-        0,
-        0,
-        7,
-      );
+      for (const [k, r] of [
+        [-0.72, 0.23],
+        [-0.28, 0.48],
+        [0.25, 0.32],
+        [0.66, 0.18],
+      ]) {
+        g.moveTo(x + k * size, y);
+        g.arc(x + k * size, y, r * size, Math.PI, 2 * Math.PI);
+      }
       g.fill();
     }
-    const sun = g.createRadialGradient(1660, 662, 40, 1660, 662, 320);
-    sun.addColorStop(0, "#fff9b7");
-    sun.addColorStop(0.12, "#ff9654cc");
-    sun.addColorStop(1, "#ff786000");
-    g.fillStyle = sun;
-    g.fillRect(0, 0, w, h);
-    g.fillStyle = "#ffedb0";
+    g.fillStyle = "#fffbc7";
     g.beginPath();
-    g.arc(1660, 662, 62, 0, 7);
+    g.arc(1660, 570, 42, 0, Math.PI * 2);
     g.fill();
-    for (let j = 0; j < 4; j++)
-      for (let x = 0; x < w;) {
-        const ww = 24 + rnd() * 92,
-          y = 750 + j * 80 - rnd() * (145 + j * 42);
-        g.fillStyle = ["#a65980", "#70436e", "#3c3059", "#211e41"][j];
-        g.fillRect(x, y, ww, h);
-        g.fillRect(x + ww * 0.2, y - 14, ww * 0.6, 17);
-        if (rnd() < 0.42) g.fillRect(x + ww * 0.3, y - 70, 3, 66);
-        for (let k = y + 10; k < h; k += 14)
-          for (let l = x + 5; l < x + ww - 8; l += 11)
-            if (rnd() < 0.43) {
-              g.fillStyle = rnd() < 0.5 ? "#ffba7ca8" : "#ffede47a";
-              g.fillRect(l, k, 5, 6);
-            }
-        x += ww + 3 + rnd() * 23;
+    for (let j = 0; j < 2; j++) {
+      g.beginPath();
+      g.moveTo(0, 790);
+      for (let x = 0; x <= w; x += 4) {
+        const a = (x / w) * Math.PI * 2;
+        g.lineTo(
+          x,
+          692 +
+            j * 34 +
+            22 * Math.sin(8 * a + 2 * j) +
+            16 * Math.cos(15 * a) +
+            8 * Math.sin(32 * a - j),
+        );
       }
+      g.lineTo(w, 790);
+      g.fillStyle = j ? "#80c9d0" : "#b0dfe3";
+      g.fill();
+    }
+    // 分组的玻璃楼群与开阔水面交替，而非每个座位后都立一栋楼。
+    for (let x = 0; x < w;) {
+      const height = 35 + rnd() * 132,
+        y = 772 - height,
+        b = 24 + rnd() * 44;
+      box(g, x, y, b, height, 7, "#e4f7f7");
+      g.fillStyle = "#78bacc";
+      g.fillRect(x + b * 0.52, y + 5, b * 0.45, height - 5);
+      g.fillStyle = "#a3dae4";
+      g.fillRect(x + 3, y + 5, b * 0.49, height - 5);
+      g.fillStyle = "#ffffff89";
+      for (let yy = y + 12; yy < 760; yy += 10) g.fillRect(x, yy, b, 2);
+      x += b + 3 + (rnd() < 0.24 ? rnd() * 350 : 0);
+    }
+    const sea = g.createLinearGradient(0, 764, 0, h);
+    sea.addColorStop(0, "#4db7d7");
+    sea.addColorStop(1, "#007eae");
+    g.fillStyle = sea;
+    g.fillRect(0, 764, w, h - 764);
+    for (let i = 0; i < 520; i++) {
+      g.fillStyle = i % 2 ? "#ffffff77" : "#7cece793";
+      g.fillRect(rnd() * w, 764 + rnd() * 225, 4 + 38 * rnd(), 2);
+    }
+    for (let x = 94; x < w; x += 305 + 210 * rnd()) {
+      const y = 789 + 45 * rnd();
+      g.fillStyle = "#fffef9";
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x, y - 60);
+      g.lineTo(x - 23, y);
+      g.fill();
+      g.fillStyle = "#ffd26c";
+      g.beginPath();
+      g.moveTo(x + 4, y);
+      g.lineTo(x + 4, y - 42);
+      g.lineTo(x + 23, y);
+      g.fill();
+      box(g, x - 26, y + 3, 53, 6, 3, "#fffef9");
+    }
   });
 }
 export function feltTexture() {
   const rnd = noise();
   return texture(2048, 1536, (g, w, h) => {
     const l = g.createRadialGradient(1024, 768, 50, 1024, 768, 1024);
-    l.addColorStop(0, "#136458");
-    l.addColorStop(0.66, "#0a504b");
-    l.addColorStop(1, "#042a2b");
+    l.addColorStop(0, "#009688");
+    l.addColorStop(0.66, "#007880");
+    l.addColorStop(1, "#004668");
     g.fillStyle = l;
     g.fillRect(0, 0, w, h);
     const im = g.getImageData(0, 0, w, h);
@@ -135,14 +170,24 @@ export function feltTexture() {
     for (const k of [1, 0.987, 0.738]) {
       g.beginPath();
       g.ellipse(1024, 768, 985 * k, 719 * k, 0, 0, 7);
-      g.strokeStyle = "#f8da8c91";
+      g.strokeStyle = "#b0fff4af";
       g.lineWidth = k == 1 ? 5 : 2;
       g.stroke();
     }
+    // 跑道刻度环绕下注区，中央留白给公共牌和筹码。
+    g.fillStyle = "#c0fff655";
+    for (let i = 0; i < 140; i++) {
+      const a = (i * Math.PI) / 70;
+      g.save();
+      g.translate(1024 + 967 * Math.cos(a), 768 + 705 * Math.sin(a));
+      g.rotate(a);
+      g.fillRect(i % 5 ? -13 : -26, -2, i % 5 ? 13 : 26, 4);
+      g.restore();
+    }
     g.translate(1024, 1065);
     g.textAlign = "center";
-    g.fillStyle = "#f2d99488";
-    g.font = "bold 59px Georgia";
+    g.fillStyle = "#c5fff696";
+    g.font = "italic 900 59px Arial";
     g.fillText("♠  DeskOnline", 0, 0);
     g.font = "bold 18px Arial";
     g.fillText("T E X A S    H O L D ’ E M", 0, 40);
@@ -151,8 +196,8 @@ export function feltTexture() {
 export function cardBackTexture() {
   return texture(320, 448, (g) => {
     box(g, 0, 0, 320, 448, 16, "#fffdfa");
-    box(g, 10, 10, 300, 428, 12, "#252449");
-    g.strokeStyle = "#625584";
+    box(g, 10, 10, 300, 428, 12, "#143e63");
+    g.strokeStyle = "#24597a";
     g.lineWidth = 3;
     g.save();
     g.beginPath();
@@ -166,181 +211,159 @@ export function cardBackTexture() {
         g.stroke();
       }
     g.restore();
-    box(g, 20, 20, 280, 408, 8, null, "#ffdba4", 4);
-    box(g, 88, 152, 144, 144, 72, "#292242", "#ffdba4", 4);
-    text(g, "♠", 160, 226, 98, "#ffdc92");
+    box(g, 20, 20, 280, 408, 8, null, "#7feada", 4);
+    box(g, 88, 152, 144, 144, 72, "#0f3357", "#7feada", 4);
+    text(g, "♠", 160, 226, 98, "#ebfff9");
   });
 }
-export function cardFaceTexture(card: Table3DCard) {
+export function cardFaceTexture(card: Table3DCard, close = false) {
   return texture(320, 448, (g) => {
     const col = ["hearts", "diamonds"].includes(card.suit)
-      ? "#bd1932"
-      : "#151b27";
+      ? "#d31842"
+      : "#102740";
     const suit = SUIT_SYMBOLS[card.suit] ?? "";
     box(g, 0, 0, 320, 448, 16, "#fffefa");
-    box(g, 1, 1, 318, 446, 15, null, "#d9d6cd", 2);
-    // 两端倒置角码。数字牌按标准点阵排花，A 和人头牌只印一个花色。
+    box(g, 2, 2, 316, 444, 15, null, "#cddde4", 4);
+    // 看牌时一张牌会遮住另一张的右侧，保留两端的独立角码。
     for (let i = 0; i < 2; i++) {
-      text(g, card.rank, 36, 46, card.rank === "10" ? 46 : 59, col, 700);
-      text(g, suit, 36, 92, 46, col);
+      text(
+        g,
+        card.rank,
+        close ? 64 : 48,
+        close ? 69 : 48,
+        close ? (card.rank === "10" ? 86 : 110) : card.rank === "10" ? 62 : 76,
+        col,
+        800,
+      );
+      if (close) text(g, suit, 64, 154, 93, col, 700);
+      else text(g, suit, 113, 48, 68, col, 700);
       g.translate(320, 448);
       g.rotate(Math.PI);
     }
-    const count = Number(card.rank);
-    if (!(count >= 2 && count <= 10)) {
-      text(g, suit, 160, 224, 108, col);
-      return;
-    }
-    function pip(x: number, y: number) {
+    if (close) {
+      text(g, suit, 160, 224, 150, col, 700);
+    } else {
+      // 平放的牌纵向透视压缩最强，中间横排点数和花色，保持横向牌距不变。
       g.save();
-      g.translate(x, y);
-      if (y > 224) g.rotate(Math.PI);
-      text(g, suit, 0, 0, 68, col);
+      g.translate(160, 224);
+      g.scale(1, 1.55);
+      g.font = "900 173px Arial, sans-serif";
+      g.textBaseline = "middle";
+      g.textAlign = "center";
+      g.fillStyle = col;
+      g.fillText(card.rank, -56, 5, card.rank === "10" ? 150 : 132);
+      text(g, suit, card.rank === "10" ? 82 : 73, 2, 155, col, 800);
       g.restore();
-    }
-    const rows =
-      count < 6 ? [72, 376] : count < 9 ? [72, 224, 376] : [72, 173, 275, 376];
-    for (const y of rows) {
-      if (count < 4) pip(160, y);
-      else {
-        pip(93, y);
-        pip(227, y);
-      }
-    }
-    if ([3, 5, 9].includes(count)) pip(160, 224);
-    if (count === 7 || count === 8) pip(160, 148);
-    if (count === 8) pip(160, 300);
-    if (count === 10) {
-      pip(160, 121);
-      pip(160, 327);
     }
   });
 }
 export function plateTexture(seat: Table3DSeat) {
-  // 同一张图集底部放窄屏名签，横竖屏切换只改变采样区域。
+  // 上部为宽屏名签，底部为窄屏名签。全景仅采样姓名一行，避免遮挡相邻玩家。
   return texture(640, 460, (g) => {
-    const mint = "#74efd1",
-      gold = "#ffcf74",
-      dark = "#152334f5";
-    box(
-      g,
-      5,
-      5,
-      630,
-      128,
-      38,
-      dark,
-      seat.isCurrent ? mint : seat.isWinner ? gold : "#ffffff60",
-      seat.isCurrent ? 9 : 4,
-    );
+    const ink = "#0c2e49",
+      mint = "#59f0ce",
+      sun = "#ffe358",
+      paper = "#fbffff";
     const name = Array.from(seat.username || "玩家");
-    const label =
-      name.length > 5 ? name.slice(0, 4).join("") + "…" : name.join("");
-    g.fillStyle = "#fff6e8";
-    g.font = "bold 55px Arial, sans-serif";
-    g.textAlign = "left";
-    g.textBaseline = "middle";
-    g.fillText(seat.isWinner ? "★ " + label : label, 36, 72, 268);
-    g.textAlign = "right";
-    g.fillStyle = gold;
-    g.font = "bold 58px Arial";
-    g.fillText(seat.chips.toLocaleString("en-US"), 604, 72, 276);
+    const title = (limit: number) =>
+      name.length > limit
+        ? name.slice(0, limit - 1).join("") + "…"
+        : name.join("");
+    const fill = seat.isWinner
+      ? sun
+      : seat.isCurrent
+        ? mint
+        : seat.folded
+          ? "#d7e5e9dc"
+          : paper;
+    const fg = seat.folded ? "#496276" : ink;
+    const state = seat.isWinner
+      ? "★ 赢家"
+      : seat.folded
+        ? "弃牌"
+        : seat.allIn
+          ? "全下"
+          : seat.isCurrent
+            ? "行动中"
+            : "";
+    const bet =
+      seat.bet > 0 && !seat.isWinner
+        ? "已下 " + seat.bet.toLocaleString("en-US")
+        : "";
+    const role = [
+      seat.isDealer ? "D" : "",
+      seat.isSmallBlind ? "SB" : seat.isBigBlind ? "BB" : "",
+      seat.isAi ? "AI" : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
     const owner = seat.equippedItems?.find(
       (i) => i.originalOwnerName,
     )?.originalOwnerName;
-    const badges = [
-      seat.isDealer
-        ? "D"
-        : seat.isSmallBlind
-          ? "SB"
-          : seat.isBigBlind
-            ? "BB"
-            : "",
-      seat.isAi ? "AI" : "",
-      seat.isBroke
-        ? "吃土中"
-        : owner
-          ? "夺自" + Array.from(owner).slice(0, 4).join("")
-          : "",
-      seat.pendingLeave
-        ? "待离场"
-        : seat.autoManaged
-          ? "托管"
-          : seat.connected === false
-            ? "离线"
-            : "",
-      seat.isWinner
-        ? "赢家"
-        : seat.folded
-          ? "弃牌"
-          : seat.allIn
-            ? "全下"
-            : seat.isCurrent
-              ? "行动中"
-              : "",
-      !seat.isWinner && seat.bet > 0
-        ? "已下 " + seat.bet.toLocaleString("en-US")
-        : "",
-    ]
-      .filter(Boolean)
-      .join(" · ");
-    if (badges) {
-      g.font = "bold 43px Arial, sans-serif";
-      const w = Math.min(630, Math.max(200, g.measureText(badges).width + 66));
-      box(g, 320 - w / 2, 140, w, 88, 44, seat.isCurrent ? mint : dark);
-      g.textAlign = "center";
-      g.fillStyle = seat.isWinner
-        ? gold
-        : seat.isCurrent
-          ? "#15142b"
-          : seat.folded
-            ? "#d9d4e4"
-            : mint;
-      g.fillText(badges, 320, 186, w - 32);
+    const extra = seat.pendingLeave
+      ? "待离场"
+      : seat.autoManaged
+        ? "托管"
+        : seat.connected === false
+          ? "离线"
+          : seat.isBroke
+            ? "吃土中"
+            : owner
+              ? "夺自" + Array.from(owner).slice(0, 4).join("")
+              : "";
+    // 状态优先，筹码数单独排版，避免多件装备把下注金额挤到难以辨认。
+    const status = [state, bet].filter(Boolean).join("  ") || extra || role;
+    const accent = seat.isWinner ? sun : seat.isCurrent ? mint : ink;
+    function pill(x: number, y: number, w: number, h: number, fill: string) {
+      box(g, x, y + 8, w, h, h / 2, "#08284866");
+      box(g, x, y, w, h, h / 2, fill);
     }
-    // 窄屏近景采用两行名签，全景仍可单独采样第一行。
-    const bet = seat.isWinner
-      ? "★ 赢家"
-      : seat.bet > 0
-        ? "已下 " + seat.bet.toLocaleString("en-US")
-        : "";
-    const state = seat.folded
-      ? "已弃牌"
-      : seat.allIn
-        ? "全下"
-        : seat.isCurrent
-          ? "行动中"
-          : "";
-    if (bet || state) {
-      box(g, 4, 310, 304, 146, 32, dark);
-      g.textAlign = "center";
-      g.fillStyle = seat.folded ? "#ccc6df" : gold;
-      g.font = "bold 56px Arial, sans-serif";
-      g.fillText(seat.folded ? state : bet || state, 156, 406, 289);
-    }
-    box(
-      g,
-      4,
-      240,
-      304,
-      116,
-      35,
-      seat.isWinner ? gold : seat.isCurrent ? mint : dark,
-    );
-    g.fillStyle =
-      seat.isWinner || seat.isCurrent
-        ? dark
-        : seat.folded
-          ? "#b9bfc9"
-          : "#fff6e8";
+    pill(5, 4, 630, 120, fill);
+    g.save();
+    g.beginPath();
+    g.roundRect(5, 4, 630, 120, 60);
+    g.clip();
+    g.beginPath();
+    g.moveTo(336, 4);
+    g.lineTo(635, 4);
+    g.lineTo(635, 124);
+    g.lineTo(294, 124);
+    g.fillStyle = ink;
+    g.fill();
+    g.restore();
+    g.fillStyle = fg;
+    g.font = "800 60px Arial, sans-serif";
     g.textAlign = "center";
-    g.font = "bold 72px Arial, sans-serif";
-    g.fillText(
-      name.length > 4 ? name.slice(0, 3).join("") + "…" : name.join(""),
-      156,
-      301,
-      282,
-    );
+    g.textBaseline = "middle";
+    g.fillText(title(5), 162, 68, 256);
+    g.fillStyle = seat.isWinner ? sun : mint;
+    g.font = "bold 61px Arial,sans-serif";
+    g.fillText(seat.chips.toLocaleString("en-US"), 465, 68, 268);
+    if (status) {
+      g.font = "bold 49px Arial,sans-serif";
+      const label =
+        role && status !== role && !state ? role + " · " + status : status;
+      const w = Math.min(628, Math.max(156, g.measureText(label).width + 68));
+      pill(320 - w / 2, 136, w, 84, accent);
+      g.fillStyle = accent === ink ? paper : ink;
+      g.fillText(label, 320, 181, w - 44);
+    }
+    const line =
+      seat.isWinner || seat.folded
+        ? state
+        : seat.allIn && bet
+          ? "全下 " + seat.bet.toLocaleString("en-US")
+          : bet || state;
+    if (line) {
+      box(g, 6, 294, 300, 158, 46, ink);
+      g.fillStyle = bet ? sun : paper;
+      g.font = "bold 56px Arial, sans-serif";
+      g.fillText(line, 156, 403, 278);
+    }
+    pill(5, 244, 302, 106, fill);
+    g.fillStyle = fg;
+    g.font = "bold 68px Arial,sans-serif";
+    g.fillText(title(4), 156, 301, 260);
   });
 }
 export function contactTexture() {

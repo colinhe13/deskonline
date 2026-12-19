@@ -299,10 +299,10 @@ function hexLuminance(hex: string): number | null {
   return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
 }
 
-/** 与固定深色 HUD 底色 #141826 的对比度（浅色主题不得拉低文字亮度）。 */
+/** 与固定深色 HUD 底色 #102f4a 的对比度（浅色主题不得拉低文字亮度）。 */
 function contrastOnDarkHud(hex: string): number {
   const fg = hexLuminance(hex);
-  const bg = hexLuminance("#141826");
+  const bg = hexLuminance("#102f4a");
   if (fg === null || bg === null) return 0;
   return (fg + 0.05) / (bg + 0.05);
 }
@@ -316,8 +316,8 @@ describe("R1 浅色主题可读性：固定深色 HUD 不吃页面主题 token",
 
     // 浅色主题下 --text=#26292e / --text-3=#9a9da3：必须固定为亮色，不能 var(--text*)。
     expect(value.toLowerCase()).toBe("#f7f3ea");
-    expect(label.toLowerCase()).toBe("#a9b4c9");
-    expect(pot.toLowerCase()).toBe("#ffcf74");
+    expect(label.toLowerCase()).toBe("#c9e9f4");
+    expect(pot.toLowerCase()).toBe("#ffe674");
     for (const color of [value, label, pot]) {
       expect(color).not.toMatch(/var\(/);
       expect(contrastOnDarkHud(color)).toBeGreaterThanOrEqual(4.5);

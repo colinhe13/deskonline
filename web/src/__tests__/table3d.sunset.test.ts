@@ -252,6 +252,54 @@ describe("真实场景图与交互状态", () => {
     handle.dispose();
     expect(release).toHaveBeenCalledOnce();
   });
+  it.each([4, 9])(
+    "%i 人桌竖屏放大公共牌，按住看牌和回到横屏时恢复常规比例",
+    (count) => {
+      const { handle, draw, camera } = sceneFor({
+        ...fixture(),
+        maxPlayers: count,
+        communityCards: Array.from({ length: 5 }, (_, i) => ({
+          rank: String(i + 6),
+          suit: "hearts",
+        })),
+      });
+      let portrait = true;
+      vi.spyOn(window, "matchMedia").mockImplementation(
+        (query) =>
+          ({
+            matches: portrait && query.includes("portrait"),
+          }) as MediaQueryList,
+      );
+      const scale = (ms: number) =>
+        draw(ms).getObjectByName("board-card-0")!.parent!.scale.x;
+      try {
+        handle.resize(390, 410, 650);
+        const enlarged = scale(0);
+        expect(enlarged).toBeGreaterThan(1);
+        expect(enlarged).toBeLessThanOrEqual(1.28);
+        handle.setCamera(cameraState(0, true));
+        expect(scale(350)).toBeCloseTo(1);
+        handle.setCamera(cameraState(0, false));
+        expect(scale(700)).toBeCloseTo(enlarged);
+        // 竖屏近景的第五张牌不能被右边界裁切。
+        for (const height of [410, 450, 485, 560]) {
+          handle.resize(390, height, height + 240);
+          const board = draw(715);
+          board.updateMatrixWorld(true);
+          const last = board.getObjectByName("board-card-4")!;
+          const edge = new T.Box3()
+            .setFromObject(last, true)
+            .max.project(camera());
+          expect(edge.x).toBeLessThan(0.97);
+        }
+        portrait = false;
+        handle.resize(1280, 615, 751);
+        expect(scale(730)).toBeCloseTo(1);
+      } finally {
+        handle.dispose();
+      }
+    },
+  );
   it("翻公共牌期间不穿毡，刷新形象不跳帧，最终落平", () => {
     const base = { ...fixture(), phase: "flop", communityCards: [] };
     const { handle, draw } = sceneFor(base);

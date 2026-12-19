@@ -3,7 +3,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type * as THREE from "three";
+import * as THREE from "three";
+import { dress, type AvatarMotion } from "../table3d/wardrobe";
+import type { AvatarLease } from "../table3d/avatarAssets";
 import { createTable3DScene } from "../table3d/scene";
 import {
   getAvatarStoreStats,
@@ -200,6 +202,46 @@ afterEach(() => {
 });
 
 describe("B2 真实加载 + 缓存复用：多次快照/重建座位不重复请求 GLB", () => {
+  it.each(["generic", "leon", "azhe", "xiaoxia"])(
+    "%s 换脸后下巴与领口保持小幅留白，转头不会改变头部支点",
+    async (id) => {
+      const file = id + ".glb";
+      installFetch({ [file]: "ok" });
+      const lease = await new Promise<AvatarLease | null>((resolve) =>
+        subscribeAvatar("/table3d/avatars/" + file, resolve),
+      );
+      if (!lease) throw new Error("模型未加载");
+      const slot: AvatarMotion = {
+        lease,
+        seat: makeSeat(1, "test"),
+        tap: 0,
+        reach: 0,
+        foldProgress: 0,
+      };
+      const head = lease.root.getObjectByName("head")!;
+      const bounds = (name: string) =>
+        new THREE.Box3().setFromObject(lease.root.getObjectByName(name)!, true);
+      try {
+        for (const face of ["round", "oval", "square", "round"] as const) {
+          slot.seat.avatar!.face = face;
+          dress(slot);
+          lease.root.updateMatrixWorld(true);
+          const gap = bounds("part_head").min.y - bounds("part_torso").max.y;
+          expect(gap).toBeGreaterThan(0.015);
+          expect(gap).toBeLessThan(0.06);
+        }
+        const pivot = head.position.clone();
+        slot.gaze = { target: 0.7, tilt: 0.51, until: 5000 };
+        slot.pose?.(1);
+        expect(head.rotation.y).toBeCloseTo(0.7);
+        expect(head.position.equals(pivot)).toBe(true);
+      } finally {
+        slot.undoDress?.();
+        lease.release();
+      }
+    },
+  );
+
   it("空存档统一短发，玩家改发型和换座后按账号形象重新加载", async () => {
     installFetch({ "generic.glb": "ok", "xiaoxia.glb": "ok" });
     const alice = makeSeat(1, "alice", { avatar: undefined });

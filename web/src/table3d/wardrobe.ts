@@ -112,7 +112,8 @@ export function dress(slot: AvatarMotion) {
       oval ? 0.935 : square ? 0.875 : 0.9,
       0.85,
     );
-    head.position.y = 0.326 + (head.scale.y - 0.9) * 0.3;
+    // 下巴与衣领间约留 0.04，换脸型或重复试穿都不会累计位移。
+    head.position.y = 0.276 + (head.scale.y - 0.9) * 0.3;
   }
   const brows = ["brow_L", "brow_R"].map((n) => root.getObjectByName(n));
   const mouth = root.getObjectByName("mouth");

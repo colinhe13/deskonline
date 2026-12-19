@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "1.4.0",
+  "version": "1.5.0",
   "generator": "web/scripts/table3d/build-avatars.mjs",
   "source": "本地原创脚本生成（纯 Node 手写 glTF 2.0），无外部素材",
   "license": "项目内原创资产，随仓库提交；仅用于本项目",
@@ -144,7 +144,7 @@
       "id": "xiaoxia",
       "name": "双丸子",
       "file": "xiaoxia.glb",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "source": "本地原创脚本生成",
       "license": "项目内原创资产",
       "skeleton": "shared-rig-v1",
@@ -251,7 +251,7 @@
         "素色短袖"
       ],
       "thumbnail": "thumbnails/xiaoxia.svg",
-      "bytes": 455300,
+      "bytes": 455284,
       "triangles": 14880,
       "vertices": 8408
     },
@@ -259,7 +259,7 @@
       "id": "azhe",
       "name": "卷发",
       "file": "azhe.glb",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "source": "本地原创脚本生成",
       "license": "项目内原创资产",
       "skeleton": "shared-rig-v1",
@@ -362,7 +362,7 @@
         "素色短袖"
       ],
       "thumbnail": "thumbnails/azhe.svg",
-      "bytes": 453796,
+      "bytes": 453784,
       "triangles": 14776,
       "vertices": 8340
     },
@@ -370,7 +370,7 @@
       "id": "leon",
       "name": "侧分",
       "file": "leon.glb",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "source": "本地原创脚本生成",
       "license": "项目内原创资产",
       "skeleton": "shared-rig-v1",
@@ -473,7 +473,7 @@
         "素色短袖"
       ],
       "thumbnail": "thumbnails/leon.svg",
-      "bytes": 408968,
+      "bytes": 408952,
       "triangles": 13288,
       "vertices": 7524
     },
@@ -481,7 +481,7 @@
       "id": "generic",
       "name": "短发",
       "file": "generic.glb",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "source": "本地原创脚本生成",
       "license": "项目内原创资产",
       "skeleton": "shared-rig-v1",
@@ -584,7 +584,7 @@
         "素色短袖"
       ],
       "thumbnail": "thumbnails/generic.svg",
-      "bytes": 408968,
+      "bytes": 408952,
       "triangles": 13288,
       "vertices": 7524
     }

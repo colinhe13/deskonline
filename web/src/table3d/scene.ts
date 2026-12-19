@@ -60,7 +60,7 @@ import type {
 } from "./types";
 
 // 本地原创资产：GLB 角色由 web/scripts/table3d/build-avatars.mjs 生成；
-// 环境贴图（黄昏天际线 / 桌面印字）运行时用 Canvas 烘焙并只创建一次。
+// 环境贴图（海湾天际线 / 桌面印字）运行时用 Canvas 烘焙并只创建一次。
 // 本模块只负责“按快照显示”，不持有房间状态，也不发送任何消息。
 
 const CARD_W = 0.21,
@@ -153,13 +153,13 @@ export function createTable3DScene(
         alpha: false,
         powerPreference: "low-power",
       });
-  renderer.setClearColor(0x19182b, 1);
+  renderer.setClearColor(0xa1e5fc, 1);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x19182b);
+  scene.background = new THREE.Color(0xa1e5fc);
   const camera = new THREE.PerspectiveCamera(CAMERA_FOV, 16 / 9, 0.025, 40);
   camera.rotation.order = "YXZ";
-  scene.add(new THREE.HemisphereLight(0xfff3ff, 0xffd6ac, 1.65));
+  scene.add(new THREE.HemisphereLight(0xf1fbff, 0xffeddf, 1.83));
   function sun(
     color: number,
     intensity: number,
@@ -172,9 +172,9 @@ export function createTable3DScene(
     scene.add(light);
     return light;
   }
-  const key = sun(0xffe4c5, 2.06, -2.8, 5, 2);
-  sun(0x9cafff, 2.4, 3, 2, -4);
-  sun(0xff8154, 1.68, -2, 1, -4);
+  const key = sun(0xfff1da, 2.1, -2.8, 5, 2);
+  sun(0x9be8ff, 1.92, 3, 2, -4);
+  sun(0xffbb83, 1.22, -2, 1, -4);
   if (renderer.shadowMap && window.innerWidth >= 900) {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -447,9 +447,19 @@ export function createTable3DScene(
       overview,
       cameraState.yaw,
     );
-    // 全景下同步放大公共牌、翻牌背面和阴影，收近看手牌时恢复比例。
+    // 竖屏四人桌的镜头最远。复用全景留给五张牌的空位，翻牌背面、阴影随牌组缩放。
     const wide = spectator ? 1 : overview;
-    community.scale.setScalar(1 + 0.28 * wide * (1 - close));
+    // 九人桌的默认朝向略偏左。窄长屏下给最右一张牌保留边距，转头时不重新缩放。
+    let boardBoost = 0;
+    if (phonePortrait) {
+      if (model.maxPlayers === 4) boardBoost = 0.28;
+      else if (model.maxPlayers === 9)
+        boardBoost = THREE.MathUtils.clamp(camera.aspect - 0.79, 0.01, 0.11);
+      else boardBoost = 0.1;
+    }
+    community.scale.setScalar(
+      1 + (boardBoost + (0.28 - boardBoost) * wide) * (1 - close),
+    );
     // 身体固定在眼位后方，低头时自然看到衣领，避免躯干随俯仰滑动。
     if (!spectator && !overview) body.position.z = frame.z + 0.23;
     const yaw = frame.yaw * (1 - close);
@@ -702,7 +712,7 @@ export function createTable3DScene(
       const near = z > 0.82;
       anchor.position.set(
         0,
-        seat.userId ? (near ? 0.025 : 1.51) : 0.01,
+        seat.userId ? (near ? 0.025 : 1.418) : 0.01,
         seat.userId ? (near ? -0.35 : -0.14) : 0.26,
       );
       group.add(anchor);
@@ -741,12 +751,12 @@ export function createTable3DScene(
         slot.gaze = undefined;
       slot.seat = seat;
       dress(slot);
-      const upholstery = finish(0x2b2236);
+      const upholstery = finish(0x193550);
       oval(group, upholstery, 0, 0.11, -0.475, 0.47, 0.58, 0.135);
       oval(group, upholstery, 0, -0.305, -0.224, 0.464, 0.134, 0.427);
       cylinder(
         group,
-        finish(0x49384a, 0.38, 0.35),
+        finish(0x37647a, 0.38, 0.35),
         0,
         -0.615,
         -0.24,
@@ -1020,7 +1030,7 @@ export function createTable3DScene(
       const front = new THREE.Mesh(
         geometry,
         new THREE.MeshBasicMaterial({
-          map: trackRound(cardFaceTexture(card)),
+          map: trackRound(cardFaceTexture(card, true)),
           alphaTest: 0.45,
         }),
       );
@@ -1085,8 +1095,8 @@ export function createTable3DScene(
     for (const hand of [left, right]) {
       hand.root.visible = false;
       hand.skin.color.set(skin);
-      hand.setJacket(wearingCoat);
       hand.coat.color.set(coatColor(hero, palette.top));
+      hand.setJacket(wearingCoat);
       hand.cuff.color.set(coatColor(hero, palette.cuff, "cuff"));
     }
     renderSeats(prev);
@@ -1104,18 +1114,18 @@ export function createTable3DScene(
     const detailed = compact && !fullTable && phonePortrait && height >= 235;
     const pixel = compact
       ? Math.min(
-          detailed ? Math.min(76, height * 0.255) : 58,
+          detailed ? Math.min(80, height * 0.255) : 58,
           (width * 0.86) / (fullTable ? Math.max(1, model.maxPlayers - 1) : 3),
         )
       : Math.min(
-          148,
+          164,
           width *
             (fullTable && model.maxPlayers >= 7
               ? 0.85 / model.maxPlayers
               : model.maxPlayers >= 5
                 ? 0.18
                 : 0.29),
-          height * 0.22,
+          height * 0.24,
         );
     const ratio = compact ? (detailed ? 220 : 120) / 312 : 232 / 640;
     const unit = (2 * Math.tan((camera.fov * Math.PI) / 360)) / height;
@@ -1147,7 +1157,7 @@ export function createTable3DScene(
               ? 94
               : 58;
         pos.y = Math.min(
-          pos.y + (detailed ? 10 * scale : 0),
+          pos.y + (detailed ? (model.maxPlayers === 4 ? 24 : 18) * scale : 0),
           (height / 2 - top - (pixel * ratio) / 2) * scale,
         );
       }
@@ -1312,10 +1322,11 @@ export function createTable3DScene(
         const avatar = avatarSlots.get(entry.seatIndex);
         let face: SeatAnchor["face"];
         if (avatar && !fitting && peek < 0.36) {
-          vector
-            .set(0, 0.79, 0)
-            .applyMatrix4(avatar.group.matrixWorld)
-            .applyMatrix4(camera.matrixWorldInverse);
+          // 从实际头骨取得中心，换脸型或调整颈长后点击区仍对准人物。
+          const head = avatar.lease?.root.getObjectByName("head");
+          if (head) head.getWorldPosition(vector);
+          else vector.set(0, 0.69, 0).applyMatrix4(avatar.group.matrixWorld);
+          vector.applyMatrix4(camera.matrixWorldInverse);
           const depth = -vector.z;
           vector.applyMatrix4(camera.projectionMatrix);
           if (vector.z >= -1 && vector.z <= 1) {

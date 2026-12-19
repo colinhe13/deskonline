@@ -250,10 +250,11 @@ const showBacks = computed(() => seatShowsCardBacks(props.seat));
   margin-left: calc(var(--portrait-size) * -0.19);
 }
 .cards-row :deep(.card-rank) {
-  font-size: calc(var(--portrait-size) * 0.28);
+  font-size: calc(var(--portrait-size) * 0.31);
+  font-weight: 800;
 }
 .cards-row :deep(.card-suit) {
-  font-size: calc(var(--portrait-size) * 0.32);
+  font-size: calc(var(--portrait-size) * 0.34);
 }
 .box-meta {
   margin-top: 6px;
@@ -451,11 +452,9 @@ const showBacks = computed(() => seatShowsCardBacks(props.seat));
     content: "♛";
     font-size: 10px;
   }
-  .cards-row :deep(.card-rank) {
-    font-size: 10px;
-  }
+  .cards-row :deep(.card-rank),
   .cards-row :deep(.card-suit) {
-    font-size: 10px;
+    font-size: clamp(10px, calc(var(--portrait-size) * 0.34), 14px);
   }
   .equipped-strip {
     font-size: 10px;

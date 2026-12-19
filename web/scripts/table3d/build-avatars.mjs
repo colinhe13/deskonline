@@ -17,7 +17,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = join(HERE, "../../public/table3d/avatars");
 const THUMB_DIR = join(OUT_DIR, "thumbnails");
 
-const AVATAR_VERSION = "1.4.0";
+const AVATAR_VERSION = "1.5.0";
 const GENERATOR = "web/scripts/table3d/build-avatars.mjs";
 
 // ---------------------------------------------------------------------------
@@ -94,6 +94,13 @@ const JOINTS = [
   ["finger_R_3", "wrist_R", [-0.224, 0.118, 0.53]],
   ["finger_R_4", "wrist_R", [-0.262, 0.118, 0.53]],
 ];
+// 头部各部件使用同一套原始坐标。绑定点和顶点同步下移，保留五官与配饰的局部偏移。
+const HEAD_DROP = 0.05;
+const headJoints = new Set(["head"]);
+for (const [joint, parent, pos] of JOINTS) {
+  if (headJoints.has(parent)) headJoints.add(joint);
+  if (headJoints.has(joint)) pos[1] -= HEAD_DROP;
+}
 const JOINT_NAMES = JOINTS.map(([name]) => name);
 const JOINT_INDEX = new Map(JOINT_NAMES.map((name, i) => [name, i]));
 const JOINT_WORLD = new Map(JOINTS.map(([name, , pos]) => [name, pos]));
@@ -446,7 +453,9 @@ function createAvatarBuilder() {
     const prim = node.prims.get(material);
     const base = prim.pos.length / 3;
     const vertexCount = geo.pos.length / 3;
-    for (let i = 0; i < geo.pos.length; i++) prim.pos.push(geo.pos[i]);
+    const drop = headJoints.has(jointName) ? HEAD_DROP : 0;
+    for (let i = 0; i < geo.pos.length; i++)
+      prim.pos.push(geo.pos[i] - (i % 3 === 1 ? drop : 0));
     for (let i = 0; i < geo.nor.length; i++) prim.nor.push(geo.nor[i]);
     for (let i = 0; i < vertexCount; i++) prim.joints.push(jointIdx);
     for (let i = 0; i < geo.idx.length; i++) prim.idx.push(geo.idx[i] + base);
@@ -514,9 +523,9 @@ function buildAvatarParts(B, preset) {
     "neck",
     "skin",
     loft([
-      [0, 0.615, 0, 0.084, 0.091],
-      [0, 0.446, 0, 0.073, 0.079],
-      [0, 0.34, 0, 0.085, 0.09],
+      [0, 0.53, 0, 0.097, 0.099],
+      [0, 0.418, 0, 0.079, 0.083],
+      [0, 0.355, 0, 0.092, 0.095],
     ]),
   );
   // 圆领包边低于下巴，穿外套时随袖口一起隐藏。
@@ -965,7 +974,10 @@ function buildPresetGlb(preset) {
           const delta = prim.pos.map((v, index) => {
             const axis = index % 3,
               y = prim.pos[index - axis + 1];
-            const jaw = Math.min(1, Math.max(0, (0.675 - y) / 0.17));
+            const jaw = Math.min(
+              1,
+              Math.max(0, (0.675 - HEAD_DROP - y) / 0.17),
+            );
             return axis === 0 ? v * jaw * jaw * width : 0;
           });
           return { POSITION: floatAccessor(delta, "VEC3", vertexCount, true) };

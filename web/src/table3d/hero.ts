@@ -9,41 +9,47 @@ export function playerHand(side: 1 | -1) {
     cuff = finish(0x173249);
   skin.vertexColors = true;
   mesh(p, handMesh(side, true), skin, 0, 0, 0);
-  // 袖口跟随手腕，另一端固定在肩部。看牌、推筹和不同桌型下都不露出断口。
-  const sleeve = cylinder(p, coat, 0, 0, 0, 0.145, 1, 0.103);
+  // 手肘自然向外张开，避免广角下袖子从腕部到肩部形成一根长直管。
+  const sleeve = cylinder(p, coat, 0, 0, 0, 0.145, 1, 0.128);
   const armSkin = finish(0xf1bd94);
-  const forearm = cylinder(p, armSkin, 0, 0, 0, 0.12, 1, 0.09);
+  const forearm = cylinder(p, armSkin, 0, 0, 0, 0.119, 1, 0.098);
+  const joint = oval(p, coat, 0, 0, 0, 0.128, 0.128, 0.128);
   const cuffEnd = new T.Vector3(0.009 * side, 0, 0.235);
-  const arm = new T.Vector3(),
+  const shoulder = new T.Vector3(),
+    elbow = new T.Vector3(),
+    direction = new T.Vector3(),
     inverse = new T.Quaternion(),
     up = new T.Vector3(0, 1, 0);
+  function segment(piece: T.Mesh, from: T.Vector3, to: T.Vector3) {
+    direction.subVectors(to, from);
+    piece.position.copy(from).lerp(to, 0.5);
+    piece.scale.y = direction.length() + 0.016;
+    piece.quaternion.setFromUnitVectors(up, direction.normalize());
+  }
   function connectShoulder(body: T.Group) {
-    arm
+    inverse.copy(p.quaternion).invert();
+    shoulder
       .set(0.333 * side, 0.038, 0)
       .add(body.position)
-      .sub(p.position)
-      .applyQuaternion(inverse.copy(p.quaternion).invert())
-      .sub(cuffEnd);
-    // 短袖露出前臂；看牌和推筹时两段一同伸展，始终连接手腕和肩膀。
-    const split = forearm.visible ? 0.62 : 0;
-    const length = arm.length();
-    sleeve.position.copy(cuffEnd).addScaledVector(arm, (1 + split) / 2);
-    sleeve.scale.y = length * (1 - split);
-    if (forearm.visible) {
-      forearm.position.copy(cuffEnd).addScaledVector(arm, split / 2);
-      forearm.scale.y = length * split + 0.018;
-    }
-    sleeve.quaternion.setFromUnitVectors(up, arm.normalize());
-    forearm.quaternion.copy(sleeve.quaternion);
+      .sub(p.position);
+    // 推筹与看牌时肘部跟着手腕往前伸，连接点保留在桌沿外侧。
+    const resting = T.MathUtils.clamp((p.position.z - 1.05) / 0.46, 0, 1);
+    elbow.copy(shoulder).multiplyScalar(0.57);
+    elbow.x += side * (0.08 + 0.205 * resting);
+    elbow.y -= 0.08 * resting;
+    elbow.applyQuaternion(inverse);
+    shoulder.applyQuaternion(inverse);
+    joint.position.copy(elbow);
+    segment(sleeve, elbow, shoulder);
+    segment(forearm, cuffEnd, elbow);
   }
   const seam = cylinder(p, cuff, 0.009 * side, 0.001, 0.226, 0.112, 0.087);
   const piping = cylinder(p, coat, 0.009 * side, 0, 0.17, 0.104, 0.018);
   seam.rotation.x = piping.rotation.x = Math.PI / 2;
   function setJacket(wearing: boolean) {
     seam.visible = piping.visible = wearing;
-    forearm.visible = !wearing;
+    armSkin.color.copy(wearing ? coat.color : skin.color);
     cuffEnd.z = wearing ? 0.235 : 0.136;
-    armSkin.color.copy(skin.color);
   }
   return { root: p, skin, coat, cuff, connectShoulder, setJacket };
 }

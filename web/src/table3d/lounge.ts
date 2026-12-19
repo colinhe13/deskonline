@@ -49,9 +49,10 @@ export function buildLounge(root: T.Group, textures: T.Texture[]) {
   const sky = skylineTexture(),
     felt = feltTexture();
   textures.push(sky, felt);
-  const gold = finish(0xffbe56, 0.3, 0.48),
-    dark = finish(0x191629),
-    wall = finish(0x161324);
+  const mint = finish(0x48e6c9, 0.33, 0.25),
+    dark = finish(0x13334f),
+    wall = finish(0x246987),
+    porcelain = finish(0xeaf6ff, 0.5);
   const skyline = mesh(
     root,
     new T.CylinderGeometry(9, 9, 14, 128, 1, true),
@@ -61,46 +62,88 @@ export function buildLounge(root: T.Group, textures: T.Texture[]) {
     0,
   );
   skyline.rotation.y = 0.14;
-  const globe = new T.MeshBasicMaterial({ color: 0xffeab9 });
-  const leaves = [finish(0x102c34), finish(0x193d42)];
-  for (let i = -6; i <= 6; i++) {
+  // 轻量的临海会所。中央开间对准桌心，两侧的斜柱、低栏与绿植围合座区。
+  const leaves = [finish(0x138568), finish(0x42c690)];
+  const panes = 10,
+    half = Math.PI / panes,
+    span = 9.2 * Math.tan(half);
+  for (let i = -4; i <= 5; i++) {
     const p = new T.Group();
-    p.rotation.y = (i * Math.PI * 2) / 13;
+    p.rotation.y = i * 2 * half;
     root.add(p);
-    mesh(p, new T.BoxGeometry(0.094, 12, 0.14), dark, 0, 1, -4.6);
-    mesh(p, new T.BoxGeometry(0.014, 12, 0.04), gold, 0.052, 1, -4.55);
-    mesh(p, new T.BoxGeometry(2.34, 1.5, 0.2), wall, 0, -0.47, -4.55);
-    mesh(p, new T.BoxGeometry(2.34, 0.026, 0.24), gold, 0, 0.28, -4.55);
-    if (Math.abs(i) > 4) continue;
-    if (i % 2) {
-      const y = 1.51 + 0.08 * Math.cos(i * 4);
-      cylinder(p, dark, 0.23, 4.7, -3.42, 0.012, 6.3);
-      cylinder(p, gold, 0.23, y + 0.17, -3.42, 0.063, 0.23);
-      oval(p, globe, 0.23, y, -3.42, 0.173, 0.165, 0.173);
-      cylinder(p, dark, 0.23, y + 0.08, -3.42, 0.12, 0.14, 0.24);
-      cylinder(p, gold, 0.23, y + 0.011, -3.42, 0.241, 0.017);
-    } else if (i !== 0) {
+    const beam = mesh(
+      p,
+      new T.BoxGeometry(0.125, 10, 0.16),
+      porcelain,
+      span / 2,
+      1,
+      -4.6,
+    );
+    beam.rotation.z = i % 2 ? 0.14 : -0.14;
+    mesh(p, new T.BoxGeometry(span + 0.02, 1.14, 0.2), wall, 0, -0.34, -4.6);
+    mesh(
+      p,
+      new T.BoxGeometry(span + 0.04, 0.08, 0.27),
+      porcelain,
+      0,
+      0.245,
+      -4.6,
+    );
+    mesh(p, new T.BoxGeometry(span + 0.04, 0.035, 0.24), mint, 0, 0.155, -4.6);
+    mesh(
+      p,
+      new T.BoxGeometry(span + 0.07, 0.29, 0.34),
+      porcelain,
+      0,
+      2.7,
+      -4.6,
+    );
+    mesh(p, new T.BoxGeometry(span + 0.07, 0.085, 0.35), mint, 0, 2.51, -4.6);
+    if (Math.abs(i) % 2 === 1 && Math.abs(i) < 5) {
       for (let j = 0; j < 12; j++) {
         const leaf = oval(
           p,
           leaves[j % 2],
           0,
-          0.52 + 0.23 * Math.sin(j * 3),
+          0.47 + 0.11 * Math.sin(j * 3),
           -3.8,
           0.09,
-          0.63 + 0.21 * Math.sin(j * 11),
+          0.47 + 0.14 * Math.sin(j * 11),
           0.073,
         );
         leaf.rotation.z = Math.cos(j * 4) * 1.2;
         leaf.rotation.x = Math.sin(j) * 0.48;
       }
-      cylinder(p, dark, 0, 0.04, -3.8, 0.31, 0.67, 0.25);
+      cylinder(p, porcelain, 0, 0.04, -3.8, 0.31, 0.67, 0.25);
     }
   }
-  mesh(root, new T.CircleGeometry(7, 60), wall, 0, -0.86, 0).rotation.x =
-    -Math.PI / 2;
+  // 全景下可见的环形地毯与桌面同心，地板外缘始终在窗墙之外。
+  mesh(
+    root,
+    new T.CircleGeometry(10, 80),
+    finish(0x9fdad5),
+    0,
+    -0.86,
+    0,
+  ).rotation.x = -Math.PI / 2;
+  for (const [inner, outer, color] of [
+    [3.89, 3.95, 0xdef5ef],
+    [3.62, 3.89, 0x139ca4],
+    [0, 3.62, 0x145878],
+  ]) {
+    const rug = mesh(
+      root,
+      new T.RingGeometry(inner, outer, 96),
+      finish(color),
+      0,
+      -0.859,
+      0,
+    );
+    rug.rotation.x = -Math.PI / 2;
+    rug.scale.y = 0.87;
+  }
   cylinder(root, dark, 0, -0.548, 0, 1, 0.58, 0.85).scale.set(1.94, 1, 1.42);
-  cylinder(root, gold, 0, -0.313, 0, 1, 0.023).scale.set(1.99, 1, 1.46);
+  cylinder(root, mint, 0, -0.313, 0, 1, 0.023).scale.set(1.99, 1, 1.46);
   const cloth = mesh(
     root,
     new T.CircleGeometry(1, 144),
@@ -135,7 +178,7 @@ export function buildLounge(root: T.Group, textures: T.Texture[]) {
     );
     mesh(root, new T.TubeGeometry(curve, 176, w, 10, true), m, 0, 0, 0);
   }
-  trim(0.016, 1, 0.09, finish(0x241728, 0.47));
-  trim(0.043, 0.955, 0.012, gold);
-  trim(0.106, 1, 0.004, finish(0xc68254));
+  trim(0.016, 1, 0.09, finish(0x12314e, 0.47));
+  trim(0.043, 0.955, 0.016, mint);
+  trim(0.106, 1, 0.007, porcelain);
 }
