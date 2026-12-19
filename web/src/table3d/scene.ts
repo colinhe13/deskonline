@@ -28,7 +28,6 @@ import {
 } from "./motion";
 import {
   coatColor,
-  skinColor,
   tableItem,
   wearable,
   disposeProps,
@@ -39,7 +38,7 @@ import {
 import {
   avatarAssetUrl,
   avatarPresetById,
-  avatarPresetForSeat,
+  avatarPresetForHair,
   type AvatarPresetDef,
 } from "./avatars";
 import {
@@ -65,6 +64,52 @@ import type {
 
 const CARD_W = 0.21,
   CARD_H = 0.292;
+
+// 纸牌由圆角正面、极薄切边和翻转时的独立牌背组成。UV 按整张纸的尺寸映射。
+function cardGeometry(back = false, border = 0) {
+  const w = CARD_W / 2 + border,
+    h = CARD_H / 2 + border,
+    r = 0.0105 + border;
+  const path = new THREE.Shape();
+  path.moveTo(-w + r, -h);
+  path.lineTo(w - r, -h);
+  path.quadraticCurveTo(w, -h, w, -h + r);
+  path.lineTo(w, h - r);
+  path.quadraticCurveTo(w, h, w - r, h);
+  path.lineTo(-w + r, h);
+  path.quadraticCurveTo(-w, h, -w, h - r);
+  path.lineTo(-w, -h + r);
+  path.quadraticCurveTo(-w, -h, -w + r, -h);
+  const geometry = new THREE.ShapeGeometry(path, 4);
+  const position = geometry.attributes.position;
+  const uv = geometry.attributes.uv;
+  for (let i = 0; i < position.count; i++)
+    uv.setXY(
+      i,
+      0.5 + position.getX(i) / (2 * w),
+      0.5 + position.getY(i) / (2 * h),
+    );
+  if (back) return geometry.translate(0, 0, -0.001);
+  if (border) return geometry;
+  // 同一材质绘制切边，避免给每张牌增加绘制批次。
+  const n = position.count,
+    indices = Array.from(geometry.index!.array);
+  const xyz = Array.from(position.array),
+    coords = Array.from(uv.array);
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    xyz.push(position.getX(i), position.getY(i), -0.001);
+    coords.push(uv.getX(i), uv.getY(i));
+    indices.push(i, j, i + n, j, j + n, i + n);
+  }
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(xyz, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(coords, 2));
+  geometry.setIndex(indices);
+  geometry.deleteAttribute("normal");
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 /**
  * 只释放几何与材质；贴图按生命周期分组释放：
  * 每轮重建的贴图由 `releaseRoundTextures()` 回收，跨轮共享的牌背/环境贴图只在整体 dispose 时释放。
@@ -73,7 +118,7 @@ function disposeNode(node: THREE.Object3D): void {
   node.traverse((child) => {
     if (child.userData.sharedStack) return;
     const mesh = child as THREE.Mesh;
-    mesh.geometry?.dispose();
+    if (!mesh.geometry?.userData.sharedCard) mesh.geometry?.dispose();
     const material = mesh.material;
     const list = Array.isArray(material)
       ? material
@@ -264,7 +309,7 @@ export function createTable3DScene(
     width = 1280;
   const motions: ((elapsed: number) => void)[] = [];
   let changedAt = 0;
-  // ---- 角色挂载槽：按座号固定预设，加载中/失败用占位人偶兜底 ----
+  // ---- 角色挂载槽：按账号发型选择预设，加载中/失败用占位人偶兜底 ----
   const avatarGroup = new THREE.Group();
   root.add(avatarGroup);
   const avatarSlots = new Map<number, AvatarSlot>();
@@ -314,7 +359,7 @@ export function createTable3DScene(
   }
 
   function getAvatarSlot(seat: Table3DSeat): AvatarSlot {
-    const preset = avatarPresetForSeat(seat.seatIndex);
+    const preset = avatarPresetForHair(seat.avatar?.hair);
     let slot = avatarSlots.get(seat.seatIndex);
     if (slot && slot.presetId !== preset.id) {
       disposeAvatarSlot(slot);
@@ -437,12 +482,19 @@ export function createTable3DScene(
     camera.updateMatrixWorld();
   }
 
-  function cardMesh(card?: Table3DCard, back = false, board = false) {
+  // 同桌平放的牌共享几何，只有会弯曲的本人手牌使用独立网格。
+  const paper = cardGeometry(),
+    reverse = cardGeometry(true),
+    highlight = cardGeometry(false, 0.009);
+  for (const geometry of [paper, reverse, highlight])
+    geometry.userData.sharedCard = true;
+  function cardMesh(card?: Table3DCard, back = false) {
     const mat = new THREE.MeshBasicMaterial({
-      map: card ? trackRound(cardFaceTexture(card, board)) : backTexture,
+      map: card ? trackRound(cardFaceTexture(card)) : backTexture,
+      alphaTest: 0.45,
       side: back ? THREE.BackSide : THREE.FrontSide,
     });
-    const obj = new THREE.Mesh(new THREE.PlaneGeometry(CARD_W, CARD_H), mat);
+    const obj = new THREE.Mesh(back ? reverse : paper, mat);
     obj.rotation.x = -Math.PI / 2;
     return obj;
   }
@@ -546,6 +598,7 @@ export function createTable3DScene(
   }
 
   // 只在收到公开牌值后翻面。独立记下开翻时间，重复快照不会重播。
+  const boardFlips = new Map<number, number>();
   const flips = new Map<number, number>();
   function publicPair(
     parent: THREE.Group,
@@ -571,7 +624,7 @@ export function createTable3DScene(
       parent.add(face);
       if (seat.isWinner) {
         const rim = new THREE.Mesh(
-          new THREE.PlaneGeometry(CARD_W + 0.02, CARD_H + 0.02),
+          highlight,
           new THREE.MeshBasicMaterial({ color: 0xffcf54 }),
         );
         rim.position.z = -0.002;
@@ -593,7 +646,7 @@ export function createTable3DScene(
             : smooth((changedAt + ms - started - i * 75) / 490);
         const height =
           (hero ? 0.01 + i * 0.012 : 0.007 + i * 0.004) +
-          0.18 * Math.sin(Math.PI * t);
+          (0.175 + 0.025 * (1 - t)) * Math.sin(Math.PI * t);
         face.position.set(
           THREE.MathUtils.lerp(fromX, spacing * Math.cos(angle), t),
           height,
@@ -880,24 +933,38 @@ export function createTable3DScene(
   function renderCards(prev: Table3DModel | undefined, delay: number) {
     heroSurfaces.length = 0;
     for (const [i, card] of model.communityCards.entries()) {
-      const obj = cardMesh(card, false, true);
+      const obj = cardMesh(card);
+      obj.name = "board-card-" + i;
       obj.userData.publicFace = card;
       obj.scale.setScalar(1.21);
       obj.position.set((i - 2) * 0.286, 0.008, 0.099);
       community.add(obj);
       const shadow = stacks.shadow(community, obj.position.x, 0.11, 0.36, 0.47);
-      if (prev && i >= prev.communityCards.length) {
+      if (prev && i >= prev.communityCards.length)
+        boardFlips.set(
+          i,
+          changedAt + delay + (i - prev.communityCards.length) * 95,
+        );
+      const start = boardFlips.get(i);
+      if (start !== undefined && changedAt < start + 460) {
         const back = cardMesh(undefined, true);
         back.scale.copy(obj.scale);
         community.add(back);
         motions.push((elapsed) => {
-          const t = smooth(
-            (elapsed - delay - (i - prev.communityCards.length) * 70) / 340,
-          );
-          obj.visible = back.visible = shadow.visible = elapsed >= delay;
-          obj.rotation.y = Math.PI * (1 - t);
-          obj.rotation.order = "XYZ";
-          obj.position.y = 0.008 + 0.115 * Math.sin(Math.PI * t);
+          // 按绝对时间延续进度，换装或名牌更新不会让半空中的牌直接落桌。
+          const ms = changedAt + elapsed - start;
+          const t = smooth(ms / 460);
+          obj.visible = back.visible = shadow.visible = ms >= 0;
+          const turn = Math.PI * (1 - t),
+            lift = Math.sin(turn);
+          obj.rotation.y = turn;
+          // 翻过长边时，牌心至少抬起投影半宽，随后向桌面缓落。
+          obj.position.y =
+            0.008 +
+            lift * ((CARD_W * obj.scale.x) / 2 + 0.018 + 0.017 * (1 - t));
+          obj.position.x = (i - 2) * 0.286 - 0.043 * lift;
+          shadow.position.x = obj.position.x;
+          shadow.scale.x = 0.36 - 0.22 * lift;
           back.position.copy(obj.position);
           back.quaternion.copy(obj.quaternion);
         });
@@ -937,17 +1004,21 @@ export function createTable3DScene(
     }
     for (const [i, card] of hero.cards.entries()) {
       const geometry = new THREE.PlaneGeometry(CARD_W, CARD_H, 4, 32);
-      bendCard(
-        geometry,
-        cameraState.pitch > CAMERA_PITCH_BASE ? smooth(peek) : 0,
-      );
+      bendCard(geometry, cardBend());
       const front = new THREE.Mesh(
         geometry,
-        new THREE.MeshBasicMaterial({ map: trackRound(cardFaceTexture(card)) }),
+        new THREE.MeshBasicMaterial({
+          map: trackRound(cardFaceTexture(card)),
+          alphaTest: 0.45,
+        }),
       );
       const back = new THREE.Mesh(
         geometry,
-        new THREE.MeshBasicMaterial({ map: backTexture, side: THREE.BackSide }),
+        new THREE.MeshBasicMaterial({
+          map: backTexture,
+          side: THREE.BackSide,
+          alphaTest: 0.45,
+        }),
       );
       front.userData.dealIndex = back.userData.dealIndex = i;
       front.name = "private-face";
@@ -985,7 +1056,7 @@ export function createTable3DScene(
     releaseRoundTextures();
     const hero = heroSeat(model);
     const palette = hero
-      ? avatarPresetForSeat(hero.seatIndex).palette
+      ? avatarPresetForHair(hero.avatar?.hair).palette
       : avatarPresetById("generic").palette;
     clearGroup(watchBand);
     const watch = hero?.equippedItems?.find((i) => i.slot === "wrist");
@@ -994,7 +1065,7 @@ export function createTable3DScene(
       prop.position.set(0, 0.132, 0.211);
       watchBand.add(prop);
     }
-    const skin = skinColor(hero, palette.skin);
+    const skin = palette.skin;
     for (const hand of [left, right]) {
       hand.root.visible = false;
       hand.skin.color.set(skin);
@@ -1068,6 +1139,12 @@ export function createTable3DScene(
       plate.quaternion.copy(camera.quaternion);
     }
   }
+  // 松开立即隐去牌值，牌背保留小弧度随手腕回落，避免弹平。
+  function cardBend() {
+    return cameraState.pitch > CAMERA_PITCH_BASE
+      ? smooth(peek)
+      : smooth(peek) * 0.26;
+  }
   function animate() {
     const now = performance.now();
     cash.render(now);
@@ -1092,8 +1169,7 @@ export function createTable3DScene(
     const blend = reduced ? 1 : 1 - Math.exp(-(now - previousFrame) / 85);
     previousFrame = now;
     if (prior !== peek || (hold && !heroSurfaces[0].visible)) {
-      for (const front of heroSurfaces)
-        bendCard(front.geometry, hold ? smooth(peek) : 0);
+      for (const front of heroSurfaces) bendCard(front.geometry, cardBend());
       refreshCamera();
     }
     for (const front of heroSurfaces) front.visible = hold && peek > 0.28;
@@ -1101,8 +1177,8 @@ export function createTable3DScene(
     body.visible = seated;
     left.root.visible = right.root.visible = seated;
     left.root.position.set(
-      -0.388 - 0.09 * peek,
-      0.119 + 0.095 * peek,
+      -0.388 - 0.043 * smooth(peek),
+      0.119 + 0.11 * smooth(peek),
       1.51 - 0.545 * smooth(peek),
     );
     left.root.rotation.set(0.23 * peek, 0, -0.34 * peek);
@@ -1155,6 +1231,7 @@ export function createTable3DScene(
       if (!prev) {
         peek = 0;
         flips.clear();
+        boardFlips.clear();
       }
       rebuild(prev);
       collect?.();
@@ -1386,6 +1463,7 @@ export function createTable3DScene(
       }
       sharedTextures.length = 0;
       disposeNode(root);
+      for (const geometry of [paper, reverse, highlight]) geometry.dispose();
       key.shadow.dispose();
       scene.clear();
       renderer.dispose();

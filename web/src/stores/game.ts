@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { ref, computed } from "vue";
-import type { EquippedItemView } from "./economy";
+import type { Avatar, EquippedItemView } from "./economy";
 
 export interface SeatInfo {
   index: number;
@@ -13,6 +13,7 @@ export interface SeatInfo {
   confirmed: boolean;
   isAi?: boolean;
   pendingLeave?: boolean;
+  avatar?: Avatar;
   equippedItems?: EquippedItemView[];
   isBroke?: boolean;
 }

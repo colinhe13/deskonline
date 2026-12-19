@@ -1,6 +1,7 @@
 import * as T from "three";
 import { cashLayout, payoutRoutes, smooth } from "./motion";
 import type { Table3DModel, Table3DSeat } from "./types";
+import { TABLE_HALF_A, TABLE_HALF_B } from "./layout";
 import type { createStacks } from "./stacks";
 
 export const potCenter = new T.Vector3(0, 0, -0.34);
@@ -10,11 +11,19 @@ export function seatPoint(seat: Table3DSeat, x: number, z: number) {
     s = Math.sin(p.rotationY);
   return new T.Vector3(p.x + x * c + z * s, 0, p.z - x * s + z * c);
 }
+// 以桌毡椭圆为界，最窄方向也留出 0.306，容纳整摞半径和凸起的桌沿。
+// 椭圆内的两点连线仍在椭圆内，推注和派彩可以直接插值。
+function insideFelt(point: T.Vector3) {
+  const radius = Math.hypot(point.x / TABLE_HALF_A, point.z / TABLE_HALF_B);
+  return radius > 0.8 ? point.multiplyScalar(0.8 / radius) : point;
+}
 export function reservePoint(seat: Table3DSeat) {
-  return seatPoint(seat, seat.isMe ? -0.64 : -0.43, seat.isMe ? 0.42 : 0.39);
+  return insideFelt(
+    seatPoint(seat, seat.isMe ? -0.64 : -0.43, seat.isMe ? 0.42 : 0.39),
+  );
 }
 export function streetPoint(seat: Table3DSeat) {
-  return seatPoint(seat, seat.isMe ? -0.35 : 0.24, 0.85);
+  return insideFelt(seatPoint(seat, seat.isMe ? -0.35 : 0.24, 0.85));
 }
 export const AWARD_START = 650,
   AWARD_END = 1180;

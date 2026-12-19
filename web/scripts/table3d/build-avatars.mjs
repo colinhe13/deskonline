@@ -17,7 +17,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = join(HERE, "../../public/table3d/avatars");
 const THUMB_DIR = join(OUT_DIR, "thumbnails");
 
-const AVATAR_VERSION = "1.1.0";
+const AVATAR_VERSION = "1.2.0";
 const GENERATOR = "web/scripts/table3d/build-avatars.mjs";
 
 // ---------------------------------------------------------------------------
@@ -276,49 +276,6 @@ function cylinder({
 }
 
 /** 圆环（默认 XY 平面、环绕 Z 轴；arc 为部分圆弧）。 */
-function torus({
-  R,
-  r,
-  center = [0, 0, 0],
-  rot = IDENTITY,
-  segR = 18,
-  segT = 8,
-  arcStart = 0,
-  arcEnd = Math.PI * 2,
-}) {
-  const geo = emptyGeo();
-  const row = segR + 1;
-  for (let v = 0; v <= segT; v++) {
-    const phi = (v / segT) * Math.PI * 2;
-    const cp = Math.cos(phi);
-    const sp = Math.sin(phi);
-    for (let u = 0; u <= segR; u++) {
-      const theta = arcStart + ((arcEnd - arcStart) * u) / segR;
-      const ct = Math.cos(theta);
-      const st = Math.sin(theta);
-      const rr = R + r * cp;
-      const lp = [rr * ct, rr * st, r * sp];
-      const ln = [cp * ct, cp * st, sp];
-      const rp = applyRot(rot, lp);
-      const rn = applyRot(rot, ln);
-      geo.pos.push(rp[0] + center[0], rp[1] + center[1], rp[2] + center[2]);
-      geo.nor.push(rn[0], rn[1], rn[2]);
-    }
-  }
-  for (let v = 0; v < segT; v++) {
-    for (let u = 0; u < segR; u++) {
-      const a = v * row + u;
-      const b = a + 1;
-      const c = a + row;
-      const d = c + 1;
-      geo.idx.push(a, b, c, b, d, c);
-    }
-  }
-  return geo;
-}
-
-// 按截面放样。衣身和发束从上往下，袖筒沿 +Z 走向腕部。
-// 相邻截面的差分与环切线求叉积，接缝两侧共用顶点和法线。
 function loft(rows, forward = false, steps = 18) {
   const geo = emptyGeo();
   const point = ([x, y, z, w, h], c, s) =>
@@ -373,107 +330,34 @@ function bar(p0, p1, radius, seg = 7) {
 // ---------------------------------------------------------------------------
 // 预设定义（与运行时 web/src/table3d/avatars.ts 及 manifest.json 保持一致）
 // ---------------------------------------------------------------------------
+// 发型只更换头发。所有基础部件使用相同的衬衫和肤色，配饰由库存挂载。
+const colors = {
+  skin: "#f1bd94",
+  top: "#358782",
+  cuff: "#245c64",
+  hair: "#4a2c2b",
+  inner: "#fff1d8",
+  accent: "#e6b569",
+  dark: "#262137",
+  blush: "#eb9181",
+  glint: "#cf9048",
+  iris: "#36232a",
+  brow: "#43242a",
+  mouth: "#673535",
+  eyeWhite: "#fffbf3",
+};
 const PRESETS = [
-  {
-    id: "xiaoxia",
-    name: "小夏",
-    seatIndexes: [0],
-    colors: {
-      skin: "#f4cba4",
-      hair: "#5a2334",
-      top: "#1c9480",
-      cuff: "#167565",
-      inner: "#f2ede3",
-      accent: "#e2b646",
-      dark: "#2a2432",
-      blush: "#e98d82",
-      glint: "#53a699",
-      iris: "#2a1a1c",
-      brow: "#3d1524",
-      mouth: "#5a2b2b",
-      eyeWhite: "#fbf7ef",
-    },
-    accessories: [
-      "accessory_glasses",
-      "accessory_earring_L",
-      "accessory_earring_R",
-      "accessory_hairpin",
-    ],
-    traits: [
-      "双丸子头",
-      "金色圆框眼镜",
-      "青绿翻领短衫",
-      "金色耳环",
-      "金色发夹",
-    ],
-  },
-  {
-    id: "azhe",
-    name: "阿哲",
-    seatIndexes: [1],
-    colors: {
-      skin: "#7d4a2e",
-      hair: "#1c1719",
-      top: "#e2762b",
-      cuff: "#c45f1c",
-      inner: "#efe7da",
-      accent: "#c9ced6",
-      dark: "#17151b",
-      blush: "#96543c",
-      glint: "#d58444",
-      iris: "#1a1210",
-      brow: "#151011",
-      mouth: "#4a2418",
-      eyeWhite: "#fbf7ef",
-    },
-    accessories: ["accessory_headphones"],
-    traits: ["深肤色", "黑色短卷发", "头戴耳机", "橙色运动衫"],
-  },
-  {
-    id: "leon",
-    name: "Leon",
-    seatIndexes: [2],
-    colors: {
-      skin: "#f2c8a2",
-      hair: "#cfd3db",
-      top: "#6a49b8",
-      cuff: "#54379e",
-      inner: "#efe7da",
-      accent: "#d8b964",
-      dark: "#26232c",
-      blush: "#e39a8e",
-      glint: "#d58444",
-      iris: "#3a3440",
-      brow: "#aeb3bd",
-      mouth: "#5a2b2b",
-      eyeWhite: "#fbf7ef",
-    },
-    accessories: ["accessory_sunglasses"],
-    traits: ["银色侧分", "墨镜", "紫色开领衫"],
-  },
-  {
-    id: "generic",
-    name: "通用角色",
-    seatIndexes: [],
-    colors: {
-      skin: "#e3b78d",
-      hair: "#3a2f2a",
-      top: "#6c7a8e",
-      cuff: "#58657a",
-      inner: "#e9e2d7",
-      accent: "#b9bfc9",
-      dark: "#2a2a30",
-      blush: "#d99082",
-      glint: "#d58444",
-      iris: "#2a2220",
-      brow: "#2e2521",
-      mouth: "#54302a",
-      eyeWhite: "#fbf7ef",
-    },
-    accessories: [],
-    traits: ["普通发型", "无可选配饰", "低精度通用角色"],
-  },
-];
+  ["xiaoxia", "双丸子"],
+  ["azhe", "卷发"],
+  ["leon", "侧分"],
+  ["generic", "短发"],
+].map(([id, name]) => ({
+  id,
+  name,
+  colors,
+  accessories: [],
+  traits: [name, "基础衬衫"],
+}));
 
 const MATERIAL_ORDER = [
   "skin",
@@ -625,30 +509,7 @@ function buildAvatarParts(B, preset) {
       [0, 0.34, 0, 0.085, 0.09],
     ]),
   );
-  if (afro) {
-    add(
-      "torso",
-      "inner",
-      loft([
-        [0, 0.39, 0, 0.106, 0.106],
-        [0, 0.354, 0, 0.151, 0.131],
-        [0, 0.331, 0, 0.142, 0.134],
-        [0, 0.307, 0, 0.092, 0.115],
-      ]),
-    );
-    stroke(
-      "torso",
-      "inner",
-      [
-        [-0.206, 0.191, 0.107],
-        [-0.12, 0.191, 0.14],
-        [0, 0.191, 0.159],
-        [0.12, 0.191, 0.14],
-        [0.206, 0.191, 0.107],
-      ],
-      0.012,
-    );
-  } else {
+  {
     add(
       "torso",
       "inner",
@@ -668,17 +529,6 @@ function buildAvatarParts(B, preset) {
         IDENTITY,
         8,
       );
-  }
-  if (xia) {
-    for (const sign of [-1, 1])
-      oval(
-        "torso",
-        "cuff",
-        [sign * 0.049, 0.267, 0.176],
-        [0.053, 0.032, 0.02],
-        rotZ(sign * 0.28),
-      );
-    oval("torso", "accent", [0, 0.264, 0.191], [0.024, 0.024, 0.017]);
   }
   // 圆润面颊和收窄的下颌。
   add(
@@ -714,17 +564,17 @@ function buildAvatarParts(B, preset) {
   for (const sign of [-1, 1]) {
     const s = sign === 1 ? "L" : "R";
     const side = (name) => name + "_" + s;
-    if (!afro)
-      add(
-        "torso",
-        "inner",
-        loft([
-          [0.091 * sign, 0.38, 0.067, 0.024, 0.023],
-          [0.11 * sign, 0.332, 0.104, 0.055, 0.032],
-          [0.106 * sign, 0.268, 0.14, 0.026, 0.018],
-          [0.093 * sign, 0.247, 0.153, 0.001, 0.002],
-        ]),
-      );
+
+    add(
+      "torso",
+      "inner",
+      loft([
+        [0.091 * sign, 0.38, 0.067, 0.024, 0.023],
+        [0.11 * sign, 0.332, 0.104, 0.055, 0.032],
+        [0.106 * sign, 0.268, 0.14, 0.026, 0.018],
+        [0.093 * sign, 0.247, 0.153, 0.001, 0.002],
+      ]),
+    );
     oval(
       side("ear"),
       "skin",
@@ -777,7 +627,7 @@ function buildAvatarParts(B, preset) {
         [sign * 0.193, 0.792, 0.305],
         [sign * 0.208, 0.803, 0.29],
       ],
-      xia ? 0.011 : 0.008,
+      0.009,
     );
     stroke(
       side("brow"),
@@ -787,7 +637,7 @@ function buildAvatarParts(B, preset) {
         [sign * 0.137, 0.879, 0.315],
         [sign * 0.18, 0.867, 0.293],
       ],
-      xia ? 0.008 : 0.011,
+      0.01,
     );
     oval(
       side("blush"),
@@ -826,58 +676,6 @@ function buildAvatarParts(B, preset) {
           [0.089, 0.14, 0.139],
           rotZ(-0.32),
         );
-      add(
-        side("accessory_earring"),
-        "accent",
-        torus({
-          center: [sign * 0.38, 0.615, 0.059],
-          R: 0.054,
-          r: 0.012,
-          segR: 24,
-        }),
-        side("earring"),
-      );
-    }
-    if (xia || leon) {
-      const part = xia ? "glasses" : "sunglasses",
-        hook = "accessory_" + part,
-        col = xia ? "accent" : "dark";
-      const center = [sign * 0.145, 0.75, 0.37],
-        rot = rotY(sign * 0.26);
-      add(
-        hook,
-        col,
-        torus({ center, rot, R: 0.115, r: xia ? 0.011 : 0.014, segR: 32 }),
-        part,
-      );
-      if (leon)
-        oval(hook, "dark", center, [0.114, 0.112, 0.018], rot, 20, part);
-      stroke(
-        hook,
-        col,
-        [
-          [sign * 0.252, 0.761, 0.34],
-          [sign * 0.314, 0.782, 0.201],
-          [sign * 0.368, 0.772, 0.042],
-        ],
-        0.009,
-        part,
-      );
-    }
-    if (afro) {
-      const pad = (x, m, w, h) =>
-        oval(
-          "accessory_headphones",
-          m,
-          [sign * x, 0.76, 0.002],
-          [w, h, h * 0.94],
-          IDENTITY,
-          18,
-          "headphones",
-        );
-      pad(0.402, "dark", 0.096, 0.171);
-      pad(0.451, "top", 0.069, 0.142);
-      pad(0.478, "dark", 0.054, 0.113);
     }
     // 袖山连至肘尖，短袖下露出前臂。腕骨运行时压低贴桌，末端按压低后的坐标对齐。
     const arm = (joint, mat, rows) =>
@@ -925,35 +723,7 @@ function buildAvatarParts(B, preset) {
       side("hand"),
     );
   }
-  if (xia || leon) {
-    const part = xia ? "glasses" : "sunglasses";
-    stroke(
-      "accessory_" + part,
-      xia ? "accent" : "dark",
-      [
-        [-0.036, 0.755, 0.397],
-        [0, 0.765, 0.406],
-        [0.036, 0.755, 0.397],
-      ],
-      0.01,
-      part,
-    );
-  }
-  if (xia) {
-    oval("mouth", "mouth", [0, 0.61, 0.326], [0.048, 0.03, 0.011]);
-    oval("mouth", "eye_white", [0, 0.623, 0.335], [0.038, 0.01, 0.006]);
-    for (let k = 0; k < 2; k++)
-      stroke(
-        "accessory_hairpin",
-        "accent",
-        [
-          [0.223, 1.017 - 0.052 * k, 0.29],
-          [0.319, 1.045 - 0.052 * k, 0.191],
-        ],
-        0.013,
-        "hairpin",
-      );
-  } else {
+  {
     stroke(
       "mouth",
       "mouth",
@@ -991,12 +761,6 @@ function buildAvatarParts(B, preset) {
         12,
       );
     }
-    const arch = Array.from({ length: 29 }, (_, j) => [
-      0.45 * Math.cos((Math.PI * j) / 28),
-      0.795 + 0.566 * Math.sin((Math.PI * j) / 28),
-      -0.035,
-    ]);
-    stroke("accessory_headphones", "top", arch, 0.04, "headphones");
   } else {
     // 发束沿额头弧面分缝，发梢收尖，保留眉眼的空间。
     const sweep = leon ? -1 : 1;
@@ -1011,8 +775,11 @@ function buildAvatarParts(B, preset) {
     for (let k = -3; k <= 3; k++) {
       const x = k * 0.098,
         depth = 0.342 - 0.013 * k * k;
-      const dir = xia ? (k > 0 ? 1 : -1) : sweep;
-      const y = 0.881 - 0.008 * k * k + 0.024 * Math.sin(k * 2);
+      const dir = xia ? (k > 0 ? 1 : -1) : leon && k >= 2 ? 1 : sweep;
+      const y =
+        (leon ? 0.99 - 0.033 * Math.abs(k - 1.5) : 0.881) -
+        0.008 * k * k +
+        0.024 * Math.sin(k * 2);
       add(
         "hair_top",
         "hair",
@@ -1043,7 +810,6 @@ function buildAvatarParts(B, preset) {
       );
     }
   }
-  if (leon) oval("head", "brow", [0, 0.512, 0.217], [0.079, 0.028, 0.027]);
 }
 
 function buildPresetGlb(preset) {
@@ -1194,7 +960,21 @@ function buildPresetGlb(preset) {
       const indexCount = prim.idx.length;
       vertices += vertexCount;
       triangles += indexCount / 3;
+      // 仅改变下颌轮廓。权重属于各自的实例，复用同一个 GLB 的玩家也能选不同脸型。
+      let targets;
+      if (nodeName === "part_head") {
+        targets = [-0.21, 0.27].map((width) => {
+          const delta = prim.pos.map((v, index) => {
+            const axis = index % 3,
+              y = prim.pos[index - axis + 1];
+            const jaw = Math.min(1, Math.max(0, (0.675 - y) / 0.17));
+            return axis === 0 ? v * jaw * jaw * width : 0;
+          });
+          return { POSITION: floatAccessor(delta, "VEC3", vertexCount, true) };
+        });
+      }
       primitives.push({
+        targets,
         attributes: {
           POSITION: floatAccessor(prim.pos, "VEC3", vertexCount, true),
           NORMAL: floatAccessor(prim.nor, "VEC3", vertexCount, false),
@@ -1206,7 +986,13 @@ function buildPresetGlb(preset) {
         mode: 4,
       });
     }
-    meshes.push({ name: nodeName, primitives });
+    meshes.push({
+      name: nodeName,
+      primitives,
+      ...(nodeName === "part_head"
+        ? { weights: [0, 0], extras: { targetNames: ["oval", "square"] } }
+        : {}),
+    });
     meshNodes.push({
       name: nodeName,
       mesh: meshes.length - 1,
@@ -1314,14 +1100,6 @@ function thumbnailSvg(preset) {
         : id === "leon"
           ? `<ellipse cx="88" cy="34" rx="40" ry="16" fill="${c.hair}"/>`
           : "";
-  const accessory =
-    id === "xiaoxia"
-      ? `<circle cx="64" cy="80" r="15" fill="none" stroke="${c.accent}" stroke-width="4"/><circle cx="96" cy="80" r="15" fill="none" stroke="${c.accent}" stroke-width="4"/><line x1="79" y1="80" x2="81" y2="80" stroke="${c.accent}" stroke-width="4"/><circle cx="120" cy="98" r="6" fill="none" stroke="${c.accent}" stroke-width="3"/>`
-      : id === "azhe"
-        ? `<path d="M40 72 A40 40 0 0 1 120 72" fill="none" stroke="${c.dark}" stroke-width="8"/><rect x="30" y="70" width="16" height="26" rx="8" fill="${c.dark}"/><rect x="114" y="70" width="16" height="26" rx="8" fill="${c.dark}"/>`
-        : id === "leon"
-          ? `<rect x="50" y="70" width="26" height="18" rx="7" fill="${c.dark}"/><rect x="84" y="70" width="26" height="18" rx="7" fill="${c.dark}"/><line x1="76" y1="79" x2="84" y2="79" stroke="${c.dark}" stroke-width="4"/>`
-          : "";
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">`,
     `<rect width="160" height="160" rx="24" fill="#241f35"/>`,
@@ -1339,7 +1117,7 @@ function thumbnailSvg(preset) {
     `<rect x="88" y="62" width="18" height="4" rx="2" fill="${c.brow}" transform="rotate(8 97 64)"/>`,
     `<ellipse cx="55" cy="98" rx="8" ry="4" fill="${c.blush}" opacity="0.8"/><ellipse cx="105" cy="98" rx="8" ry="4" fill="${c.blush}" opacity="0.8"/>`,
     `<path d="M70 100 Q80 110 90 100" fill="none" stroke="${c.mouth}" stroke-width="3.5" stroke-linecap="round"/>`,
-    accessory,
+
     `</svg>`,
   ].join("");
 }
@@ -1354,11 +1132,11 @@ function writeManifest(presetEntries) {
     generator: GENERATOR,
     source: "本地原创脚本生成（纯 Node 手写 glTF 2.0），无外部素材",
     license: "项目内原创资产，随仓库提交；仅用于本项目",
-    seatMapping: {
-      0: "xiaoxia",
-      1: "azhe",
-      2: "leon",
-      default: "generic",
+    hairMapping: {
+      buns: "xiaoxia",
+      curls: "azhe",
+      parted: "leon",
+      short: "generic",
     },
     attachmentPoints: JOINT_NAMES,
     faceIndependentNodes: {
@@ -1413,7 +1191,7 @@ function main() {
       id: preset.id,
       name: preset.name,
       file: `${preset.id}.glb`,
-      seatIndexes: preset.seatIndexes,
+
       version: AVATAR_VERSION,
       source: "本地原创脚本生成",
       license: "项目内原创资产",

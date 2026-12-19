@@ -1,3 +1,4 @@
+import { readAvatar, type Avatar } from "./avatar.js";
 import { prisma } from "../db/client.js";
 import {
   BAILOUT_AMOUNT,
@@ -52,6 +53,7 @@ export interface BailoutStatus {
 }
 
 export interface UserAssetSummary {
+  avatar: Avatar;
   points: number;
   tableChips: number;
   itemsValue: number;
@@ -105,7 +107,7 @@ export async function getUserAssetSummary(
 ): Promise<UserAssetSummary> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, points: true, isAi: true },
+    select: { id: true, points: true, isAi: true, avatar: true },
   });
   if (!user) throw new Error("USER_NOT_FOUND");
 
@@ -138,6 +140,7 @@ export async function getUserAssetSummary(
   const remainingToday = Math.max(0, BAILOUT_DAILY_LIMIT - usedToday);
 
   return {
+    avatar: readAvatar(user.avatar),
     points: user.points,
     tableChips,
     itemsValue,
@@ -181,7 +184,7 @@ export async function refreshUserEconomyCache(
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, points: true, isAi: true },
+    select: { id: true, points: true, isAi: true, avatar: true },
   });
   if (!user) return null;
 
@@ -242,6 +245,7 @@ export async function refreshUserEconomyCache(
     rows.length === 0;
 
   const entry: SeatEconomyCacheEntry = {
+    avatar: readAvatar(user.avatar),
     equippedItems,
     isBroke,
     totalAssets,
@@ -249,6 +253,19 @@ export async function refreshUserEconomyCache(
   };
   setSeatEconomy(userId, entry);
   return entry;
+}
+
+export async function saveAvatar(
+  userId: string,
+  avatar: Avatar,
+  tableChips: number,
+) {
+  await prisma.user.update({
+    where: { id: userId },
+    data: { avatar },
+    select: { id: true },
+  });
+  await refreshUserEconomyCache(userId, tableChips);
 }
 
 export async function buyItem(

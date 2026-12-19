@@ -1,5 +1,5 @@
 import type { WebGLRenderer } from "three";
-import type { EquippedItemView } from "../stores/economy";
+import type { Avatar, EquippedItemView } from "../stores/economy";
 import type {
   PokerCard,
   PublicAction,
@@ -53,6 +53,7 @@ export interface Table3DSeat {
   cards: Table3DCard[];
   /** 空位且本人可点（选座）。 */
   selectable: boolean;
+  avatar?: Avatar;
   equippedItems?: EquippedItemView[];
   isBroke?: boolean;
   isAi?: boolean;

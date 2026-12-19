@@ -52,8 +52,26 @@
       />
     </Transition>
     <Transition name="modal">
-      <ShopInventoryModal v-if="showShop" @close="showShop = false" />
+      <ShopInventoryModal v-if="showShop" @close="showShop = false">
+        <button
+          type="button"
+          class="shop-btn"
+          @click="
+            studio = true;
+            showShop = false;
+          "
+        >
+          我的形象
+        </button>
+      </ShopInventoryModal>
     </Transition>
+    <AvatarStudio
+      v-if="studio"
+      @close="
+        studio = false;
+        showShop = true;
+      "
+    />
     <Transition name="toast">
       <div v-if="toastMsg" class="lobby-toast" :class="toastKind">
         {{ toastMsg }}
@@ -63,7 +81,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted } from "vue";
+import {
+  defineAsyncComponent,
+  computed,
+  ref,
+  onMounted,
+  onUnmounted,
+} from "vue";
 import { useRouter } from "vue-router";
 import { useAuthStore } from "../stores/auth";
 import { useLobbyStore } from "../stores/lobby";
@@ -114,6 +138,10 @@ const toastMsg = ref("");
 const toastKind = ref<"error" | "info">("info");
 const showLeaderboard = ref(false);
 const showShop = ref(false);
+const studio = ref(false);
+const AvatarStudio = defineAsyncComponent(
+  () => import("../components/economy/AvatarStudio.vue"),
+);
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 
 function showToast(message: string, kind: "error" | "info") {

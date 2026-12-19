@@ -14,6 +14,7 @@ model User {
   points         Int      @default(500000)
   sessionVersion Int      @default(0) @map("session_version")
   isAi           Boolean  @default(false) @map("is_ai")
+  avatar         Json?
   personaId      String?  @map("persona_id")
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")

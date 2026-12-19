@@ -34,6 +34,8 @@ it("试穿只读，确认后购买一次，穿戴失败只重试新实例的穿�
     global: { plugins: [createPinia()] },
   });
   await flushPromises();
+  await wrapper.findAll(".tabs button")[1].trigger("click");
+  await wrapper.get('[aria-label="选择装扮部位"] button').trigger("click");
   await wrapper.findAll(".options button")[1].trigger("click");
   await wrapper.get(".apply-outfit").trigger("click");
   expect(post).not.toHaveBeenCalled();
@@ -51,5 +53,36 @@ it("试穿只读，确认后购买一次，穿戴失败只重试新实例的穿�
     ]),
   ]);
   expect(wrapper.get(".apply-outfit").text()).toBe("已穿戴");
+  wrapper.unmount();
+});
+
+it("只在确认保存后同步基础形象，试穿物品不随形象提交", async () => {
+  vi.clearAllMocks();
+  const avatar = { gender: "female", hair: "buns", face: "oval" };
+  vi.mocked(http.get)
+    .mockResolvedValueOnce({ data: { summary: { points: 1000, avatar } } })
+    .mockResolvedValueOnce({ data: { items: [] } });
+  const post = vi
+    .mocked(http.post)
+    .mockResolvedValueOnce({ data: { avatar: { ...avatar, hair: "parted" } } });
+  const wrapper = mount(OutfitPreview, {
+    props: { hero: { username: "新玩家" } as Table3DSeat },
+    global: { plugins: [createPinia()] },
+  });
+  await flushPromises();
+  expect(
+    wrapper.findAll(".trait button[aria-pressed=true]").map((b) => b.text()),
+  ).toEqual(["女", "双丸子", "鹅蛋脸"]);
+  await wrapper.findAll('[aria-label="发型"] button')[1].trigger("click");
+  expect(post).not.toHaveBeenCalled();
+  expect(wrapper.emitted("change")?.at(-1)?.[0]).toMatchObject({
+    avatar: { ...avatar, hair: "parted" },
+  });
+  await wrapper.get(".apply-outfit").trigger("click");
+  await flushPromises();
+  expect(post.mock.calls).toEqual([
+    ["/api/economy/avatar", { ...avatar, hair: "parted" }],
+  ]);
+  expect(wrapper.text()).toContain("形象已保存");
   wrapper.unmount();
 });

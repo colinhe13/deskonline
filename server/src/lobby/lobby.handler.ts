@@ -1522,6 +1522,7 @@ export class LobbyHandler {
       const cached = seat.userId ? getSeatEconomy(seat.userId) : undefined;
       return {
         ...seat,
+        avatar: cached?.avatar,
         equippedItems: cached?.equippedItems ?? [],
         isBroke: cached?.isBroke ?? false,
       };

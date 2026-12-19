@@ -182,7 +182,7 @@ describe("B2 资产结构：四个 GLB 头合法且 manifest 字段完整", () =
     }
   });
 
-  it("manifest.json 含 4 预设、座号映射、挂点清单、版本、来源、互斥、缩略图", () => {
+  it("manifest.json 含 4 预设、发型映射、挂点清单、版本、来源、互斥、缩略图", () => {
     const manifest = JSON.parse(
       readFileSync(join(AVATAR_DIR, "manifest.json"), "utf8"),
     ) as {
@@ -190,7 +190,7 @@ describe("B2 资产结构：四个 GLB 头合法且 manifest 字段完整", () =
       source: string;
       license: string;
       generator: string;
-      seatMapping: Record<string, string>;
+      hairMapping: Record<string, string>;
       attachmentPoints: string[];
       faceIndependentNodes: { joints: string[]; meshNodes: string[] };
       mutualExclusion: { slot: string; excludes: string[]; reason: string }[];
@@ -204,7 +204,6 @@ describe("B2 资产结构：四个 GLB 头合法且 manifest 字段完整", () =
         id: string;
         name: string;
         file: string;
-        seatIndexes: number[];
         version: string;
         source: string;
         license: string;
@@ -218,15 +217,15 @@ describe("B2 资产结构：四个 GLB 头合法且 manifest 字段完整", () =
         triangles: number;
       }[];
     };
-    expect(manifest.version).toBe("1.1.0");
+    expect(manifest.version).toBe("1.2.0");
     expect(manifest.generator).toContain("build-avatars.mjs");
     expect(manifest.source).toContain("本地原创");
     expect(manifest.license).toContain("原创");
-    expect(manifest.seatMapping).toEqual({
-      0: "xiaoxia",
-      1: "azhe",
-      2: "leon",
-      default: "generic",
+    expect(manifest.hairMapping).toEqual({
+      buns: "xiaoxia",
+      curls: "azhe",
+      parted: "leon",
+      short: "generic",
     });
     expect(manifest.skeleton.kind).toBe("skinned");
     expect(manifest.skeleton.attributes).toEqual(["JOINTS_0", "WEIGHTS_0"]);
@@ -239,14 +238,8 @@ describe("B2 资产结构：四个 GLB 头合法且 manifest 字段完整", () =
       expect(rule.reason.length).toBeGreaterThan(0);
     }
     expect(manifest.presets.map((p) => p.id)).toEqual([...FILES]);
-    expect(manifest.presets.map((p) => p.seatIndexes)).toEqual([
-      [0],
-      [1],
-      [2],
-      [],
-    ]);
     for (const preset of manifest.presets) {
-      expect(preset.version).toBe("1.1.0");
+      expect(preset.version).toBe("1.2.0");
       expect(preset.source).toContain("本地原创");
       expect(preset.license).toContain("原创");
       expect(preset.attachmentPoints).toEqual(manifest.attachmentPoints);
@@ -319,18 +312,7 @@ describe("B2 统一挂点命名：四套挂点集合完全一致", () => {
     }
   });
 
-  it("四套各自装备的配饰区别（小夏眼镜/阿哲耳机/Leon 墨镜/通用无配饰）", () => {
-    const expected: Record<string, string[]> = {
-      xiaoxia: [
-        "part_glasses",
-        "part_earring_L",
-        "part_earring_R",
-        "part_hairpin",
-      ],
-      azhe: ["part_headphones"],
-      leon: ["part_sunglasses"],
-      generic: [],
-    };
+  it("四种基础发型均不包含商店配饰", () => {
     const accessoryParts = [
       "part_glasses",
       "part_sunglasses",
@@ -345,11 +327,7 @@ describe("B2 统一挂点命名：四套挂点集合完全一致", () => {
         json.meshes.map((mesh) => mesh.name ?? "").filter(Boolean),
       );
       const found = accessoryParts.filter((name) => meshNames.has(name));
-      expect(found, `${id} 配饰部件`).toEqual(
-        [...expected[id]].sort(
-          (a, b) => accessoryParts.indexOf(a) - accessoryParts.indexOf(b),
-        ),
-      );
+      expect(found, `${id} 配饰部件`).toEqual([]);
     }
   });
 });

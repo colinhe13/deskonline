@@ -11,6 +11,7 @@ import {
   payoutRoutes,
 } from "../table3d/motion";
 import { reservePoint, streetPoint, potCenter } from "../table3d/cashScene";
+import { seatPose, TABLE_HALF_A, TABLE_HALF_B } from "../table3d/layout";
 import { pledgeLayout } from "../table3d/pledges";
 import { CHIP_TIERS } from "../table3d/chips";
 import { createStacks, splitStack } from "../table3d/stacks";
@@ -218,6 +219,126 @@ function sceneFor(model: Table3DModel) {
   return { handle, draw, camera: () => camera };
 }
 describe("真实场景图与交互状态", () => {
+  it("公共牌共用切边几何，换装重建不释放，离桌只回收一次", () => {
+    const m = {
+      ...fixture(),
+      communityCards: [
+        { rank: "9", suit: "diamonds" },
+        { rank: "A", suit: "clubs" },
+      ],
+    };
+    const { handle, draw } = sceneFor(m);
+    const geometry = () =>
+      (draw(0).getObjectByName("board-card-0") as T.Mesh).geometry;
+    const paper = geometry();
+    const release = vi.spyOn(paper, "dispose");
+    expect((draw(0).getObjectByName("board-card-1") as T.Mesh).geometry).toBe(
+      paper,
+    );
+    handle.update({
+      ...m,
+      seats: m.seats.map((s) => ({
+        ...s,
+        avatar: { gender: "female", face: "oval", hair: "buns" },
+      })),
+    });
+    expect(geometry()).toBe(paper);
+    expect(release).not.toHaveBeenCalled();
+    handle.dispose();
+    expect(release).toHaveBeenCalledOnce();
+  });
+  it("翻公共牌期间不穿毡，刷新形象不跳帧，最终落平", () => {
+    const base = { ...fixture(), phase: "flop", communityCards: [] };
+    const { handle, draw } = sceneFor(base);
+    const next = {
+      ...base,
+      communityCards: [
+        { rank: "7", suit: "hearts" },
+        { rank: "10", suit: "clubs" },
+        { rank: "A", suit: "spades" },
+      ],
+    };
+    handle.update(next);
+    for (let ms = 0; ms <= 700; ms += 10) {
+      const scene = draw(ms);
+      for (let i = 0; i < 3; i++) {
+        const card = scene.getObjectByName("board-card-" + i) as T.Mesh;
+        if (ms < i * 95) {
+          expect(card.visible).toBe(false);
+          continue;
+        }
+        expect(card.visible).toBe(true);
+        card.updateMatrixWorld(true);
+        const bounds = new T.Box3().setFromObject(card, true);
+        expect(bounds.min.y).toBeGreaterThan(0);
+        if (ms === 230 && i === 0) {
+          expect(card.rotation.y).toBeCloseTo(Math.PI / 2);
+          handle.update({
+            ...next,
+            seats: next.seats.map((s) => ({
+              ...s,
+              avatar: { gender: "neutral", face: "round", hair: "short" },
+            })),
+          });
+          expect(
+            draw(ms).getObjectByName("board-card-0")!.rotation.y,
+          ).toBeCloseTo(Math.PI / 2);
+        }
+        if (ms >= 660) expect(card.rotation.y).toBeCloseTo(0);
+      }
+    }
+    handle.dispose();
+  });
+  it("二至九人桌每个方位及推注、收池、派彩的整摞筹码都在桌沿之内", () => {
+    const seat = fixture().seats[0];
+    const textures: T.Texture[] = [];
+    const stacks = createStacks(textures);
+    for (const value of [50000, 4999999, Number.MAX_SAFE_INTEGER]) {
+      const stack = stacks.stack(new T.Group(), value, 0, 0);
+      let radius = 0;
+      for (const mesh of stack.children) {
+        if (!(mesh instanceof T.InstancedMesh)) continue;
+        const matrix = new T.Matrix4();
+        for (let i = 0; i < mesh.count; i++) {
+          mesh.getMatrixAt(i, matrix);
+          const center = new T.Vector3().setFromMatrixPosition(matrix);
+          radius = Math.max(
+            radius,
+            Math.hypot(center.x, center.z) + matrix.getMaxScaleOnAxis() * 0.056,
+          );
+        }
+        mesh.dispose();
+      }
+      for (let count = 2; count <= 9; count++) {
+        for (let index = 0; index < count; index++) {
+          const s = {
+            ...seat,
+            pose: seatPose(index, count),
+            isMe: index === 0,
+          };
+          const points = [
+            reservePoint(s),
+            streetPoint(s),
+            potCenter,
+            reservePoint(s),
+          ];
+          for (let segment = 0; segment < 3; segment++) {
+            for (let step = 0; step <= 10; step++) {
+              const p = points[segment]
+                .clone()
+                .lerp(points[segment + 1], step / 10);
+              expect(
+                Math.hypot(p.x / TABLE_HALF_A, p.z / TABLE_HALF_B) +
+                  (radius + 0.07) / TABLE_HALF_B,
+              ).toBeLessThan(1);
+            }
+          }
+        }
+      }
+    }
+    stacks.dispose();
+    textures.forEach((t) => t.dispose());
+  });
   it("第一人称横转、俯仰和斜向转头只改变相机朝向，身体不随镜头滑动", () => {
     const { handle, draw, camera } = sceneFor(fixture());
     let ms = 0;

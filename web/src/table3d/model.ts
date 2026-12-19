@@ -128,6 +128,7 @@ export function buildTable3DModel(input: Table3DModelInput): Table3DModel {
           : 0,
       cards: seat.cards.map((card) => ({ rank: card.rank, suit: card.suit })),
       selectable: input.isSeatSelectable(seat),
+      avatar: seat.avatar && { ...seat.avatar },
       equippedItems: (seat.equippedItems ?? [])
         .filter((item) => !pledgedIds.has(item.instanceId))
         .map((item) => ({ ...item })),

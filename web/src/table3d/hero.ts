@@ -6,8 +6,7 @@ export function playerHand(side: 1 | -1) {
   const p = new T.Group(),
     skin = finish(0xffaf7c),
     coat = finish(0x28465e),
-    cuff = finish(0x173249),
-    gold = finish(0xffbc57, 0.36, 0.5);
+    cuff = finish(0x173249);
   skin.vertexColors = true;
   mesh(p, handMesh(side, true), skin, 0, 0, 0);
   // 袖口跟随手腕，另一端固定在肩部。看牌、推筹和不同桌型下都不露出断口。
@@ -29,7 +28,7 @@ export function playerHand(side: 1 | -1) {
   }
   cylinder(p, cuff, 0.009 * side, 0.001, 0.226, 0.112, 0.087).rotation.x =
     Math.PI / 2;
-  cylinder(p, gold, 0.009 * side, 0, 0.17, 0.104, 0.018).rotation.x =
+  cylinder(p, coat, 0.009 * side, 0, 0.17, 0.104, 0.018).rotation.x =
     Math.PI / 2;
   return { root: p, skin, coat, cuff, connectShoulder };
 }

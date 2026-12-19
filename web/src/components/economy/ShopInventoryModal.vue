@@ -8,6 +8,7 @@
     >
       <header class="shop-header">
         <h2 id="shop-modal-title">商店 / 衣橱</h2>
+        <slot />
         <button
           type="button"
           class="close-btn"

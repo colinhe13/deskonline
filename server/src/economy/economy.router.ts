@@ -5,8 +5,10 @@ import {
   AuthenticatedRequest,
 } from "../auth/auth.middleware.js";
 import { WebSocketGateway } from "../ws/gateway.js";
+import { avatarSchema } from "./avatar.js";
 import { listCatalog } from "./catalog.js";
 import {
+  saveAvatar,
   buyItem,
   claimDailyBailout,
   equipItem,
@@ -72,6 +74,26 @@ export function createEconomyRouter(gateway: WebSocketGateway): Router {
         const summary = await getUserAssetSummary(userId, tableChips);
         const inventory = await listUserInventory(userId);
         res.json({ summary, inventory });
+      } catch (err) {
+        handleError(res, err);
+      }
+    },
+  );
+
+  router.post(
+    "/avatar",
+    authMiddleware,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const parsed = avatarSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: "VALIDATION_ERROR" });
+        return;
+      }
+      try {
+        const userId = req.user!.userId;
+        await saveAvatar(userId, parsed.data, tableChipsOf(gateway, userId));
+        gateway.notifyUserEconomyUpdated(userId);
+        res.json({ avatar: parsed.data });
       } catch (err) {
         handleError(res, err);
       }

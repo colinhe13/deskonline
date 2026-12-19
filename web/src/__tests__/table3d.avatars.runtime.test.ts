@@ -107,6 +107,11 @@ function makeSeat(
 ): Table3DSeat {
   return {
     seatIndex,
+    avatar: {
+      gender: "neutral",
+      face: "round",
+      hair: seatIndex === 1 ? "curls" : seatIndex === 2 ? "parted" : "short",
+    },
     relativeIndex: seatIndex,
     pose: { x: 0, z: -1.53, rotationY: 0 },
     userId,
@@ -194,7 +199,32 @@ afterEach(() => {
 });
 
 describe("B2 真实加载 + 缓存复用：多次快照/重建座位不重复请求 GLB", () => {
-  it("按座号映射加载 4 个对手：3 个 GLB 请求（通用只请求一次），20 次重建不增加", async () => {
+  it("空存档统一短发，玩家改发型和换座后按账号形象重新加载", async () => {
+    installFetch({ "generic.glb": "ok", "xiaoxia.glb": "ok" });
+    const alice = makeSeat(1, "alice", { avatar: undefined });
+    const bob = makeSeat(2, "bob", { avatar: undefined });
+    const scene = makeScene(makeModel([alice, bob]));
+    await waitFor(() => scene.avatarStats!().loadedSeats === 2);
+    expect(scene.avatarStats!().presetBySeat).toEqual({
+      1: "generic",
+      2: "generic",
+    });
+    alice.avatar = { gender: "female", hair: "buns", face: "oval" };
+    scene.update(
+      makeModel([
+        { ...alice, seatIndex: 2 },
+        { ...bob, seatIndex: 1 },
+      ]),
+    );
+    await waitFor(() => scene.avatarStats!().loadedSeats === 2);
+    expect(scene.avatarStats!().presetBySeat).toEqual({
+      1: "generic",
+      2: "xiaoxia",
+    });
+    expect(scene.avatarStats!().activeClones).toBe(2);
+    scene.dispose();
+  });
+  it("根据发型加载 4 个对手：3 个 GLB 请求（通用只请求一次），20 次重建不增加", async () => {
     const { calls } = installFetch({
       "azhe.glb": "ok",
       "leon.glb": "ok",
@@ -221,7 +251,7 @@ describe("B2 真实加载 + 缓存复用：多次快照/重建座位不重复请
       3: "generic",
       4: "generic",
     });
-    // 3 个不同预设各一次；本人座位（0 → 小夏）不画模型，绝不请求
+    // 3 个不同预设各一次；本人座位不画模型，绝不请求
     expect(calls.slice().sort()).toEqual([
       "azhe.glb",
       "generic.glb",

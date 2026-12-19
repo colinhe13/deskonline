@@ -1,101 +1,202 @@
 <template>
-  <section class="fitting" aria-label="牌桌形象预览">
+  <section class="fitting" aria-label="角色形象预览">
     <header>
       <div>
-        <small>♠　{{ hero.username }}</small>
-        <h2>我的装扮</h2>
-        <small v-if="economy.summary"
+        <h2>我的形象</h2>
+        <small v-if="economy.summary && !basic"
           >流动筹码 {{ formatChips(economy.summary.points) }}</small
         >
       </div>
-      <button type="button" @click="emit('close')">返回牌桌</button>
+      <button type="button" @click="emit('close')">
+        {{ closeLabel ?? "返回牌桌" }}
+      </button>
     </header>
-    <nav aria-label="选择装扮部位" :inert="busy">
-      <button
-        v-for="(label, key) in labels"
-        :key="key"
-        type="button"
-        :aria-pressed="slot === key"
-        @click="slot = key"
-      >
-        {{ label }}
+    <nav class="tabs" aria-label="形象分类" :inert="busy">
+      <button type="button" :aria-pressed="basic" @click="basic = true">
+        基础形象
+      </button>
+      <button type="button" :aria-pressed="!basic" @click="basic = false">
+        衣着与配饰
       </button>
     </nav>
-    <div class="options" :inert="busy">
-      <button type="button" :aria-pressed="!current" @click="choose()">
-        默认
-      </button>
-      <button
-        v-for="item in candidates"
-        :key="item.id"
-        type="button"
-        :aria-pressed="current?.itemId === item.id"
-        @click="choose(item)"
+    <template v-if="basic">
+      <div
+        v-for="(group, key) in traits"
+        :key="key"
+        class="trait"
+        role="group"
+        :aria-label="group.name"
+        :inert="busy"
       >
-        <span>{{ item.name }}</span
-        ><small>{{
-          owned(item.id)?.equipped
-            ? "已穿戴"
-            : owned(item.id)
-              ? "已拥有"
-              : formatChips(item.price) + " 筹码"
-        }}</small>
-      </button>
-    </div>
-    <p v-if="!candidates.length">
-      {{ economy.loading ? "正在读取装扮…" : "暂时没有可预览的装扮" }}
-    </p>
-    <footer>
-      <p v-if="notice || economy.error" role="status">
-        {{ notice || economy.error }}
+        <span>{{ group.name }}</span>
+        <button
+          v-for="(label, value) in group.options"
+          type="button"
+          :key="value"
+          :aria-pressed="draft[key] === value"
+          @click="
+            draft = { ...draft, [key]: value };
+            notice = '';
+          "
+        >
+          {{ label }}
+        </button>
+      </div>
+      <footer>
+        <p v-if="notice || economy.error" role="status">
+          {{ notice || economy.error }}
+        </p>
+        <button
+          type="button"
+          :disabled="busy || !dirty"
+          @click="
+            draft = { ...saved };
+            notice = '';
+          "
+        >
+          还原
+        </button>
+        <button
+          type="button"
+          class="apply-outfit"
+          :disabled="busy || !dirty || !loaded"
+          @click="save"
+        >
+          {{
+            busy
+              ? economy.loading
+                ? "加载中…"
+                : "保存中…"
+              : dirty
+                ? "保存形象"
+                : "已保存"
+          }}
+        </button>
+      </footer>
+    </template>
+    <template v-else>
+      <nav aria-label="选择装扮部位" :inert="busy">
+        <button
+          v-for="(label, key) in labels"
+          :key="key"
+          type="button"
+          :aria-pressed="slot === key"
+          @click="slot = key"
+        >
+          {{ label }}
+        </button>
+      </nav>
+      <div v-if="!confirming" class="options" :inert="busy">
+        <button type="button" :aria-pressed="!current" @click="choose()">
+          {{ slot === "outerwear" ? "基础衬衫" : "不穿戴" }}
+        </button>
+        <button
+          v-for="item in candidates"
+          :key="item.id"
+          type="button"
+          :aria-pressed="current?.itemId === item.id"
+          @click="choose(item)"
+        >
+          <span>{{ item.name }}</span
+          ><small>{{
+            owned(item.id)?.equipped
+              ? "已穿戴"
+              : owned(item.id)
+                ? "已拥有"
+                : "试穿 · " + formatChips(item.price) + " 筹码"
+          }}</small>
+        </button>
+      </div>
+      <p v-if="!candidates.length">
+        {{ economy.loading ? "正在读取装扮…" : "暂时没有可预览的装扮" }}
       </p>
-      <p v-else-if="confirming">
-        将花费 {{ formatChips(current?.price ?? 0) }} 流动筹码购买「{{
-          current?.name
-        }}」并穿戴
-      </p>
-      <button type="button" :disabled="busy" @click="reset">
-        {{ confirming ? "取消" : "恢复穿戴" }}
-      </button>
-      <button
-        v-if="current || equipped"
-        type="button"
-        class="apply-outfit"
-        :disabled="busy || !loaded || !!selectedOwned?.equipped || insufficient"
-        @click="apply"
-      >
-        {{
-          busy
-            ? "处理中…"
-            : !current
-              ? "卸下"
-              : selectedOwned?.equipped
-                ? "已穿戴"
-                : selectedOwned
-                  ? "穿戴"
-                  : insufficient
-                    ? "筹码不足"
-                    : confirming
-                      ? "确认购买并穿戴"
-                      : "购买并穿戴 · " + formatChips(current.price)
-        }}
-      </button>
-    </footer>
+      <footer>
+        <p v-if="notice || economy.error" role="status">
+          {{ notice || economy.error }}
+        </p>
+        <p v-else-if="confirming" class="checkout">
+          将花费 {{ formatChips(current?.price ?? 0) }} 流动筹码购买「{{
+            current?.name
+          }}」并穿戴
+        </p>
+        <button type="button" :disabled="busy" @click="reset">
+          {{ confirming ? "取消" : "恢复穿戴" }}
+        </button>
+        <button
+          v-if="current || equipped"
+          type="button"
+          class="apply-outfit"
+          :disabled="
+            busy || !loaded || !!selectedOwned?.equipped || insufficient
+          "
+          @click="apply"
+        >
+          {{
+            busy
+              ? "处理中…"
+              : !current
+                ? "卸下"
+                : selectedOwned?.equipped
+                  ? "已穿戴"
+                  : selectedOwned
+                    ? "穿戴"
+                    : insufficient
+                      ? "筹码不足"
+                      : confirming
+                        ? "确认购买并穿戴"
+                        : "购买并穿戴 · " + formatChips(current.price)
+          }}
+        </button>
+      </footer>
+    </template>
   </section>
 </template>
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import {
   useEconomyStore,
+  DEFAULT_AVATAR,
+  type Avatar,
   type ItemSlot,
   type EquippedItemView,
   type CatalogItem,
 } from "../../../stores/economy";
 import { formatChips } from "../../../utils/format";
 import type { Table3DSeat } from "../../../table3d/types";
-const props = defineProps<{ hero: Table3DSeat }>();
+const props = defineProps<{ hero: Table3DSeat; closeLabel?: string }>();
 const emit = defineEmits<{ close: []; change: [seat: Table3DSeat] }>();
 const economy = useEconomyStore();
+const basic = ref(true);
+const traits = {
+  gender: {
+    name: "性别",
+    options: { neutral: "中性", female: "女", male: "男" },
+  },
+  hair: {
+    name: "发型",
+    options: { short: "短发", parted: "侧分", curls: "卷发", buns: "双丸子" },
+  },
+  face: {
+    name: "脸型",
+    options: { round: "圆脸", oval: "鹅蛋脸", square: "方圆脸" },
+  },
+} as const;
+const saved = ref<Avatar>({ ...(props.hero.avatar ?? DEFAULT_AVATAR) });
+const draft = ref<Avatar>({ ...saved.value });
+const dirty = computed(() =>
+  Object.keys(traits).some(
+    (k) => draft.value[k as keyof Avatar] !== saved.value[k as keyof Avatar],
+  ),
+);
+async function save() {
+  if (!dirty.value || busy.value || !loaded.value) return;
+  const avatar = { ...draft.value };
+  notice.value = "";
+  if (await economy.saveAvatar(avatar)) {
+    saved.value = avatar;
+    notice.value = "形象已保存";
+  }
+}
 const labels = {
   headwear: "帽子",
   eyewear: "眼镜",
@@ -103,7 +204,7 @@ const labels = {
   wrist: "腕表",
   card_guard: "压牌器",
 } as const;
-const slot = ref<ItemSlot>("headwear");
+const slot = ref<ItemSlot>("outerwear");
 const changes = ref<Partial<Record<ItemSlot, EquippedItemView | null>>>({});
 const candidates = computed(() =>
   economy.catalog.filter((item) => item.slot === slot.value),
@@ -124,10 +225,11 @@ function choose(item?: CatalogItem) {
     : null;
 }
 watch(
-  () => [equipment.value, props.hero],
+  () => [equipment.value, props.hero, draft.value],
   () =>
     emit("change", {
       ...props.hero,
+      avatar: { ...draft.value },
       isBroke: false,
       equippedItems: equipment.value,
     }),
@@ -162,6 +264,7 @@ watch([slot, () => current.value?.itemId, () => current.value?.price], () => {
   confirming.value = false;
   notice.value = "";
 });
+watch(basic, reset);
 function reset() {
   confirming.value = false;
   changes.value = {};
@@ -219,6 +322,10 @@ async function apply() {
 async function load() {
   await economy.fetchMe();
   loaded.value = !economy.error && !!economy.summary;
+  if (loaded.value && economy.summary?.avatar) {
+    saved.value = { ...economy.summary.avatar };
+    draft.value = { ...saved.value };
+  }
   if (!economy.catalog.length) await economy.fetchCatalog();
 }
 void load();
@@ -232,7 +339,7 @@ void load();
   right: 4%;
   top: 50%;
   transform: translateY(-50%);
-  width: 36%;
+  width: max(36%, min(294px, 46%));
   max-height: 94%;
   overflow: auto;
   padding: clamp(14px, 2.3vw, 36px);
@@ -309,6 +416,13 @@ footer {
   background: #152334;
   padding: 6px 0;
 }
+.checkout {
+  background: #0d1929;
+  border-radius: 10px;
+  padding: 13px;
+  color: #ffdf9c;
+  line-height: 1.6;
+}
 footer p {
   width: 100%;
 }
@@ -322,11 +436,41 @@ button:disabled {
   opacity: 0.67;
   cursor: default;
 }
+.trait {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.trait span {
+  font-size: 13px;
+  min-width: 2.5em;
+  color: #d1dbe7;
+}
+.trait button {
+  flex: 1;
+  padding-inline: 3px;
+  white-space: nowrap;
+}
+.tabs {
+  background: #0d1929;
+  border-radius: 12px;
+  padding: 3px;
+}
+.tabs button {
+  background: transparent;
+  border: none;
+  color: #c5d2df;
+}
+.tabs button[aria-pressed="true"] {
+  background: #31465b;
+  color: #ffdb93;
+  font-weight: bold;
+}
 @media (max-width: 740px) and (orientation: portrait) {
   .fitting {
-    inset: auto 3% 2%;
+    inset: auto 3% max(2%, env(safe-area-inset-bottom));
     width: auto;
-    max-height: max(45%, min(265px, 54%));
+    max-height: max(46%, min(328px, 57%));
     transform: none;
   }
 }
@@ -343,6 +487,42 @@ button:disabled {
     font-size: 12px;
     min-height: 36px;
     padding: 3px 6px;
+  }
+}
+@media (max-height: 620px) {
+  .fitting {
+    padding: 8px;
+    gap: 5px;
+  }
+  header h2 {
+    font-size: 17px;
+  }
+  footer {
+    padding: 0;
+  }
+  .tabs {
+    padding: 2px;
+  }
+  header small {
+    font-size: 11px;
+  }
+  .options {
+    gap: 4px;
+  }
+  .options button {
+    min-height: 42px;
+  }
+}
+@media (max-height: 410px) and (orientation: landscape) {
+  .fitting {
+    width: max(36%, min(290px, 48%));
+    right: 2%;
+  }
+  .trait span {
+    min-width: 2em;
+  }
+  nav[aria-label="选择装扮部位"] button {
+    padding-inline: 2px;
   }
 }
 </style>

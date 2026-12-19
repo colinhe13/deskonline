@@ -1,3 +1,4 @@
+import type { Avatar } from "./avatar.js";
 import type { ItemSlot } from "./catalog.js";
 
 export interface EquippedItemView {
@@ -11,6 +12,7 @@ export interface EquippedItemView {
 }
 
 export interface SeatEconomyCacheEntry {
+  avatar?: Avatar;
   equippedItems: EquippedItemView[];
   isBroke: boolean;
   totalAssets: number;

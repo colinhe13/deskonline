@@ -49,7 +49,19 @@ export interface BailoutStatus {
   remainingToday: number;
 }
 
+export interface Avatar {
+  gender: "neutral" | "female" | "male";
+  hair: "short" | "parted" | "curls" | "buns";
+  face: "round" | "oval" | "square";
+}
+export const DEFAULT_AVATAR: Readonly<Avatar> = {
+  gender: "neutral",
+  hair: "short",
+  face: "round",
+};
+
 export interface AssetSummary {
+  avatar?: Avatar;
   points: number;
   tableChips: number;
   itemsValue: number;
@@ -144,6 +156,21 @@ export const useEconomyStore = defineStore("economy", () => {
     }
   }
 
+  async function saveAvatar(avatar: Avatar) {
+    busy.value = true;
+    try {
+      const res = await http.post("/api/economy/avatar", avatar);
+      if (summary.value) summary.value.avatar = res.data.avatar;
+      error.value = "";
+      return true;
+    } catch (err) {
+      error.value = errorText(err, "形象保存失败，请重试");
+      return false;
+    } finally {
+      busy.value = false;
+    }
+  }
+
   async function equipItem(instanceId: string, equipped: boolean) {
     busy.value = true;
     try {
@@ -203,6 +230,7 @@ export const useEconomyStore = defineStore("economy", () => {
     fetchMe,
     buyItem,
     equipItem,
+    saveAvatar,
     sellItem,
     claimBailout,
   };

@@ -150,8 +150,7 @@ export function feltTexture() {
 }
 export function cardBackTexture() {
   return texture(320, 448, (g) => {
-    g.fillStyle = "#fff4dd";
-    g.fillRect(0, 0, 320, 448);
+    box(g, 0, 0, 320, 448, 16, "#fffdfa");
     box(g, 10, 10, 300, 428, 12, "#252449");
     g.strokeStyle = "#625584";
     g.lineWidth = 3;
@@ -172,27 +171,49 @@ export function cardBackTexture() {
     text(g, "♠", 160, 226, 98, "#ffdc92");
   });
 }
-export function cardFaceTexture(card: Table3DCard, board = false) {
+export function cardFaceTexture(card: Table3DCard) {
   return texture(320, 448, (g) => {
     const col = ["hearts", "diamonds"].includes(card.suit)
-      ? "#d5213b"
-      : "#131629";
+      ? "#bd1932"
+      : "#151b27";
     const suit = SUIT_SYMBOLS[card.suit] ?? "";
-    g.fillStyle = "#fffaf0";
-    g.fillRect(0, 0, 320, 448);
-    if (board) {
-      // 公共牌在全景里只有几十像素，点数与花色分行居中，避免依赖角标。
-      text(g, card.rank, 160, 126, card.rank === "10" ? 200 : 238, col, 800);
-      text(g, suit, 160, 325, 210, col);
-      return;
-    }
+    box(g, 0, 0, 320, 448, 16, "#fffefa");
+    box(g, 1, 1, 318, 446, 15, null, "#d9d6cd", 2);
+    // 两端倒置角码。数字牌按标准点阵排花，A 和人头牌只印一个花色。
     for (let i = 0; i < 2; i++) {
-      text(g, card.rank, 53, 57, card.rank === "10" ? 76 : 94, col, 800);
-      text(g, suit, 53, 139, 72, col);
+      text(g, card.rank, 36, 46, card.rank === "10" ? 46 : 59, col, 700);
+      text(g, suit, 36, 92, 46, col);
       g.translate(320, 448);
       g.rotate(Math.PI);
     }
-    text(g, suit, 160, 225, 198, col);
+    const count = Number(card.rank);
+    if (!(count >= 2 && count <= 10)) {
+      text(g, suit, 160, 224, 108, col);
+      return;
+    }
+    function pip(x: number, y: number) {
+      g.save();
+      g.translate(x, y);
+      if (y > 224) g.rotate(Math.PI);
+      text(g, suit, 0, 0, 68, col);
+      g.restore();
+    }
+    const rows =
+      count < 6 ? [72, 376] : count < 9 ? [72, 224, 376] : [72, 173, 275, 376];
+    for (const y of rows) {
+      if (count < 4) pip(160, y);
+      else {
+        pip(93, y);
+        pip(227, y);
+      }
+    }
+    if ([3, 5, 9].includes(count)) pip(160, 224);
+    if (count === 7 || count === 8) pip(160, 148);
+    if (count === 8) pip(160, 300);
+    if (count === 10) {
+      pip(160, 121);
+      pip(160, 327);
+    }
   });
 }
 export function plateTexture(seat: Table3DSeat) {
@@ -339,20 +360,41 @@ export function chipTextures(color: string, label: string) {
     g.translate(128, 128);
     g.fillStyle = "#fff6dd";
     for (let j = 0; j < 8; j++) {
-      g.fillRect(-17, -132, 34, 36);
+      g.fillRect(-16, -130, 32, 38);
+      g.fillRect(-24, -130, 4, 31);
+      g.fillRect(20, -130, 4, 31);
       g.rotate(Math.PI / 4);
     }
-    box(g, -91, -91, 182, 182, 91, null, "#fff3c7", 6);
-    box(g, -76, -76, 152, 152, 76, "#ffefd5");
-    text(g, label, 0, 5, label.length > 2 ? 64 : 83, color, 900);
+    box(g, -96, -96, 192, 192, 96, null, "#fff4dc", 3);
+    box(g, -88, -88, 176, 176, 88, null, "#10091a66", 3);
+    box(g, -78, -78, 156, 156, 78, "#fff9e8", "#ead8b6", 4);
+    box(g, -70, -70, 140, 140, 70, null, color, 2);
+    text(g, "♠", 0, -45, 26, color);
+    text(
+      g,
+      label,
+      0,
+      5,
+      label.length > 3 ? 39 : label.length > 2 ? 49 : 63,
+      color,
+      800,
+    );
+    text(g, "♦", 0, 48, 23, color);
   });
   const edge = texture(512, 32, (g) => {
     g.fillStyle = color;
     g.fillRect(0, 0, 512, 32);
     g.fillStyle = "#fff1d2";
-    for (let j = 0; j < 8; j++) g.fillRect(j * 64, 0, 21, 32);
+    for (let j = 0; j <= 8; j++) {
+      const start = j * 64;
+      g.fillRect(start - 10, 0, 20, 32);
+      g.fillRect(start - 16, 0, 3, 32);
+      g.fillRect(start + 13, 0, 3, 32);
+    }
     g.fillStyle = "#0b071c77";
-    g.fillRect(0, 0, 512, 5);
+    g.fillRect(0, 28, 512, 4);
+    g.fillStyle = "#ffffff45";
+    g.fillRect(0, 0, 512, 3);
   });
   return { face, edge };
 }

@@ -5,6 +5,7 @@ interface MockUser {
   username: string;
   points: number;
   isAi: boolean;
+  avatar?: Avatar;
 }
 
 interface MockItem {
@@ -307,6 +308,19 @@ vi.mock("../db/client.js", () => ({
   prisma: {
     user: {
       findUnique: mocks.tx.user.findUnique,
+      update: vi.fn(
+        async ({
+          where,
+          data,
+        }: {
+          where: { id: string };
+          data: { avatar: Avatar };
+        }) => {
+          const user = store.users.get(where.id)!;
+          user.avatar = data.avatar;
+          return { id: user.id };
+        },
+      ),
       findMany: mocks.tx.user.findMany,
     },
     userItem: {
@@ -330,6 +344,7 @@ import {
   claimDailyBailout,
   equipItem,
   getUserAssetSummary,
+  saveAvatar,
   listUserInventory,
   pledgeItemsForHand,
   recoverUnsettledPledgedItems,
@@ -337,7 +352,11 @@ import {
   sellItem,
   settlePledgedItems,
 } from "../economy/economy.service.js";
-import { clearEconomyCacheForTests } from "../economy/economy.cache.js";
+import { avatarSchema, readAvatar, type Avatar } from "../economy/avatar.js";
+import {
+  clearEconomyCacheForTests,
+  getSeatEconomy,
+} from "../economy/economy.cache.js";
 
 function seedUser(id: string, points: number, isAi = false) {
   store.users.set(id, { id, username: id, points, isAi });
@@ -381,6 +400,38 @@ describe("economy service", () => {
     clearEconomyCacheForTests();
   });
 
+  it("基础形象按账号保存并刷新座位缓存，不能写入物品、价格或别人的 ID", async () => {
+    seedUser("a", 50000);
+    seedUser("b", 50000);
+    const base = readAvatar(null);
+    expect((await getUserAssetSummary("a", 0)).avatar).toEqual(base);
+    expect(readAvatar({ hair: "invalid" })).toEqual(base);
+    const avatar = avatarSchema.parse({
+      gender: "male",
+      hair: "curls",
+      face: "square",
+    });
+    for (const invalid of [
+      { hair: "premium" },
+      { gender: "unknown" },
+      { face: null },
+      { equippedItems: ["hat_cap"] },
+      { price: 1 },
+      { userId: "b" },
+    ]) {
+      expect(avatarSchema.safeParse({ ...avatar, ...invalid }).success).toBe(
+        false,
+      );
+    }
+    await saveAvatar("a", avatar, 0);
+    expect(getSeatEconomy("a")).toMatchObject({ avatar, equippedItems: [] });
+    expect(await getUserAssetSummary("a", 0)).toMatchObject({
+      avatar,
+      points: 50000,
+    });
+    expect((await getUserAssetSummary("b", 0)).avatar).toEqual(base);
+    expect(store.transactions).toEqual([]);
+  });
   it("buying an item deducts liquid points, logs item_buy, and keeps total assets unchanged", async () => {
     seedUser("u1", 500_000);
     const before = await getUserAssetSummary("u1", 50_000);
