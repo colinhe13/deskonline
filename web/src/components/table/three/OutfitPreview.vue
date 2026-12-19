@@ -2,7 +2,7 @@
   <section class="fitting" aria-label="角色形象预览">
     <header>
       <div>
-        <h2>我的形象</h2>
+        <h2><GameIcon name="wardrobe" />我的形象</h2>
         <small v-if="economy.summary && !basic"
           >流动筹码 {{ formatChips(economy.summary.points) }}</small
         >
@@ -181,6 +181,7 @@
   </section>
 </template>
 <script setup lang="ts">
+import GameIcon from "../../common/GameIcon.vue";
 import ItemIcon from "../../economy/ItemIcon.vue";
 import { computed, ref, watch } from "vue";
 import {
@@ -389,10 +390,12 @@ void load();
   overflow: auto;
   padding: clamp(14px, 2.3vw, 36px);
   z-index: 32;
-  color: #fff6e8;
-  background: var(--desk-panel, #152334f5);
-  border: 1px solid #fff3;
-  border-radius: 18px;
+  color: var(--text);
+  background:
+    linear-gradient(155deg, var(--accent-soft), transparent 125px),
+    var(--surface-2);
+  border: 0;
+  border-radius: 28px;
   box-shadow: 0 18px 48px #0b0a2344;
 }
 header,
@@ -409,15 +412,18 @@ p {
   margin: 0;
 }
 h2 {
-  font-size: clamp(20px, 2.1vw, 32px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: clamp(18px, 2vw, 26px);
 }
 small {
-  color: var(--desk-gold, #ffcf74);
+  color: var(--text-2);
 }
 button {
   background: transparent;
   border: none;
-  color: #fff6e8;
+  color: var(--text);
   cursor: pointer;
   border-radius: 22px;
   min-height: 42px;
@@ -426,7 +432,7 @@ button {
 }
 @media (hover: hover) {
   button:hover:not(:disabled) {
-    background: #ffffff14;
+    background: var(--accent-soft);
   }
 }
 button[aria-pressed="true"]:enabled {
@@ -457,14 +463,14 @@ nav button {
 }
 p {
   font-size: 12px;
-  color: #d5cedf;
+  color: var(--text-2);
 }
 footer {
-  border-top: 1px solid #ffffff26;
+  border-top: 1px solid var(--border-strong);
   padding: 6px 0;
 }
 .checkout {
-  background: #0d1929;
+  background: #12344d;
   border-radius: 10px;
   padding: 13px;
   color: #ffdf9c;
@@ -476,9 +482,20 @@ footer p {
 .apply-outfit,
 .apply-outfit:hover:not(:disabled) {
   background: #ffdf53;
-  color: #281929;
+  color: #102b42;
+  box-shadow: 0 3px 0 #cb932c;
   font-weight: 700;
   flex: 1;
+}
+h2 svg {
+  color: var(--accent);
+  width: 1.08em;
+  height: 1.08em;
+}
+.apply-outfit:disabled {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: none;
 }
 button:disabled {
   opacity: 0.67;
@@ -492,7 +509,7 @@ button:disabled {
 .trait span {
   font-size: 13px;
   min-width: 2.5em;
-  color: #d1dbe7;
+  color: var(--text-2);
 }
 .trait button {
   flex: 1;
@@ -501,13 +518,13 @@ button:disabled {
 }
 .tabs button {
   border-radius: 0;
-  color: #c5d2df;
-  border-bottom: 3px solid #ffffff26;
+  color: var(--text-2);
+  border-bottom: 3px solid var(--border-strong);
   font-size: 15px;
 }
 .tabs button[aria-pressed="true"]:enabled {
   background: none;
-  color: #69ebd4;
+  color: var(--accent);
   border-color: currentColor;
   font-weight: bold;
 }
@@ -515,8 +532,8 @@ button:disabled {
   border-radius: 14px;
 }
 .options button[aria-pressed="true"]:enabled {
-  color: #69ebd4;
-  background: #69ebd420;
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 @media (max-width: 740px) and (orientation: portrait) {
   .fitting {
@@ -587,7 +604,7 @@ button:disabled {
 .swatches i {
   display: grid;
   place-items: center;
-  width: 36px;
+  width: 29px;
   height: 29px;
   border-radius: 50%;
   color: white;
@@ -595,7 +612,7 @@ button:disabled {
   text-shadow: 0 1px 3px #0008;
 }
 .swatches button[aria-pressed="true"] i {
-  outline: 2px solid #ffcf74;
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 .options {

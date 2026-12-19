@@ -18,10 +18,10 @@ export interface AvatarPresetDef {
 }
 
 const basePalette: AvatarPalette = {
-  skin: "#f1bd94",
+  skin: "#f6ba90",
   top: "#92918d",
   cuff: "#777975",
-  hair: "#4a2c2b",
+  hair: "#34263b",
   inner: "#fff1d8",
   accent: "#e6b569",
 };
@@ -69,5 +69,5 @@ function assetBase(): string {
 }
 
 export function avatarAssetUrl(preset: AvatarPresetDef): string {
-  return `${assetBase()}${AVATAR_ASSET_DIR}${preset.file}?v=1.3.0`;
+  return `${assetBase()}${AVATAR_ASSET_DIR}${preset.file}?v=1.4.0`;
 }

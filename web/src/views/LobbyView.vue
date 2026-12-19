@@ -3,6 +3,7 @@
     <GameStage>
       <template #tools>
         <div class="profile">
+          <Portrait :avatar="economy.summary?.avatar" />
           <strong>{{ auth.user?.username }}</strong>
           <GameIcon name="chips" /><span aria-label="可用筹码">{{
             formatChips(economy.summary?.points ?? displayPoints)
@@ -96,6 +97,7 @@ import { formatChips } from "../utils/format";
 import RoomList from "../components/lobby/RoomList.vue";
 import LeaderboardModal from "../components/lobby/LeaderboardModal.vue";
 import ShopInventoryModal from "../components/economy/ShopInventoryModal.vue";
+import Portrait from "../components/common/Portrait.vue";
 import GameStage from "../components/common/GameStage.vue";
 import GameIcon from "../components/common/GameIcon.vue";
 import ThemeToggle from "../components/common/ThemeToggle.vue";
@@ -255,7 +257,8 @@ nav button:active {
 }
 @media (max-width: 800px) and (orientation: portrait), (max-width: 600px) {
   .profile {
-    padding: 8px 14px;
+    padding: 5px 12px 5px 5px;
+    --portrait-size: 32px;
     background: #0a213eb3;
     border-radius: 24px;
     font-size: 14px;
@@ -266,6 +269,13 @@ nav button:active {
   .profile strong {
     padding-right: 9px;
     margin-right: 0;
+  }
+}
+@media (max-width: 359px) {
+  .profile {
+    font-size: 12px;
+    gap: 4px;
+    --portrait-size: 27px;
   }
 }
 @media (max-height: 540px) {

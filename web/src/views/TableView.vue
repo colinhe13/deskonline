@@ -320,36 +320,34 @@
           @send="sendChat"
         />
       </div>
-    </div>
-
-    <button
-      v-if="!chatOpen"
-      class="chat-toggle"
-      :class="{ 'has-unread': chatStore.unreadCount > 0 }"
-      type="button"
-      aria-expanded="false"
-      aria-label="打开聊天"
-      @click="toggleChat"
-    >
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
+      <button
+        v-if="!chatOpen"
+        class="chat-toggle"
+        :class="{ 'has-unread': chatStore.unreadCount > 0 }"
+        type="button"
+        aria-expanded="false"
+        aria-label="打开聊天"
+        @click="toggleChat"
       >
-        <path
-          d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"
-        />
-      </svg>
-      聊天
-      <span v-if="chatStore.unreadCount > 0" class="chat-badge">{{
-        unreadLabel
-      }}</span>
-    </button>
-
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path
+            d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"
+          />
+        </svg>
+        聊天
+        <span v-if="chatStore.unreadCount > 0" class="chat-badge">{{
+          unreadLabel
+        }}</span>
+      </button>
+    </div>
     <ActionBar
       v-if="game.isMyTurn"
       ref="actionBarRef"
@@ -434,6 +432,8 @@
       <PlayerProfileModal
         v-if="profileUserId && profileSeat"
         :username="profileSeat.username ?? profileUserId"
+        :avatar="profileSeat.avatar"
+        :equipment="profileSeat.equippedItems"
         :is-ai="!!profileSeat.isAi"
         :profile="profileView"
         :can-remove="!!mySeat && !!profileSeat.isAi"
@@ -1209,6 +1209,174 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.table-page:has([data-surface-mode="classic"]) :deep(.presets .btn-preset) {
+  flex: 1 0 auto;
+  padding: 4px 5px;
+  border: none;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: 14px;
+}
+.table-page:has([data-surface-mode="classic"])
+  :deep(.presets .btn-preset.selected) {
+  background: var(--accent);
+  color: var(--surface-2);
+}
+.table-page:has([data-surface-mode="classic"])
+  :deep(.presets .btn-preset span) {
+  display: block;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.table-page:has([data-surface-mode="classic"]) :deep(.raise-slider) {
+  height: 36px;
+  box-sizing: border-box;
+  border-block: 16px solid transparent;
+  background-clip: content-box !important;
+}
+.table-page:has([data-surface-mode="classic"])
+  :deep(.raise-slider::-webkit-slider-thumb) {
+  background: var(--accent);
+}
+/* 经典桌为决策栏预留固定空间，展开调额时不改变牌桌坐标。 */
+.table-page:has([data-surface-mode="classic"]) {
+  --play-zone: clamp(110px, 21dvh, 152px);
+  --tools-h: 44px;
+  height: 100dvh;
+  min-height: 0;
+  position: relative;
+  background:
+    radial-gradient(circle, #14b5aa20 1px, transparent 1.6px) 0 0/13px 13px,
+    linear-gradient(
+      125deg,
+      var(--accent-soft) 0 20%,
+      transparent 20% 81%,
+      var(--accent-soft) 81%
+    ),
+    var(--bg-1);
+}
+.table-page:has([data-surface-mode="classic"]) .table-header {
+  border: none;
+  background: none;
+  min-height: 48px;
+  padding-block: 3px;
+}
+.table-page:has([data-surface-mode="classic"]) .table-header .room-no {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-weight: 750;
+}
+.table-page:has([data-surface-mode="classic"]) .room-no::before {
+  content: "♠ DeskOnline";
+  color: var(--accent);
+  font: italic 950 22px Arial;
+  letter-spacing: -0.05em;
+}
+.table-page:has([data-surface-mode="classic"]) .table-main {
+  padding: 0 clamp(6px, 3vw, 45px)
+    calc(var(--play-zone) + env(safe-area-inset-bottom));
+  min-width: 0;
+}
+.table-page:has([data-surface-mode="classic"]) .table-body {
+  position: relative;
+}
+.table-page :deep(.table-surface[data-surface-mode="classic"] .table-classic) {
+  padding-top: var(--tools-h);
+}
+.table-page:has([data-surface-mode="classic"]) .chat-toggle {
+  position: absolute;
+  bottom: auto;
+  top: 0;
+  right: 12px;
+  color: var(--accent);
+  background: var(--surface-2);
+  box-shadow: none;
+}
+.table-page:has([data-surface-mode="classic"]) :deep(.action-bar) {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  padding-top: 4px;
+  max-height: 56dvh;
+  overflow: auto;
+}
+.table-page:has([data-surface-mode="classic"])
+  :deep(.action-bar:is(.is-sizing, :has(.pledge-panel))) {
+  background: var(--surface-glass);
+  border-radius: 26px 26px 0 0;
+}
+@media (max-width: 768px) {
+  .table-page:has([data-surface-mode="classic"]) .room-no::before {
+    content: "♠";
+  }
+  .table-page:has([data-surface-mode="classic"]) .table-main {
+    padding-inline: 4px;
+  }
+  .table-page:has([data-surface-mode="classic"]) .chat-toggle {
+    min-height: 40px;
+    top: 0;
+  }
+}
+@media (max-height: 500px) and (min-width: 560px) {
+  .table-page:has([data-surface-mode="classic"]) :deep(.raise-control) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+  }
+  .table-page:has([data-surface-mode="classic"]) :deep(.raise-slider) {
+    width: 100%;
+    grid-column: 1/-1;
+  }
+  .table-page:has([data-surface-mode="classic"]) :deep(.amount-field) {
+    width: 100%;
+  }
+  .table-page:has([data-surface-mode="classic"]) :deep(.presets) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(55px, 1fr));
+    gap: 3px;
+  }
+  .table-page:has([data-surface-mode="classic"]) :deep(.presets .btn-preset) {
+    font-size: 11px;
+    padding: 3px;
+  }
+  .table-page:has([data-surface-mode="classic"]) :deep(.raise-panel) {
+    gap: 2px;
+  }
+
+  .table-page:has([data-surface-mode="classic"]) {
+    --play-zone: 0px;
+    --rail: clamp(188px, 31vw, 314px);
+    --tools-h: 0px;
+  }
+  .table-page:has([data-surface-mode="classic"]) .table-main {
+    padding: 0 var(--rail) 0 0;
+  }
+  .table-page
+    :deep(.table-surface[data-surface-mode="classic"] .surface-switch) {
+    left: 100%;
+    width: max-content;
+  }
+  .table-page:has([data-surface-mode="classic"]) :deep(.action-bar) {
+    left: auto;
+    width: var(--rail);
+    padding: 6px;
+    max-height: calc(100dvh - 98px);
+  }
+  .table-page:has([data-surface-mode="classic"])
+    :deep(.action-bar .actions.decision) {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 3px;
+  }
+  .table-page:has([data-surface-mode="classic"])
+    :deep(.action-bar .action-btn) {
+    min-height: 37px;
+    padding: 4px;
+  }
+}
+
 .table-page {
   --actionbar-fallback: 204px;
   --chat-offset: 16px;

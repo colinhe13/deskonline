@@ -5,7 +5,7 @@
       @click="voice.toggleMute()"
       :title="voice.isMuted.value ? '取消静音' : '静音'"
     >
-      {{ voice.isMuted.value ? "🔇" : "🎤" }}
+      <GameIcon :name="voice.isMuted.value ? 'micOff' : 'mic'" />
     </button>
     <span class="voice-status">
       <span class="status-dot" aria-hidden="true"></span>
@@ -15,6 +15,7 @@
 </template>
 
 <script setup lang="ts">
+import GameIcon from "../common/GameIcon.vue";
 import { useVoice } from "../../composables/useVoice";
 
 const voice = useVoice();
@@ -27,11 +28,7 @@ defineExpose({ voice });
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.4rem 0.8rem;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  box-shadow: var(--shadow-sm);
+  color: var(--accent);
 }
 .mute-btn {
   background: none;

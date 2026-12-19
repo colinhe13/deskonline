@@ -1,5 +1,8 @@
 <template>
   <div class="poker-table">
+    <div class="street" :title="room ? '#' + room.id : undefined">
+      {{ phaseLabel(pokerState?.phase ?? "waiting") }}
+    </div>
     <div ref="feltEl" class="table-felt">
       <div
         v-for="seat in mergedSeats"
@@ -27,7 +30,9 @@
           :my-user-id="myUserId"
         />
         <CommunityCards :cards="pokerState?.communityCards || []" />
-        <span class="table-id">#{{ room?.id }}</span>
+        <span v-if="room" class="table-id"
+          >{{ room.smallBlind }} / {{ room.bigBlind }}</span
+        >
       </div>
       <ChipFlight :flights="flights" @done="removeFlight" />
     </div>
@@ -41,6 +46,7 @@ import {
   useTablePresentation,
   type PresentationSeat,
 } from "../../composables/useTablePresentation";
+import { phaseLabel } from "../../table3d/status";
 import PlayerSeat from "./PlayerSeat.vue";
 import CommunityCards from "./CommunityCards.vue";
 import PotDisplay from "./PotDisplay.vue";
@@ -128,12 +134,29 @@ onUnmounted(() => {
 // 座位中心沿"台面内缩后的圆角矩形"周长等弧长分布（顺时针；0 号座在底部中点）。
 // 内缩量保证座位盒（含手牌）不越过视口边缘或顶栏。
 const SEAT_INSET_X = 42;
-const SEAT_INSET_Y = 52;
+const SEAT_INSET_Y = 58;
 function mobileSeatPoint(index: number, total: number) {
   const { w, h } = feltSize.value;
   if (w <= 0 || h <= 0) return { left: "50%", top: "50%" };
+  // 矮屏的九人桌在上下边分别安排两席、三席，给两侧玩家和公共牌留出完整宽度。
+  if (total === 9 && h < 390 && w < 445) {
+    const col = [0.5, 0.234, 0.129, 0.129, 0.354, 0.646, 0.871, 0.871, 0.766];
+    const row = [
+      h - 48,
+      h - 52,
+      h * 0.546,
+      h * 0.299,
+      34,
+      34,
+      h * 0.299,
+      h * 0.546,
+      h - 52,
+    ];
+    return { left: col[index] * 100 + "%", top: (row[index] * 100) / h + "%" };
+  }
+  const insetY = h < 350 && w >= 445 ? 43 : SEAT_INSET_Y;
   const pathW = Math.max(1, w - SEAT_INSET_X * 2);
-  const pathH = Math.max(1, h - SEAT_INSET_Y * 2);
+  const pathH = Math.max(1, h - insetY * 2);
   const r = Math.min(pathW * 0.28, pathH * 0.28, pathW / 2 - 1, pathH / 2 - 1);
   const arc = (Math.PI / 2) * r;
   const halfTop = pathW / 2 - r;
@@ -151,7 +174,7 @@ function mobileSeatPoint(index: number, total: number) {
     seg++;
   }
   const px = SEAT_INSET_X;
-  const py = SEAT_INSET_Y;
+  const py = insetY;
   const a = segs[seg] > 0 ? (d / segs[seg]) * (Math.PI / 2) : 0;
   let x: number;
   let y: number;
@@ -201,13 +224,21 @@ function mobileSeatPoint(index: number, total: number) {
 
 function seatStyle(index: number) {
   const total = props.room?.maxPlayers || 9;
-  if (isMobileLayout.value) {
+  // 只旋转屏幕坐标，真实座号和发给服务端的操作保持原值。
+  const hero = props.myUserId
+    ? props.room?.seats.find((s) => s.userId === props.myUserId)?.index
+    : null;
+  index = (index - (hero ?? 0) + total) % total;
+  if (
+    isMobileLayout.value ||
+    (feltSize.value.w > 0 && feltSize.value.w < 760)
+  ) {
     return mobileSeatPoint(index, total);
   }
   // +π/2：0 号座（进房默认座位）位于椭圆底部中点，与移动端一致。
   const angle = (2 * Math.PI * index) / total + Math.PI / 2;
-  const x = 50 + 42 * Math.cos(angle);
-  const y = 50 + 38 * Math.sin(angle);
+  const x = 50 + 40 * Math.cos(angle);
+  const y = 50 + 36 * Math.sin(angle);
   return {
     left: `${x}%`,
     top: `${y}%`,
@@ -216,72 +247,136 @@ function seatStyle(index: number) {
 </script>
 
 <style scoped>
+.street {
+  position: absolute;
+  inset: 0 auto auto 50%;
+  transform: translateX(-50%);
+  line-height: 42px;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+.street::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #08c6ac;
+  margin: 0 7px 1px 0;
+}
 .poker-table {
-  width: 100%;
+  display: grid;
+  place-items: center;
+  grid-template: 100% / 100%;
   height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  padding: 12px 18px 19px;
 }
 .table-felt {
   position: relative;
-  width: 90%;
-  max-width: min(800px, calc((100dvh - 240px) * 1.6));
-  aspect-ratio: 1.6;
-  border-radius: 50%;
-  background: var(--felt);
-  border: 1px solid var(--felt-border);
+  isolation: isolate;
+  container: felt / size;
+  width: min(100%, 1100px);
+  height: min(100%, 680px);
+  border-radius: 46% / 50%;
+  color: white;
+  background:
+    radial-gradient(#fff1 1px, transparent 1.2px) 0 0/9px 9px,
+    radial-gradient(ellipse at 48% 35%, #019f92 0%, #057e81 45%, #055276 100%);
+  box-shadow:
+    0 0 0 4px #7bf2dc,
+    0 0 0 11px #123650,
+    0 7px 0 11px #0a263f,
+    0 22px 34px #0450783b,
+    inset 0 5px 30px #00294780;
 }
-.seat-position {
+.table-felt::before,
+.table-felt::after {
+  content: "";
+  position: absolute;
+  inset: 10px;
+  border: 2px solid #b2ffea63;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.table-felt::after {
+  inset: 21% 20%;
+  border: 1px solid #d8fff854;
+}
+.seat-position,
+.table-center {
   position: absolute;
   transform: translate(-50%, -50%);
+}
+.seat-position {
+  z-index: 2;
+}
+.seat-position:nth-child(4n + 1) {
+  --portrait-color: #ffe07e;
+}
+.seat-position:nth-child(4n + 2) {
+  --portrait-color: #8adfff;
+}
+.seat-position:nth-child(4n + 3) {
+  --portrait-color: #ffada7;
+}
+.seat-position:nth-child(4n + 4) {
+  --portrait-color: #83f6d2;
 }
 .seat-position.selectable {
   cursor: pointer;
 }
-.seat-position.selectable:hover :deep(.empty-seat),
-.seat-position.selectable:focus-within :deep(.empty-seat) {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
-  transform: translateY(-1px);
-}
 .table-center {
-  position: absolute;
-  top: 50%;
   left: 50%;
-  transform: translate(-50%, -50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
+  top: 50%;
+  display: grid;
+  justify-items: center;
+  gap: clamp(5px, 1.7cqh, 14px);
 }
 .table-id {
-  color: var(--text-3);
-  font-size: var(--fs-sm);
-  letter-spacing: 0.1em;
+  font-weight: 750;
+  font-size: clamp(11px, 2.3cqh, 15px);
+  color: #cbf7ef;
 }
-
-@media (max-width: 768px) {
-  /* Keep compact-table seat information above the center card area. */
-  .seat-position {
-    z-index: 1;
+.table-id::before {
+  content: "盲注 ";
+  font-weight: 500;
+}
+.table-center:has(.pot-items[open]) {
+  z-index: 4;
+}
+@media (max-width: 900px) and (orientation: portrait) {
+  .poker-table {
+    padding: 10px 13px 14px;
   }
   .table-felt {
-    width: 100%;
-    max-width: none;
+    width: min(100%, 620px);
     height: 100%;
-    aspect-ratio: auto;
-    /* 大圆角矩形：铺满表头与操作区之间的可用区域，替代近圆形台面。 */
-    border-radius: clamp(24px, 6vw, 48px);
+    border-radius: 30% / 22%;
+    box-shadow:
+      0 0 0 3px #7bf2dc,
+      0 0 0 9px #123650,
+      0 5px 0 9px #0a263f,
+      inset 0 5px 24px #00395d80;
+  }
+  .table-felt::before {
+    inset: 5px;
+  }
+  .table-felt::after {
+    inset: 21% 18%;
+    border-radius: 46%;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .table-felt {
+    border-radius: 23% / 45%;
+  }
+  .street {
+    display: none;
   }
   .table-center {
-    z-index: 0;
-    transform: translate(-50%, calc(-50% + 8px));
     gap: 4px;
-  }
-  .table-id {
-    font-size: 0.65rem;
   }
 }
 </style>

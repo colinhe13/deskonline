@@ -22,35 +22,45 @@ const emptySlots = computed(() => Math.max(0, 5 - props.cards.length));
 
 <style scoped>
 .community-cards {
+  --w: clamp(20px, min(6.5cqw, 13cqh), 66px);
   display: flex;
-  gap: 6px;
+  gap: clamp(3px, 0.7cqw, 8px);
   justify-content: center;
-  min-height: 58px;
-  align-items: center;
+  color: #123650;
+  --card-face: white;
+  --card-red: #e13854;
+  --card-red-alt: #de314e;
+  --card-black: #102e4a;
 }
 .community-cards :deep(.card) {
-  width: 42px;
-  height: 58px;
+  width: var(--w);
+  height: calc(var(--w) * 1.38);
+  border-radius: calc(var(--w) * 0.135);
+  box-shadow: 0 3px 0 #0038564d;
 }
 .community-cards :deep(.card-rank) {
-  font-size: 1rem;
+  font-size: calc(var(--w) * 0.51);
+  font-weight: 850;
 }
 .community-cards :deep(.card-suit) {
-  font-size: 1.2rem;
+  font-size: calc(var(--w) * 0.61);
 }
-@media (max-width: 768px) {
+.community-cards :deep(.card-face-down) {
+  background: #00435b4d;
+  box-shadow: none;
+  border: 1px dashed #e0fff673;
+}
+.community-cards :deep(.card-face-down .card-inner) {
+  visibility: hidden;
+}
+@container felt (width < 650px) {
   .community-cards {
-    min-height: 40px;
+    --w: clamp(23px, min(9.2cqw, 13cqh), 43px);
   }
-  .community-cards :deep(.card) {
-    width: 30px;
-    height: 42px;
-  }
-  .community-cards :deep(.card-rank) {
-    font-size: 0.75rem;
-  }
-  .community-cards :deep(.card-suit) {
-    font-size: 0.9rem;
+}
+@container felt (height < 330px) and (width >= 445px) {
+  .community-cards {
+    --w: clamp(23px, 11.5cqh, 36px);
   }
 }
 </style>

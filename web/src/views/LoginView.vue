@@ -3,7 +3,7 @@
     <template #tools><ThemeToggle class="theme-slot" /></template>
     <form @submit.prevent="handleSubmit">
       <div class="field">
-        <input
+        <GameIcon name="user" /><input
           v-model="username"
           type="text"
           placeholder="用户名"
@@ -12,7 +12,7 @@
         />
       </div>
       <div class="field">
-        <input
+        <GameIcon name="lock" /><input
           v-model="password"
           type="password"
           placeholder="密码"
@@ -21,7 +21,7 @@
         />
       </div>
       <div v-if="isRegister" class="field">
-        <input
+        <GameIcon name="key" /><input
           v-model="registerCode"
           type="password"
           placeholder="注册口令"
@@ -32,7 +32,8 @@
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <button type="submit" :disabled="loading" class="submit-btn play-cta">
         <span v-if="loading" class="btn-spinner" aria-hidden="true"></span>
-        {{ loading ? "" : isRegister ? "注册" : "登录" }}
+        {{ loading ? "请稍候" : isRegister ? "注册" : "登录"
+        }}<GameIcon v-if="!loading" name="arrow" />
       </button>
     </form>
     <p class="toggle">
@@ -47,6 +48,7 @@
 import { ref } from "vue";
 import { useRoute } from "vue-router";
 import { useAuthStore } from "../stores/auth";
+import GameIcon from "../components/common/GameIcon.vue";
 import GameStage from "../components/common/GameStage.vue";
 import ThemeToggle from "../components/common/ThemeToggle.vue";
 
@@ -104,15 +106,24 @@ async function handleSubmit() {
 .field input {
   font-weight: 600;
 }
+.field .game-icon {
+  position: absolute;
+  left: 17px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--menu-accent);
+  pointer-events: none;
+}
 .field {
+  position: relative;
   margin-bottom: 0.9rem;
 }
 .field input {
   width: 100%;
-  padding: 0.75rem 0.9rem;
+  padding: 0.9rem 18px 0.9rem 50px;
   background: var(--bg-1);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-pill);
   font-size: var(--fs-md);
   color: var(--text);
   transition:

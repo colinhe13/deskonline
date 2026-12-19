@@ -1,10 +1,21 @@
 <template>
-  <div class="modal-overlay" @click.self="$emit('close')">
-    <div class="modal">
+  <div class="modal-overlay game-shade" @click.self="$emit('close')">
+    <div
+      class="modal game-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-label="玩家画像"
+    >
       <h2>
+        <Portrait :avatar="avatar" />
         {{ username }}
         <span v-if="isAi" class="ai-badge">AI</span>
       </h2>
+      <div v-if="equipment?.length" class="profile-items">
+        <span v-for="part in equipment" :key="part.instanceId">{{
+          part.name
+        }}</span>
+      </div>
 
       <template v-if="isAi">
         <p class="placeholder">AI 玩家按 GTO 基准策略决策，不积累画像。</p>
@@ -47,10 +58,14 @@
 </template>
 
 <script setup lang="ts">
+import Portrait from "../common/Portrait.vue";
+import type { Avatar, EquippedItemView } from "../../stores/economy";
 import { computed } from "vue";
 import type { ProfileView } from "../../stores/profiles";
 
 const props = defineProps<{
+  avatar?: Avatar;
+  equipment?: EquippedItemView[];
   username: string;
   isAi: boolean;
   profile: ProfileView | null;
@@ -76,134 +91,3 @@ const statItems = computed(() => {
   ];
 });
 </script>
-
-<style scoped>
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  background: var(--overlay);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
-  z-index: var(--z-modal);
-}
-.modal {
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  padding: 1.6rem 1.5rem;
-  width: 90%;
-  max-width: 360px;
-  box-shadow: var(--shadow-lg);
-}
-.modal h2 {
-  margin-bottom: 0.75rem;
-  color: var(--text);
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-.ai-badge {
-  background: var(--allin-soft);
-  color: var(--allin);
-  font-size: 0.6rem;
-  font-weight: 600;
-  padding: 0.1rem 0.4rem;
-  border-radius: var(--radius-pill);
-}
-.placeholder {
-  color: var(--text-2);
-  font-size: var(--fs-sm);
-  margin-bottom: 1rem;
-}
-.stats-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0.5rem;
-  margin-bottom: 0.9rem;
-}
-.stat-cell {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.15rem;
-  padding: 0.5rem 0.25rem;
-  background: var(--bg-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-}
-.stat-value {
-  color: var(--text);
-  font-weight: 600;
-  font-size: var(--fs-md);
-  font-variant-numeric: tabular-nums;
-}
-.stat-label {
-  color: var(--text-3);
-  font-size: 0.58rem;
-  text-align: center;
-}
-.note {
-  color: var(--text);
-  font-size: var(--fs-sm);
-  line-height: 1.5;
-  padding: 0.6rem 0.75rem;
-  background: var(--accent-soft);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  margin-bottom: 0.6rem;
-}
-.disclaimer {
-  color: var(--text-3);
-  font-size: 0.58rem;
-  text-align: right;
-  margin-bottom: 0.9rem;
-}
-.modal-actions {
-  display: flex;
-  gap: 0.5rem;
-}
-.pending-note {
-  color: var(--text-3);
-  font-size: var(--fs-xs);
-  text-align: center;
-  margin-bottom: 0.6rem;
-}
-.modal-actions .btn-remove {
-  background: var(--danger-soft);
-  color: var(--danger);
-  border-color: var(--danger-border);
-}
-.modal-actions .btn-remove:hover {
-  background: var(--danger-soft);
-  color: var(--danger);
-  filter: brightness(0.96);
-}
-.modal-actions button {
-  flex: 1;
-  min-height: 44px;
-  padding: 0.6rem;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  background: var(--surface-2);
-  color: var(--text-2);
-  transition:
-    background var(--dur-fast) var(--ease-out),
-    color var(--dur-fast);
-}
-.modal-actions button:hover {
-  background: var(--bg-1);
-  color: var(--text);
-}
-.modal-actions button:active {
-  transform: scale(0.98);
-}
-</style>

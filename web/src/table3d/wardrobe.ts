@@ -108,28 +108,24 @@ export function dress(slot: AvatarMotion) {
     square = seat.avatar?.face === "square";
   if (head) {
     head.scale.set(
-      oval ? 0.94 : square ? 1.04 : 1,
-      oval ? 1.035 : square ? 0.96 : 1,
-      1,
+      oval ? 0.79 : square ? 0.88 : 0.84,
+      oval ? 0.935 : square ? 0.875 : 0.9,
+      0.85,
     );
-    head.position.y = 0.317 + (head.scale.y - 1) * 0.3;
+    head.position.y = 0.326 + (head.scale.y - 0.9) * 0.3;
   }
   const brows = ["brow_L", "brow_R"].map((n) => root.getObjectByName(n));
   const mouth = root.getObjectByName("mouth");
   for (const side of ["L", "R"]) {
     const brow = root.getObjectByName("brow_" + side);
     if (brow) {
-      brow.scale.set(
-        masculine ? 1.16 : 1,
-        feminine ? 0.72 : masculine ? 1.4 : 1,
-        1,
-      );
+      brow.scale.set(masculine ? 1.04 : 1, feminine ? 0.8 : 1, 1);
       brow.rotation.z =
-        (side === "L" ? 1 : -1) * (masculine ? 0.19 : feminine ? -0.14 : 0);
+        (side === "L" ? 1 : -1) * (masculine ? 0.065 : feminine ? -0.085 : 0);
     }
     root
       .getObjectByName("blush_" + side)
-      ?.scale.setScalar(feminine ? 1.3 : masculine ? 0.6 : 1);
+      ?.scale.setScalar(feminine ? 0.89 : 0.01);
   }
   const jacket = items.find((i) => i.slot === "outerwear");
   const forearms: T.Mesh[] = [];
@@ -239,7 +235,7 @@ export function dress(slot: AvatarMotion) {
     for (const eye of eyes)
       if (eye)
         eye.scale.y =
-          (feminine ? 1.12 : masculine ? 0.87 : 1) *
+          (feminine ? 1.1 : masculine ? 0.98 : 1) *
           (1 - 0.963 * Math.pow(Math.max(0, Math.cos(beat * 1.94 + 1.2)), 110));
     const extension = slot.reach + 0.26 * Math.sin(Math.PI * slot.foldProgress);
     // 推筹时上身和肩膀一同前探，手腕抵消父骨骼缩放，保持手指和表盘的长度。

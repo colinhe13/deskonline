@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh">
+  <meta charset="utf-8" />
+  <title>牌桌头像图集</title>
+  <!-- 和 wardrobe.html 一样，GLB 更新后用 Vite 打开此页，保存到 src/assets/portraits.webp。 -->
+  <a download="portraits.webp">下载头像图集</a>
+  <script type="module">
+    import * as T from "three";
+    import { subscribeAvatar } from "../../src/table3d/avatarAssets.ts";
+    import {
+      avatarAssetUrl,
+      avatarPresetForHair,
+    } from "../../src/table3d/avatars.ts";
+    import { dress } from "../../src/table3d/wardrobe.ts";
+    import { portraits } from "../../src/components/common/portrait.ts";
+
+    const cell = 144,
+      canvas = document.createElement("canvas");
+    canvas.width = cell * portraits.hair.length * portraits.gender.length;
+    canvas.height = cell * portraits.face.length;
+    const ctx = canvas.getContext("2d");
+    const r = new T.WebGLRenderer({ alpha: true, antialias: true });
+    r.setSize(cell * 2, cell * 2);
+    const camera = new T.OrthographicCamera(
+      -0.443,
+      0.443,
+      0.443,
+      -0.443,
+      0.1,
+      10,
+    );
+    camera.position.set(0.35, 0.82, 3);
+    camera.lookAt(0, 0.78, 0);
+    const scene = new T.Scene(),
+      key = new T.DirectionalLight(0xfff2e0, 2),
+      rim = new T.DirectionalLight(0xb1cfff, 3);
+    key.position.set(-3, 5, 4);
+    rim.position.set(4, 3, -3);
+    scene.add(key, rim, new T.HemisphereLight(0xfffdff, 0xffecdf, 1.95));
+    for (const [genderIndex, gender] of portraits.gender.entries())
+      for (const [i, hair] of portraits.hair.entries()) {
+        const url = avatarAssetUrl(avatarPresetForHair(hair, gender));
+        const lease = await new Promise((resolve) =>
+          subscribeAvatar(url, resolve),
+        );
+        if (!lease) throw new Error(url);
+        scene.add(lease.root);
+        for (const [j, face] of portraits.face.entries()) {
+          const slot = {
+            lease,
+            seat: {
+              seatIndex: 0,
+              userId: "preview",
+              avatar: { gender, hair, face },
+              pose: { x: 0, z: 0 },
+            },
+            reach: 0,
+            tap: 0,
+            foldProgress: 0,
+          };
+          dress(slot);
+          r.render(scene, camera);
+          ctx.drawImage(
+            r.domElement,
+            (genderIndex * portraits.hair.length + i) * cell,
+            j * cell,
+            cell,
+            cell,
+          );
+          slot.undoDress();
+        }
+        scene.remove(lease.root);
+        lease.release();
+      }
+    r.dispose();
+    document.body.append(canvas);
+    document.querySelector("a").href = canvas.toDataURL("image/webp", 0.95);
+  </script>
+</html>

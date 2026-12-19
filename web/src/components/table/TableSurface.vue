@@ -170,28 +170,22 @@ function on3dFallback(): void {
 }
 .surface-switch {
   position: absolute;
-  right: 12px;
-  top: 12px;
-  z-index: 30;
-}
-/* 低矮横屏行动时，聊天会移至桌面右上角，给它留出独立的触控区。 */
-@media (max-height: 500px) and (min-width: 560px) {
-  .surface-switch {
-    right: 110px;
-    top: 5px;
-  }
+  left: 8px;
+  top: 0;
+  z-index: 12;
 }
 .surface-switch-btn {
-  min-height: 40px;
-  padding: 0 14px;
-  border-radius: var(--radius-md, 10px);
-  border: 1px solid var(--border, #3a4258);
-  background: var(--surface-glass, rgba(20, 24, 38, 0.82));
-  color: var(--text, #f7f3ea);
-  font-size: var(--fs-sm, 0.8125rem);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  cursor: pointer;
+  border: 0;
+  border-radius: 30px;
+  background: transparent;
+  color: var(--accent);
+  font-weight: 850;
+  font-size: 14px;
+  min-height: 42px;
+  padding: 0 12px;
+}
+.surface-switch-btn:is(:hover, :focus-visible) {
+  background: var(--accent-soft);
 }
 .surface-switch-btn:disabled {
   opacity: 0.6;

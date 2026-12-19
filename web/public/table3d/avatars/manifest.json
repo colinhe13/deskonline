@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "1.3.0",
+  "version": "1.4.0",
   "generator": "web/scripts/table3d/build-avatars.mjs",
   "source": "本地原创脚本生成（纯 Node 手写 glTF 2.0），无外部素材",
   "license": "项目内原创资产，随仓库提交；仅用于本项目",
@@ -144,7 +144,7 @@
       "id": "xiaoxia",
       "name": "双丸子",
       "file": "xiaoxia.glb",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "source": "本地原创脚本生成",
       "license": "项目内原创资产",
       "skeleton": "shared-rig-v1",
@@ -236,15 +236,13 @@
         "mouth",
         "hair",
         "top",
-        "cuff",
-        "inner",
-        "accent"
+        "cuff"
       ],
       "palette": {
-        "skin": "#f1bd94",
+        "skin": "#f6ba90",
         "top": "#92918d",
         "cuff": "#777975",
-        "hair": "#4a2c2b",
+        "hair": "#34263b",
         "inner": "#fff1d8",
         "accent": "#e6b569"
       },
@@ -253,15 +251,15 @@
         "素色短袖"
       ],
       "thumbnail": "thumbnails/xiaoxia.svg",
-      "bytes": 544260,
-      "triangles": 17720,
-      "vertices": 10500
+      "bytes": 455300,
+      "triangles": 14880,
+      "vertices": 8408
     },
     {
       "id": "azhe",
       "name": "卷发",
       "file": "azhe.glb",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "source": "本地原创脚本生成",
       "license": "项目内原创资产",
       "skeleton": "shared-rig-v1",
@@ -349,15 +347,13 @@
         "mouth",
         "hair",
         "top",
-        "cuff",
-        "inner",
-        "accent"
+        "cuff"
       ],
       "palette": {
-        "skin": "#f1bd94",
+        "skin": "#f6ba90",
         "top": "#92918d",
         "cuff": "#777975",
-        "hair": "#4a2c2b",
+        "hair": "#34263b",
         "inner": "#fff1d8",
         "accent": "#e6b569"
       },
@@ -366,15 +362,15 @@
         "素色短袖"
       ],
       "thumbnail": "thumbnails/azhe.svg",
-      "bytes": 493296,
-      "triangles": 15644,
-      "vertices": 9320
+      "bytes": 453796,
+      "triangles": 14776,
+      "vertices": 8340
     },
     {
       "id": "leon",
       "name": "侧分",
       "file": "leon.glb",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "source": "本地原创脚本生成",
       "license": "项目内原创资产",
       "skeleton": "shared-rig-v1",
@@ -462,15 +458,13 @@
         "mouth",
         "hair",
         "top",
-        "cuff",
-        "inner",
-        "accent"
+        "cuff"
       ],
       "palette": {
-        "skin": "#f1bd94",
+        "skin": "#f6ba90",
         "top": "#92918d",
         "cuff": "#777975",
-        "hair": "#4a2c2b",
+        "hair": "#34263b",
         "inner": "#fff1d8",
         "accent": "#e6b569"
       },
@@ -479,15 +473,15 @@
         "素色短袖"
       ],
       "thumbnail": "thumbnails/leon.svg",
-      "bytes": 440856,
-      "triangles": 14032,
-      "vertices": 8348
+      "bytes": 408968,
+      "triangles": 13288,
+      "vertices": 7524
     },
     {
       "id": "generic",
       "name": "短发",
       "file": "generic.glb",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "source": "本地原创脚本生成",
       "license": "项目内原创资产",
       "skeleton": "shared-rig-v1",
@@ -575,15 +569,13 @@
         "mouth",
         "hair",
         "top",
-        "cuff",
-        "inner",
-        "accent"
+        "cuff"
       ],
       "palette": {
-        "skin": "#f1bd94",
+        "skin": "#f6ba90",
         "top": "#92918d",
         "cuff": "#777975",
-        "hair": "#4a2c2b",
+        "hair": "#34263b",
         "inner": "#fff1d8",
         "accent": "#e6b569"
       },
@@ -592,9 +584,9 @@
         "素色短袖"
       ],
       "thumbnail": "thumbnails/generic.svg",
-      "bytes": 440856,
-      "triangles": 14032,
-      "vertices": 8348
+      "bytes": 408968,
+      "triangles": 13288,
+      "vertices": 7524
     }
   ]
 }

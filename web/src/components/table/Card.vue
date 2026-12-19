@@ -12,7 +12,7 @@
         </template>
       </div>
       <div class="card-back-face">
-        <span class="card-pattern">🂠</span>
+        <span class="card-pattern" aria-hidden="true">♠</span>
       </div>
     </div>
   </div>
@@ -63,7 +63,9 @@ const cardStyle = computed(() => {
   width: 100%;
   height: 100%;
   border-radius: inherit;
+  transform-style: preserve-3d;
   transition: transform 0.45s var(--ease-out);
+  animation-delay: inherit;
 }
 .card-face-down .card-inner {
   transform: rotateY(180deg);
@@ -91,18 +93,14 @@ const cardStyle = computed(() => {
 .card-back-face {
   transform: rotateY(180deg);
   background:
-    repeating-linear-gradient(
-      45deg,
-      var(--card-back-stripe) 0 3px,
-      transparent 3px 6px
-    ),
-    linear-gradient(160deg, var(--card-back-a), var(--card-back-b));
-  border: 1px solid var(--card-border);
-  box-shadow: 0 1px 3px rgba(30, 28, 24, 0.1);
+    repeating-linear-gradient(135deg, #ffffff17 0 2px, transparent 2px 5px),
+    #16486e;
+  border: 1.5px solid white;
+  box-shadow: inset 0 0 0 1px #50ccc1;
 }
 .card-pattern {
-  font-size: 1.2rem;
-  color: var(--card-pattern);
+  color: white;
+  font-size: 90%;
 }
 .card-rank {
   font-size: 0.9rem;
@@ -113,20 +111,23 @@ const cardStyle = computed(() => {
   line-height: 1;
 }
 
-.card-deal .card-inner {
+.card-deal {
   animation: card-deal-in 0.35s var(--ease-out) both;
 }
 .card-flip .card-inner {
   animation: card-flip-in 0.45s var(--ease-out) both;
+  animation-delay: inherit;
 }
 @keyframes card-deal-in {
   from {
     opacity: 0;
-    transform: translateY(-14px) scale(0.75);
+    translate: 0 -14px;
+    scale: 0.75;
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1) rotateY(0deg);
+    translate: 0 0;
+    scale: 1;
   }
 }
 @keyframes card-flip-in {

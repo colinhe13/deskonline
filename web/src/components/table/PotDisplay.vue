@@ -1,37 +1,37 @@
 <template>
   <div class="pot-display">
-    <span class="pot-label">底池</span>
+    <span class="pot-label"><GameIcon name="chips" />底池</span>
     <span class="pot-amount">{{ formatChips(displayAmount) }}</span>
-    <div v-if="pledgeGroups.length > 0" class="pot-pledges">
-      <div
-        v-for="group in pledgeGroups"
-        :key="group.key"
-        class="pot-pledge"
-        :class="{ reclaimable: group.isMineToReclaim }"
-      >
-        <span class="pledge-icon">{{ group.icon }}</span>
-        <span class="pledge-name">{{ group.name }}</span>
-        <span v-if="group.count > 1" class="pledge-count"
-          >×{{ group.count }}</span
+    <details v-if="pledgeGroups.length > 0" class="pot-items">
+      <summary>押物 ×{{ pledgedItems?.length }}</summary>
+      <div class="pot-pledges">
+        <div
+          v-for="group in pledgeGroups"
+          :key="group.key"
+          class="pot-pledge"
+          :class="{ reclaimable: group.isMineToReclaim }"
         >
-        <span class="pledge-total">¥{{ formatChips(group.total) }}</span>
-        <span class="pledge-owner">{{ group.pledgedByUsername }} 押</span>
-        <span v-if="group.isMineToReclaim" class="reclaim-tag"
-          >可夺回</span
-        >
-        <span
-          v-else-if="
-            group.isTrophy && group.originalOwnerName
-          "
-          class="trophy-tag"
-          >原主 {{ group.originalOwnerName }}</span
-        >
+          <span class="pledge-icon">{{ group.icon }}</span>
+          <span class="pledge-name">{{ group.name }}</span>
+          <span v-if="group.count > 1" class="pledge-count"
+            >×{{ group.count }}</span
+          >
+          <span class="pledge-total">¥{{ formatChips(group.total) }}</span>
+          <span class="pledge-owner">{{ group.pledgedByUsername }} 押</span>
+          <span v-if="group.isMineToReclaim" class="reclaim-tag">可夺回</span>
+          <span
+            v-else-if="group.isTrophy && group.originalOwnerName"
+            class="trophy-tag"
+            >原主 {{ group.originalOwnerName }}</span
+          >
+        </div>
       </div>
-    </div>
+    </details>
   </div>
 </template>
 
 <script setup lang="ts">
+import GameIcon from "../common/GameIcon.vue";
 import { computed } from "vue";
 import { useCountUp } from "../../composables/useCountUp";
 import { formatChips } from "../../utils/format";
@@ -83,8 +83,7 @@ const pledgeGroups = computed<PledgeGroup[]>(() => {
           !!ownerId &&
           ownerId === props.myUserId &&
           item.pledgedByUserId !== props.myUserId,
-        isTrophy:
-          !!ownerId && item.pledgedByUserId !== item.originalOwnerId,
+        isTrophy: !!ownerId && item.pledgedByUserId !== item.originalOwnerId,
       });
     }
   }
@@ -93,30 +92,62 @@ const pledgeGroups = computed<PledgeGroup[]>(() => {
 </script>
 
 <style scoped>
-.pot-display {
+.pot-display,
+.pot-label {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  color: var(--text);
+  justify-content: center;
+  gap: 6px;
+  color: white;
+  white-space: nowrap;
 }
 .pot-label {
-  font-size: var(--fs-xs);
-  color: var(--text-3);
-  letter-spacing: 0.14em;
+  font-weight: 650;
+  font-size: clamp(11px, 1.85cqw, 16px);
+  gap: 4px;
+}
+.pot-label svg {
+  color: #ffe555;
 }
 .pot-amount {
-  font-size: 1.25rem;
-  font-weight: 700;
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
+  color: #ffeb78;
+  font-weight: 900;
+  font-size: clamp(19px, min(4.2cqw, 6cqh), 40px);
+  line-height: 1.12;
+  letter-spacing: -0.04em;
+}
+.pot-items {
+  font-size: 12px;
+}
+/* 展开清单在底池上方，查看押物时仍能读到公共牌和盲注。 */
+.pot-items summary {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-top: 4px;
+  cursor: pointer;
+  background: #113352;
+  color: #ffec94;
+  padding: 4px 10px;
+  border-radius: 24px;
 }
 .pot-pledges {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.3rem;
-  margin-top: 0.3rem;
-  max-width: min(320px, 60vw);
+  display: grid;
+  gap: 4px;
+  background: var(--surface-2);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  box-shadow: 0 5px 16px #05264940;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 16px;
+  padding: 10px;
+  max-height: calc(50cqh - 70px);
+  width: max-content;
+  max-width: 85cqw;
+  overflow: auto;
+  color: var(--text);
 }
 .pot-pledge {
   display: inline-flex;

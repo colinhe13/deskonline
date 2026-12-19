@@ -1,0 +1,212 @@
+/* 牌桌和大厅共用一层菜单。图标与选中态保持一致，列表内部不再逐项包卡片。 */
+.game-shade {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: grid;
+  place-items: center;
+  padding: max(10px, env(safe-area-inset-top))
+    max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom))
+    max(10px, env(safe-area-inset-left));
+  background: #0a254b75;
+  backdrop-filter: blur(7px);
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.game-panel {
+  width: min(100%, 460px);
+  max-height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--text);
+  padding: clamp(16px, 3vw, 28px);
+  border: none;
+  border-radius: 28px;
+  background:
+    linear-gradient(162deg, var(--accent-soft), transparent 118px),
+    var(--surface-2);
+  box-shadow:
+    0 6px 0 #06192c24,
+    0 22px 58px #05264935;
+}
+.game-panel h2,
+.game-panel .modal-actions,
+.game-panel .menu-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.game-panel h2 {
+  font-size: clamp(19px, 2.4vw, 26px);
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  font-weight: 850;
+  overflow-wrap: anywhere;
+}
+.game-panel h2 svg,
+.game-panel .menu-row svg {
+  color: var(--accent);
+}
+.game-panel > .hint,
+.game-panel .placeholder,
+.game-panel .pending-note,
+.game-panel .empty,
+.game-panel form .hint {
+  font-size: 14px;
+  color: var(--text-2);
+  margin: 14px 0;
+}
+.game-panel .menu-row {
+  background: none;
+  border: 0;
+  padding: 10px;
+  color: var(--text);
+  font-weight: 700;
+  min-height: 54px;
+  width: 100%;
+  text-align: left;
+}
+.game-panel .menu-row + .menu-row {
+  border-top: 1px solid var(--border);
+}
+.game-panel .menu-row:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--accent-soft);
+  border-radius: 16px;
+  color: var(--accent);
+}
+.game-panel .menu-row:disabled {
+  opacity: 0.58;
+}
+.game-panel button:active:not(:disabled) {
+  transform: scale(0.975);
+}
+.game-panel .modal-actions {
+  margin-top: 18px;
+}
+.game-panel .modal-actions button {
+  flex: 1;
+  min-height: 46px;
+  padding: 8px;
+  border-radius: 42px;
+  border: 0;
+  font-weight: 800;
+  font-size: 15px;
+}
+.game-panel .btn-ghost {
+  background: none;
+  color: var(--text-2);
+}
+.game-panel .btn-ghost:hover {
+  background: var(--bg-1);
+}
+.game-panel .modal-actions .btn-primary {
+  background: #ffdf53;
+  color: #0d2c47;
+  box-shadow: 0 3px 0 #d59830;
+}
+.game-panel .btn-remove {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.game-panel .option-name {
+  font-weight: 750;
+}
+.game-panel .option-stars {
+  font-size: 14px;
+  color: var(--accent);
+}
+.game-panel .option-main {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.game-panel .option-state {
+  margin-left: auto;
+  flex: none;
+  color: var(--accent);
+  font-size: 14px;
+}
+.game-panel .menu-row > svg:last-child {
+  margin-left: auto;
+}
+.game-panel .seat-options {
+  margin-top: 18px;
+}
+.game-panel .seat-option:first-child {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: 16px;
+}
+.game-panel .seat-option + .seat-option {
+  border-top: 0;
+}
+.game-panel button:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.game-panel .panel-settings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+}
+.game-panel .panel-settings :is(label:first-child, .hint, .modal-actions) {
+  grid-column: 1/-1;
+  margin-block: 0;
+}
+.game-panel .panel-settings label {
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 650;
+}
+.game-panel .panel-settings :is(input, select) {
+  margin-top: 4px;
+  font-size: 16px;
+  background: var(--bg-1);
+  color: var(--text);
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 12px;
+  font-weight: 750;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+}
+.game-panel .profile-items {
+  margin-top: 12px;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.game-panel .profile-items span {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.game-panel .ai-badge {
+  font-size: 13px;
+  color: var(--accent);
+}
+.game-panel .stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 12px 0;
+}
+.game-panel .stat-cell {
+  display: grid;
+  gap: 3px;
+  text-align: center;
+  padding: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.game-panel .stat-value {
+  font-weight: 800;
+  font-size: 20px;
+  color: var(--accent);
+}
+.game-panel .stat-label,
+.game-panel .disclaimer {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.game-panel .note {
+  font-size: 14px;
+  margin: 10px 0;
+}

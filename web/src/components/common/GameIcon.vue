@@ -14,6 +14,13 @@
 </template>
 <script setup lang="ts">
 const icons = {
+  user: "M8 8a4 4 0 1 0 8 0 4 4 0 1 0-8 0M4 21v-2a8 5 0 0 1 16 0v2",
+  lock: "M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3m-4 4v3",
+  key: "M5 11a5 5 0 1 1 8 0l-9 9H2v-4l3-3H8v-2zM10 7h.1",
+  mic: "M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zm-4 6a7 7 0 0 0 14 0m-7 7v3",
+  micOff:
+    "M3 3l18 18M9 5a3 3 0 0 1 6 1v5m-6-2v3a3 3 0 0 0 4 3m-8-3a7 7 0 0 0 10 6m-3 1v3",
+
   play: "M8 4l12 8-12 8z",
   shop: "M4 8h16l1 13H3L4 8Z M8 10V7a4 4 0 0 1 8 0v3",
   trophy:

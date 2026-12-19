@@ -136,9 +136,9 @@ export function handMesh(side, firstPerson) {
       ...seams[k].slice().reverse(),
     ];
     const x = (k - 1.5) * 24,
-      length = [82, 91, 84, 66][k],
-      spread = [-8, -2, 4, 10][k],
-      radius = [11.8, 12, 11.3, 9.9][k];
+      length = [75, 83, 76, 59][k],
+      spread = [-6, -1, 3, 8][k],
+      radius = [12, 12.3, 11.65, 10.5][k];
     const [, , z] = points[edge[start + 2]];
     digit(
       root,
@@ -147,9 +147,9 @@ export function handMesh(side, firstPerson) {
         [0.34, 3, 0.97],
         [0.51, 0, 0.94],
         [0.68, -5, 0.9],
-        [0.81, -11, 0.88],
-        [0.9, -15, 0.86],
-        [0.97, -17, 0.68],
+        [0.81, -11, 0.94],
+        [0.9, -15, 0.9],
+        [0.97, -17, 0.7],
         [1, -18, 0.38],
       ].map(([t, y, r]) => [
         x + spread * t,

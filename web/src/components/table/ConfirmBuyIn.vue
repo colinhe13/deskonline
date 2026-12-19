@@ -1,7 +1,7 @@
 <template>
   <div class="confirm-buyin">
     <div class="confirm-card">
-      <h3>{{ title || "确认带入金额" }}</h3>
+      <h3><GameIcon name="chips" />{{ title || "确认带入金额" }}</h3>
       <p class="range-hint">
         范围 {{ formatChips(minBuyIn) }} - {{ formatChips(maxBuyIn) }}
       </p>
@@ -77,6 +77,7 @@
 </template>
 
 <script setup lang="ts">
+import GameIcon from "../common/GameIcon.vue";
 import { ref, computed } from "vue";
 import { formatChips } from "../../utils/format";
 
@@ -146,10 +147,17 @@ function confirm() {
   color: var(--text);
   text-align: center;
 }
+.confirm-card h3 svg {
+  color: var(--accent);
+}
 .confirm-card h3 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   margin-bottom: 0.25rem;
   letter-spacing: 0.02em;
-  font-weight: 600;
+  font-weight: 800;
 }
 .range-hint {
   font-size: var(--fs-sm);

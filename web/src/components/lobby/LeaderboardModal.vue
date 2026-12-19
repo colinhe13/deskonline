@@ -1,7 +1,7 @@
 <template>
-  <div class="modal-overlay" @click.self="$emit('close')">
+  <div class="modal-overlay game-shade" @click.self="$emit('close')">
     <div
-      class="modal"
+      class="modal game-panel"
       role="dialog"
       aria-modal="true"
       aria-labelledby="board-title"
@@ -129,29 +129,6 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  background: var(--overlay);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
-  z-index: var(--z-modal);
-}
-.modal {
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  padding: 1rem;
-  width: 100%;
-  max-height: 92dvh;
-  overflow: auto;
-  max-width: 430px;
-  box-shadow: var(--shadow-lg);
-}
 header,
 .modal h2 {
   display: flex;

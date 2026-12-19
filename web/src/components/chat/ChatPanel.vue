@@ -116,8 +116,9 @@ watch(
 }
 .chat-message {
   margin: 0;
-  font-size: var(--fs-sm);
-  line-height: 1.45;
+  font-size: 14px;
+  line-height: 1.55;
+  padding: 5px 0;
   color: var(--text);
   word-break: break-word;
 }
@@ -149,9 +150,9 @@ watch(
   min-height: 40px;
   background: var(--bg-1);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-pill);
   color: var(--text);
-  font-size: var(--fs-sm);
+  font-size: 16px;
   outline: none;
   transition:
     border-color var(--dur-fast) var(--ease-out),
@@ -175,17 +176,17 @@ watch(
   flex-shrink: 0;
   padding: 0.4rem 0.9rem;
   min-height: 40px;
-  background: var(--btn-solid);
-  color: var(--on-solid);
-  font-weight: 500;
+  background: #ffdf53;
+  color: #102b42;
+  font-weight: 750;
   font-size: var(--fs-sm);
   border: none;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-pill);
   cursor: pointer;
   transition: background var(--dur-fast);
 }
 .chat-send:hover:not(:disabled) {
-  background: var(--btn-solid-hover);
+  background: #ffec83;
 }
 .chat-send:disabled {
   opacity: 0.45;

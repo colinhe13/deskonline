@@ -1,13 +1,13 @@
 <template>
-  <div class="modal-overlay" @click.self="$emit('close')">
+  <div class="modal-overlay game-shade" @click.self="$emit('close')">
     <div
-      class="shop-modal"
+      class="shop-modal game-panel"
       role="dialog"
       aria-modal="true"
       aria-labelledby="shop-modal-title"
     >
       <header class="shop-header">
-        <h2 id="shop-modal-title">商城</h2>
+        <h2 id="shop-modal-title"><GameIcon name="shop" />商城</h2>
         <slot />
         <button
           type="button"
@@ -224,6 +224,7 @@
 </template>
 
 <script setup lang="ts">
+import GameIcon from "../common/GameIcon.vue";
 import ItemIcon from "./ItemIcon.vue";
 import { onMounted, ref } from "vue";
 import { useEconomyStore, type ItemSlot } from "../../stores/economy";
@@ -275,30 +276,11 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-modal);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
-  background: var(--overlay);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-}
 .shop-modal {
-  width: min(94vw, 720px);
-  max-height: 91dvh;
-  overflow: auto;
+  width: min(100%, 720px);
   display: flex;
   flex-direction: column;
-  padding: 1.25rem 1.4rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: var(--surface-2);
-  color: var(--text);
-  box-shadow: var(--shadow-lg);
+  max-height: min(94dvh, 100%);
 }
 .shop-header {
   display: flex;

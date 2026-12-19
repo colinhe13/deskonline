@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { nextTick, reactive } from "vue";
 import { mount } from "@vue/test-utils";
 import PlayerSeat from "../components/table/PlayerSeat.vue";
+import { portraits, portraitPosition } from "../components/common/portrait";
 import PokerTable from "../components/table/PokerTable.vue";
 import {
   seatShowsCardBacks,
@@ -497,6 +498,23 @@ describe("A2 手牌授权与牌背", () => {
   });
 });
 
+it("头像图集为每个基础造型分配独立位置，未设置时显示初始形象", () => {
+  const positions = new Set<string>();
+  for (const gender of portraits.gender)
+    for (const hair of portraits.hair)
+      for (const face of portraits.face) {
+        const { backgroundPosition } = portraitPosition({
+          gender,
+          hair,
+          face,
+          shirt: "stone",
+        });
+        positions.add(backgroundPosition);
+      }
+  expect(positions.size).toBe(18);
+  expect(portraitPosition().backgroundPosition).toBe("0% 0%");
+});
+
 describe("A1 0 号座在底部（椭圆与 ≤768px 圆角矩形）", () => {
   interface MqListener {
     (event: MediaQueryListEvent): void;
@@ -556,6 +574,26 @@ describe("A1 0 号座在底部（椭圆与 ≤768px 圆角矩形）", () => {
   ): string {
     return wrapper.findAll(".seat-position")[index].attributes("style") ?? "";
   }
+
+  it.each([false, true])(
+    "换座只旋转显示坐标，空位点击保留原座号（移动端 %s）",
+    async (mobile) => {
+      stubMobileQuery(mobile);
+      const observed = stubResizeObserver();
+      const room = roomWith(9, { 5: { userId: "me" } }, { status: "waiting" });
+      const wrapper = mount(PokerTable, {
+        props: { room, pokerState: null, myUserId: "me", handResult: null },
+      });
+      observed.fire(mobile ? 300 : 960, mobile ? 320 : 580);
+      await nextTick();
+      const pos = seatPoint(seatStyleAt(wrapper, 5));
+      expect(pos.left).toBeCloseTo(50);
+      expect(pos.top).toBeGreaterThan(80);
+      await wrapper.findAll(".empty-seat")[0].trigger("click");
+      expect(wrapper.emitted("sit")).toEqual([[0]]);
+      wrapper.unmount();
+    },
+  );
 
   for (const total of [4, 9]) {
     it(`${total} 人桌：桌面椭圆 0 号座在底部中点`, () => {

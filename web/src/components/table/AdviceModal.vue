@@ -1,8 +1,13 @@
 <template>
-  <div class="advice-overlay" @click.self="$emit('close')">
-    <div class="advice-panel">
+  <div class="advice-overlay game-shade" @click.self="$emit('close')">
+    <div
+      class="advice-panel game-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-label="AI 建议"
+    >
       <header class="advice-header">
-        <h2>AI 建议</h2>
+        <h2><GameIcon name="ai" />AI 建议</h2>
         <div class="advice-header-actions">
           <button
             v-if="isMyTurn"
@@ -38,7 +43,7 @@
             </div>
             <div class="metric-cell">
               <span class="metric-value">{{ equityText }}</span>
-              <span class="metric-label">胜率 Equity</span>
+              <span class="metric-label">胜率</span>
             </div>
             <div class="metric-cell">
               <span class="metric-value">{{ callText }}</span>
@@ -46,21 +51,16 @@
             </div>
             <div class="metric-cell">
               <span class="metric-value">{{ requiredEquityText }}</span>
-              <span class="metric-label">所需胜率（底池赔率）</span>
+              <span class="metric-label">跟注所需胜率</span>
             </div>
           </section>
 
           <p v-if="advice.status === 'metrics-only'" class="degraded-note">
-            策略分析暂不可用（AI 服务异常或超时），仅展示关键数字。
+            策略分析暂不可用，请参考上方数据。
           </p>
 
           <template v-else-if="advice.llm">
-            <section class="advice-section">
-              <h3>手牌强度</h3>
-              <p>{{ advice.llm.handStrength }}</p>
-            </section>
-
-            <section class="advice-section">
+            <section class="advice-section recommendation">
               <h3>GTO 基准建议</h3>
               <p class="gto-action">
                 {{ actionLabel(advice.llm.gto.action) }}
@@ -71,37 +71,44 @@
               <p>{{ advice.llm.gto.reason }}</p>
             </section>
 
-            <section
-              v-if="advice.llm.exploits.length > 0"
-              class="advice-section"
-            >
-              <h3>剥削性建议</h3>
-              <ul>
-                <li v-for="(e, i) in advice.llm.exploits" :key="i">
-                  <span class="exploit-target">{{ e.opponent }}</span
-                  >：{{ e.note }}
-                </li>
-              </ul>
-            </section>
+            <details class="analysis">
+              <summary>手牌与对手分析</summary>
+              <section class="advice-section">
+                <h3>手牌强度</h3>
+                <p>{{ advice.llm.handStrength }}</p>
+              </section>
+              <section
+                v-if="advice.llm.exploits.length > 0"
+                class="advice-section"
+              >
+                <h3>针对对手的调整</h3>
+                <ul>
+                  <li v-for="(e, i) in advice.llm.exploits" :key="i">
+                    <span class="exploit-target">{{ e.opponent }}</span
+                    >：{{ e.note }}
+                  </li>
+                </ul>
+              </section>
 
-            <section class="advice-section">
-              <h3>对手范围与牌面结构</h3>
-              <p>{{ advice.llm.boardAnalysis }}</p>
-              <ul class="range-list">
-                <li v-for="r in advice.opponentRanges" :key="r.userId">
-                  <span class="range-name">{{ r.username }}</span
-                  >：{{ r.rangeText }}
-                  <span v-if="r.holdings.length > 0" class="range-holdings">
-                    （{{ r.holdings.map((h) => h.pattern).join("、") }}）
-                  </span>
-                </li>
-              </ul>
-            </section>
+              <section class="advice-section">
+                <h3>对手范围与牌面结构</h3>
+                <p>{{ advice.llm.boardAnalysis }}</p>
+                <ul class="range-list">
+                  <li v-for="r in advice.opponentRanges" :key="r.userId">
+                    <span class="range-name">{{ r.username }}</span
+                    >：{{ r.rangeText }}
+                    <span v-if="r.holdings.length > 0" class="range-holdings">
+                      （{{ r.holdings.map((h) => h.pattern).join("、") }}）
+                    </span>
+                  </li>
+                </ul>
+              </section>
 
-            <section class="advice-section">
-              <h3>阻挡牌效应</h3>
-              <p>{{ advice.llm.blockerNotes }}</p>
-            </section>
+              <section class="advice-section">
+                <h3>阻挡牌效应</h3>
+                <p>{{ advice.llm.blockerNotes }}</p>
+              </section>
+            </details>
           </template>
         </template>
 
@@ -117,6 +124,7 @@
 </template>
 
 <script setup lang="ts">
+import GameIcon from "../common/GameIcon.vue";
 import { computed } from "vue";
 import type { AdviceResult } from "../../stores/advice";
 
@@ -176,28 +184,25 @@ const generatedTime = computed(() => {
 </script>
 
 <style scoped>
-.advice-overlay {
-  position: fixed;
-  inset: 0;
-  background: var(--overlay);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0.75rem;
-  z-index: var(--z-modal);
-}
 .advice-panel {
   display: flex;
   flex-direction: column;
-  width: min(680px, 100%);
-  max-height: calc(100dvh - 3rem);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-lg);
-  overflow: hidden;
+  width: min(540px, 100%);
+  padding: 0;
+}
+.analysis summary {
+  color: var(--accent);
+  font-weight: bold;
+  cursor: pointer;
+  padding: 10px 0;
+}
+.analysis section {
+  margin-top: 12px;
+}
+.recommendation {
+  padding: 14px;
+  background: var(--accent-soft);
+  border-radius: 18px;
 }
 .advice-header {
   display: flex;
@@ -272,9 +277,7 @@ const generatedTime = computed(() => {
   align-items: center;
   gap: 0.2rem;
   padding: 0.6rem 0.35rem;
-  background: var(--bg-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-bottom: 1px solid var(--border);
 }
 .metric-value {
   color: var(--text);
@@ -285,7 +288,7 @@ const generatedTime = computed(() => {
 }
 .metric-label {
   color: var(--text-3);
-  font-size: 0.6rem;
+  font-size: 12px;
   text-align: center;
 }
 .degraded-note {
