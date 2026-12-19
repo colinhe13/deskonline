@@ -4,6 +4,38 @@ import { PlayerActionType } from "../poker/types.js";
 // the adjacent "[ai] LLM call ..." log lines carry the specific reason.
 export type AiFailReason = "no_response" | "schema" | "illegal" | "error";
 
+// Keep free text and private observations out of storage. All options here
+// have passed schema validation and sizing tokens are allow-listed.
+type Option = {
+  action: PlayerActionType;
+  weight: number;
+  size?: string;
+  amount?: number;
+};
+export type AiDecisionTrace = {
+  version: "p2";
+  source: "llm" | "fallback";
+  failReason?: AiFailReason;
+  personaSlug?: string;
+  outputFormat?: "policy" | "single";
+  inputOptions?: Option[];
+  policy?: Option[];
+  selected: PlayerActionType;
+  amount?: number;
+  equityPct?: number;
+  basis?: string;
+  callCost: number;
+  effectivePot: number;
+  netEV?: number;
+  bluffBias: boolean;
+  bluffIntent: boolean;
+  bluffRoll: "new" | "reused" | "none";
+  bluffRate?: number;
+  opponentFactor: number;
+  foldable: number;
+  planReview?: string[];
+};
+
 export interface AiDecisionRecord {
   username: string;
   phase: string;
@@ -11,7 +43,8 @@ export interface AiDecisionRecord {
   toCall: number;
   source: "llm" | "fallback" | "watchdog";
   failReason?: AiFailReason;
-  llmRaw?: string;
+  inputOptions?: Option[];
+  bluffRoll?: AiDecisionTrace["bluffRoll"];
   finalAction: PlayerActionType;
   personaSlug?: string;
   bluffBias?: boolean;
@@ -90,10 +123,14 @@ export function recordAiDecision(rec: AiDecisionRecord): void {
     }
   }
 
-  const raw = rec.llmRaw ? ` raw=${rec.llmRaw}` : "";
+  const raw = rec.inputOptions
+    ? ` raw=${JSON.stringify({ options: rec.inputOptions })}`
+    : "";
   const reason = rec.failReason ? ` reason=${rec.failReason}` : "";
   const persona = rec.personaSlug ? ` persona=${rec.personaSlug}` : "";
-  const hint = rec.bluffBias ? " bluffBias" : "";
+  const hint =
+    (rec.bluffBias ? " bluffBias" : "") +
+    (rec.bluffRoll ? ` roll=${rec.bluffRoll}` : "");
   const bluff =
     rec.bluffRate !== undefined
       ? ` bluffRate=${rec.bluffRate}(pf=${rec.phaseFactor},if=${rec.imageFactor},of=${rec.opponentFactor})`

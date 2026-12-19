@@ -2,10 +2,7 @@ import { PokerEngine, type HandResult } from "../poker/engine.js";
 import type { ActionOption, GameState } from "../poker/types.js";
 import { analyzeHand, type HandAnalysis } from "./handAnalyzer.js";
 import { deriveBettingMath } from "./prompt.js";
-import { buildEquityHint } from "./equityRanges.js";
 import {
-  applyFoldCaps,
-  hasEquityAdvantage,
   normalizePolicyOptions,
   samplePolicyOption,
   type PolicyOption,
@@ -412,19 +409,7 @@ function buildMockPolicy(
       : null;
   }
 
-  let equityHint: ReturnType<typeof buildEquityHint> | undefined;
-  try {
-    // Mock mode stays offline/fast: the equity anchor is advisory and only
-    // matters for fold caps, which we still apply via the committed flag.
-    equityHint = undefined;
-  } catch {
-    equityHint = undefined;
-  }
-  const clamped = applyFoldCaps(normalized, actions, {
-    committed: math.committed,
-    equityAdvantage: hasEquityAdvantage(equityHint, math, state.phase),
-  });
-  return clamped;
+  return normalized;
 }
 
 function fallbackAction(actions: ActionOption[]): {

@@ -109,6 +109,7 @@ describe("PokerEngine.getHandHistory", () => {
       street: "preflop",
       userId: "u1",
       action: "fold",
+      forced: true,
       amount: 0,
     });
   });

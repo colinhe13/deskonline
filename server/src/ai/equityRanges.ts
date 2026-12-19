@@ -2,15 +2,30 @@ import { GameState, Card } from "../poker/types.js";
 import { config } from "../config.js";
 import { estimateEquity, equityPercent } from "./advice/equity.js";
 import { parseRange, type HoldingPattern } from "./advice/range.js";
+import { makeRangeWeighter, readBettingLines } from "./bettingLine.js";
+import { projectCall } from "./callPots.js";
 import type { ProfileView } from "./profiling/types.js";
 
 export interface EquityHint {
   equityPct: number;
-  basis: "vpip-range" | "uniform";
+  basis: "vpip-range" | "uniform" | "action-range";
   opponents: number;
-  // True when the opponent range was auto-tightened because of preflop
-  // 3-bet/4-bet aggression or a heavy multi-street postflop bet.
+  // Preflop only: opponents yet to enter voluntarily, included as random
+  // hands in the all-live showdown estimate, not as confirmed callers.
+  unenteredOpponents?: number;
   rangeTightened?: boolean;
+  call?: {
+    scenario: "showdown" | "checkdown";
+    pots: {
+      amount: number;
+      opponents: number;
+      equityPct: number;
+      expectedReturn: number;
+    }[];
+    refund: number;
+    expectedReturn: number;
+    netEV?: number;
+  };
 }
 
 // Static preflop ranges keyed by observed VPIP. Cumulative: each tier lists
@@ -414,14 +429,13 @@ function patternsForTierIndex(index: number): HoldingPattern[] {
   return tier.patterns.map((pattern) => ({ pattern, weight: 1 }));
 }
 
-// Monte-Carlo equity anchor for the decision context. Preflop uses a
-// heads-up approximation against the actual raiser (highest live bet above
-// the big blind) and falls back to the first live opponent; postflop runs one
-// lane per non-folded opponent — all-in opponents stay in, since equity
-// against their range is exactly what a call/shove decision needs. Ranges
-// stay VPIP-tier approximations — an anchor, not an exact read — and are
-// tightened against confirmed aggression (preflop 3-bet/4-bet, turn/river
-// heavy bets).
+// Keep some blocker bluffs even at the narrowest preflop tier.
+const fourBetRange = ["JJ", "QQ", "KK", "AA", "AKs", "AKo", "A5s"].map(
+  (pattern) => ({ pattern, weight: pattern === "A5s" ? 0.25 : 1 }),
+);
+
+// Estimate showdown share against every live opponent, including all-ins.
+// Only the hero's cards and public board are known to the simulation.
 export function buildEquityHint(
   state: GameState,
   userId: string,
@@ -430,28 +444,16 @@ export function buildEquityHint(
   const me = state.players.find((p) => p.userId === userId);
   if (!me || me.cards.length !== 2) return null;
 
-  const preflop = state.communityCards.length === 0;
-  let opponents = state.players.filter((p) => p.userId !== userId && !p.folded);
-  if (preflop && opponents.length > 0) {
-    // Target the actual raiser (highest live bet above the BB), not blindly
-    // opponents[0].
-    let top = opponents[0];
-    for (const p of opponents) {
-      if (p.bet > top.bet) top = p;
-    }
-    opponents = top.bet > state.bigBlind ? [top] : [opponents[0]];
-  }
+  const opponents = state.players.filter(
+    (p) => p.userId !== userId && !p.folded,
+  );
   if (opponents.length === 0) return null;
 
-  // Count preflop aggressive actions (before the first street marker).
-  const logEntries = state.actionLog ?? [];
-  const firstStreetIdx = logEntries.findIndex((line) => line.startsWith("---"));
-  const preflopLog =
-    firstStreetIdx >= 0 ? logEntries.slice(0, firstStreetIdx) : logEntries;
-  const preflopAggressions = preflopLog.filter((line) =>
-    /\b(?:raise|allin|pledge)\b/.test(line),
-  ).length;
+  const preflop = state.phase === "preflop";
+  const { lines } = readBettingLines(state);
+  let unenteredOpponents = 0;
   const heavyPostflopBet =
+    !state.publicActions?.length &&
     (state.phase === "turn" || state.phase === "river") &&
     state.currentBet > 0 &&
     state.currentBet >= Math.max(state.bigBlind * 2, state.pot * 0.25);
@@ -459,22 +461,44 @@ export function buildEquityHint(
   const deadCards: Card[] = [...me.cards, ...state.communityCards];
   const byUser = new Map((profiles ?? []).map((p) => [p.userId, p]));
 
+  const weightRange = makeRangeWeighter(state.communityCards, deadCards);
+  let usedActions = false;
   let usedVpip = false;
   let rangeTightened = false;
   const eqOpponents = opponents.map((opp) => {
+    const line = lines.get(opp.userId);
     const profile = byUser.get(opp.userId);
+    const reliable =
+      profile?.ready && profile.stats && profile.stats.hands >= 15
+        ? profile.stats
+        : null;
     const observedVpip = profile?.ready ? (profile.stats?.vpip ?? null) : null;
     let patterns: HoldingPattern[];
 
-    const preflopAggressorTighten =
-      preflop && preflopAggressions >= 2 && opp.bet > state.bigBlind;
+    const forced = opp.isBigBlind
+      ? state.bigBlind
+      : opp.isSmallBlind
+        ? state.smallBlind
+        : 0;
     const postflopHeavyBetTighten =
       heavyPostflopBet && opp.bet === state.currentBet;
 
-    if (preflopAggressorTighten) {
-      // Confirmed 3-bet/4-bet: force the tightest VPIP tier.
-      patterns = patternsForTierIndex(0);
-      usedVpip = true;
+    if (preflop && opp.bet <= forced) {
+      // A blind or a player yet to act has shown no voluntary range.
+      if (!opp.allIn) unenteredOpponents++;
+      patterns = [];
+    } else if (line && line.preflopRaise >= 2) {
+      // Preserve preflop evidence on subsequent streets.
+      patterns =
+        line.preflopRaise >= 3 ? fourBetRange : patternsForTierIndex(0);
+      if (state.publicActions?.length) usedActions = true;
+      else usedVpip = true;
+      rangeTightened = true;
+    } else if (line?.preflopRaise === 1 && state.publicActions?.length) {
+      // An opening raise is stronger evidence than voluntary entry alone.
+      const width = Math.min(observedVpip ?? 100, reliable?.pfr ?? 25);
+      patterns = patternsForTierIndex(tierIndexForVpip(width));
+      usedActions = true;
       rangeTightened = true;
     } else if (postflopHeavyBetTighten) {
       // Heavy turn/river bet: clamp effective VPIP to 22% (no profile -> 25,
@@ -487,21 +511,62 @@ export function buildEquityHint(
       patterns = rangeForOpponent(profile);
       if (patterns.length > 0) usedVpip = true;
     }
-    return { holdings: parseRange(patterns, deadCards) };
+    const holdings = parseRange(patterns, deadCards);
+    if (line?.pressure.size) {
+      usedActions = true;
+      rangeTightened = true;
+      return {
+        holdings: weightRange(holdings, line, (reliable?.af ?? 0) >= 3),
+      };
+    }
+    return { holdings };
   });
 
+  const { toCall, showdown } = projectCall(state, me);
+  const pots = showdown?.pots.map((pot) => ({
+    amount: pot.amount,
+    eligible: pot.eligible.map((id) =>
+      id === userId
+        ? ("hero" as const)
+        : opponents.findIndex((p) => p.userId === id),
+    ),
+  }));
   const result = estimateEquity({
     holeCards: me.cards,
     communityCards: state.communityCards,
     opponents: eqOpponents,
+    pots,
     iterations: config.aiEquityDecisionIterations,
   });
   if (result.iterationsUsed === 0) return null;
 
+  let call: EquityHint["call"];
+  if (showdown && result.pots) {
+    const expected = result.pots.reduce(
+      (sum, pot) => sum + pot.expectedReturn,
+      showdown.refund,
+    );
+    const round = (value: number) => Math.round(value * 100) / 100;
+    call = {
+      scenario: showdown.closesBetting ? "showdown" : "checkdown",
+      pots: result.pots.map((pot, index) => ({
+        amount: showdown.pots[index].amount,
+        opponents: showdown.pots[index].eligible.length - 1,
+        equityPct: equityPercent(pot.equity),
+        expectedReturn: round(pot.expectedReturn),
+      })),
+      refund: showdown.refund,
+      expectedReturn: round(expected),
+      ...(showdown.closesBetting ? { netEV: round(expected - toCall) } : {}),
+    };
+  }
+
   return {
     equityPct: equityPercent(result.equity),
-    basis: usedVpip ? "vpip-range" : "uniform",
+    ...(call ? { call } : {}),
+    basis: usedActions ? "action-range" : usedVpip ? "vpip-range" : "uniform",
     opponents: opponents.length,
+    ...(unenteredOpponents ? { unenteredOpponents } : {}),
     ...(rangeTightened ? { rangeTightened: true } : {}),
   };
 }

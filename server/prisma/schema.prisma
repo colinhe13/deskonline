@@ -201,3 +201,27 @@ model PlayerPokerProfile {
 
   @@map("player_poker_profiles")
 }
+
+// Server-only public hand history. One ordered action stream per deal,
+// independent of the rolling reflection summaries and profile counters.
+model PokerHand {
+  id         String    @id
+  roomId     String    @map("room_id")
+  handNumber Int       @map("hand_number")
+  startedAt  DateTime  @map("started_at")
+  endedAt    DateTime? @map("ended_at")
+  status     String    @db.VarChar(16)
+  userIds    String[]  @map("user_ids")
+  seats      Json
+  smallBlind Int       @map("small_blind")
+  bigBlind   Int       @map("big_blind")
+  board      Json
+  actions    Json
+  result     Json?
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  @@index([roomId, startedAt])
+  @@index([userIds], type: Gin)
+  @@index([status, startedAt])
+  @@map("poker_hands")
+}

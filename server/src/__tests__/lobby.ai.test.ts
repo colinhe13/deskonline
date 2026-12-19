@@ -10,6 +10,7 @@ import {
 
 vi.mock("../db/client.js", () => ({
   prisma: {
+    pokerHand: { upsert: vi.fn().mockResolvedValue({}) },
     user: {
       findUnique: vi.fn(),
       create: vi.fn(),
@@ -1390,12 +1391,51 @@ describe("lobby AI lifecycle", () => {
       const current = state.players[state.currentPlayerIndex];
       expect(current.userId).toBe("h1");
 
+      vi.mocked(callLlm).mockReset().mockResolvedValue({ action: "fold" });
       // Human raises; the AI (BB) must respond via the mocked LLM (fold).
       expect(engine.handleAction("h1", "raise", 4)).toBe(true);
       await vi.waitFor(() => {
         expect(engine.getState().phase).toBe("settled");
       });
       expect(callLlm).toHaveBeenCalled();
+      const row = vi.mocked(prisma.pokerHand.upsert).mock.calls.at(-1)![0]
+        .create;
+      expect(row.id).toBe(handler["roomHandIds"].get(room.id));
+      expect(row.actions).toMatchObject([
+        { source: "blind" },
+        { source: "blind" },
+        { source: "player", action: "raise" },
+        {
+          source: "ai",
+          action: "fold",
+          decision: { source: "llm", selected: "fold", callCost: 3 },
+        },
+      ]);
+      expect(JSON.stringify(gateway.sent)).not.toContain("inputOptions");
+    });
+
+    it("commits a BB check before the same AI immediately opens the flop", async () => {
+      await joinAndConfirm("h1", "alice");
+      await addAiAs("h1");
+      room.status = "playing";
+      vi.mocked(callLlm)
+        .mockReset()
+        .mockResolvedValue({ action: "check", plan: "看翻牌再定" });
+      handler["startEngine"](room);
+      const engine = handler["engines"].get(room.id)!;
+      expect(engine.handleAction("h1", "call")).toBe(true);
+      await vi.waitFor(() =>
+        expect(vi.mocked(callLlm).mock.calls.length).toBeGreaterThanOrEqual(2),
+      );
+      const flop = JSON.parse(vi.mocked(callLlm).mock.calls[1][1]);
+      expect(flop.phase).toBe("flop");
+      expect(flop.myPreviousPlans).toMatchObject([
+        { street: "preflop", action: "check", plan: "看翻牌再定" },
+      ]);
+      expect(
+        JSON.stringify(vi.mocked(prisma.pokerHand.upsert).mock.calls),
+      ).not.toContain("看翻牌再定");
+      handler["destroyEngine"](room);
     });
 
     it("falls back to check/fold when the LLM is unavailable", async () => {
@@ -1410,6 +1450,23 @@ describe("lobby AI lifecycle", () => {
       await vi.waitFor(() => {
         expect(engine.getState().phase).toBe("settled");
       });
+      expect(
+        vi.mocked(prisma.pokerHand.upsert).mock.calls.at(-1)![0].create.actions,
+      ).toContainEqual(
+        expect.objectContaining({
+          decision: expect.objectContaining({
+            source: "fallback",
+            failReason: "no_response",
+          }),
+        }),
+      );
+      expect(
+        profileStore.getRecentRecords(
+          room.id,
+          engine.getState().players[1].userId,
+        ),
+      ).toHaveLength(0);
+      expect(profileStore.getRecentRecords(room.id, "h1")).toHaveLength(1);
       // AI had to call the raise (no check) → fallback folded.
       expect(
         engine.getState().players.find((p) => p.isAi)?.folded ?? true,
@@ -1434,6 +1491,15 @@ describe("lobby AI lifecycle", () => {
         // resolves; the fallback order is check -> fold -> call -> allin, so
         // facing the raise the AI folds and the hand settles.
         await vi.advanceTimersByTimeAsync(16000);
+        expect(
+          vi
+            .mocked(prisma.pokerHand.upsert)
+            .mock.calls.some(([row]) =>
+              JSON.stringify(row.create.actions).includes(
+                '"source":"watchdog"',
+              ),
+            ),
+        ).toBe(true);
         expect(engine.getState().phase).toBe("settled");
         expect(
           engine.getState().actionLog.some((l) => l.includes("fold")),

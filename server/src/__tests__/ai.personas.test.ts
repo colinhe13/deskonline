@@ -24,6 +24,7 @@ import {
   PERSONA_SEEDS,
   ensureAiPersonas,
   personaForAccount,
+  personaPreference,
   personaForPoolIndex,
   personaViewBySlug,
   personaOfUser,
@@ -50,21 +51,33 @@ const EXPECTED_SLUGS = [
 ];
 
 describe("PERSONA_SEEDS", () => {
+  it("distinguishes close opening, betting and response decisions across the six personas", () => {
+    for (const [preflop, facing] of [
+      [true, false],
+      [false, false],
+      [false, true],
+    ]) {
+      const styles = PERSONA_SEEDS.map((p) =>
+        personaPreference(p.slug, preflop, facing),
+      );
+      expect(styles.every(Boolean)).toBe(true);
+      expect(new Set(styles).size).toBe(6);
+    }
+  });
+
   it("defines the six reviewed personas with unique slugs", () => {
     expect(PERSONA_SEEDS.map((s) => s.slug)).toEqual(EXPECTED_SLUGS);
     expect(new Set(PERSONA_SEEDS.map((s) => s.slug)).size).toBe(6);
   });
 
-  it("carves a pot-commitment exception out of TAG's fold discipline", () => {
-    const tag = PERSONA_SEEDS.find((s) => s.slug === "tight-aggressive")!;
-    expect(tag.promptSection).toContain("套池或跟注赔率已合适的局面除外");
-  });
-
-  it("carves a pot-commitment exception out of NIT's passive fold bias", () => {
-    const nit = PERSONA_SEEDS.find((s) => s.slug === "nit-rock")!;
-    expect(nit.promptSection).toContain("套池或跟注赔率已合适的局面除外");
-    expect(nit.promptSection).toContain("不得因求稳弃掉赔率足够的牌");
-  });
+  it.each(["tight-aggressive", "nit-rock"])(
+    "keeps %s price-sensitive without forcing committed calls",
+    (slug) => {
+      const seed = PERSONA_SEEDS.find((s) => s.slug === slug)!;
+      expect(seed.promptSection).toContain("可实现权益足够");
+      expect(seed.promptSection).toContain("不因套池强行跟注");
+    },
+  );
 
   it("caps maniac aggression with a 3-bet restraint clause", () => {
     const maniac = PERSONA_SEEDS.find((s) => s.slug === "maniac")!;

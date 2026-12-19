@@ -21,6 +21,8 @@ export interface StructuredAction {
   userId: string;
   action: StructuredActionType;
   amount: number;
+  // Internal only. A server-initiated decision is not a style sample.
+  forced?: true;
 }
 
 export interface ActionOption {
@@ -128,7 +130,7 @@ export interface GameState {
   settlement?: PublicSettlement;
   // 本手的公开动作，保留玩家实际选择（统计用的跟注可能是短码全下）。
   publicActions?: Array<
-    Omit<StructuredAction, "action"> & {
+    Omit<StructuredAction, "action" | "forced"> & {
       action: StructuredActionType | "pledge" | "bet";
       streetTotal: number;
     }

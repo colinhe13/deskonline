@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../db/client.js", () => ({ prisma: {} }));
+vi.mock("../db/client.js", () => ({
+  prisma: { pokerHand: { upsert: vi.fn().mockResolvedValue({}) } },
+}));
 
 vi.mock("../points/points.service.js", () => ({
   deductPoints: vi.fn().mockResolvedValue(undefined),

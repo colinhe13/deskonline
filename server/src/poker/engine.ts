@@ -1,3 +1,4 @@
+import type { ActionOrigin, HandJournal } from "./handJournal.js";
 import {
   GameState,
   PublicSettlement,
@@ -74,6 +75,7 @@ export class PokerEngine {
     dealerIndex: number,
     onBroadcast: (type: string, payload: unknown) => void,
     handNumber = 1,
+    private readonly journal?: HandJournal,
   ) {
     this.onBroadcast = onBroadcast;
     this.state = {
@@ -233,14 +235,17 @@ export class PokerEngine {
     player.bet += actual;
     player.totalBet += actual;
     if (player.chips === 0) player.allIn = true;
-    this.recordAction(player, "blind", actual);
+    this.recordAction(player, "blind", actual, "blind", 0, { source: "blind" });
   }
 
   private recordAction(
     player: PlayerState,
     action: StructuredAction["action"],
     amount: number,
-    displayed: StructuredAction["action"] | "pledge" | "bet" = action,
+    displayed: StructuredAction["action"] | "pledge" | "bet",
+    previousBet: number,
+    origin: ActionOrigin,
+    pledged = 0,
   ) {
     const phase = this.state.phase;
     if (
@@ -252,15 +257,39 @@ export class PokerEngine {
       return;
     }
     const { userId } = player;
-    this.handHistory.push({ street: phase, userId, action, amount });
+    const forced =
+      origin.source === "disconnect" ||
+      origin.source === "leave" ||
+      origin.source === "watchdog" ||
+      origin.source === "error" ||
+      origin.source === "rejected" ||
+      origin.decision?.source === "fallback";
+    this.handHistory.push({
+      street: phase,
+      userId,
+      action,
+      amount,
+      ...(forced ? { forced: true } : {}),
+    });
     // 过街会立即清空 bet，必须在推进牌局之前记下实际增量与本轮累计。
-    this.state.publicActions?.push({
+    const actual: NonNullable<GameState["publicActions"]>[number] = {
       street: phase,
       userId,
       action: displayed,
       amount,
       streetTotal: player.bet,
-    });
+    };
+    this.state.publicActions?.push(actual);
+    this.journal?.record(
+      this.state,
+      player,
+      actual,
+      action,
+      previousBet,
+      pledged,
+      origin,
+    );
+    origin.onApplied?.(actual);
   }
 
   // Structured per-street action records of the current hand (public info
@@ -269,7 +298,12 @@ export class PokerEngine {
     return [...this.handHistory];
   }
 
-  handleAction(userId: string, action: string, amount?: number): boolean {
+  handleAction(
+    userId: string,
+    action: string,
+    amount?: number,
+    origin: ActionOrigin = { source: "player" },
+  ): boolean {
     const s = this.state;
     const player = s.players[s.currentPlayerIndex];
     if (!player || player.userId !== userId) return false;
@@ -343,6 +377,8 @@ export class PokerEngine {
         : action === "raise" && prevBet === 0
           ? "bet"
           : effective,
+      prevBet,
+      origin,
     );
 
     player.hasActed = true;
@@ -392,7 +428,11 @@ export class PokerEngine {
     );
   }
 
-  handlePledge(userId: string, items: PledgedItemInput[]): boolean {
+  handlePledge(
+    userId: string,
+    items: PledgedItemInput[],
+    origin: ActionOrigin = { source: "player" },
+  ): boolean {
     const s = this.state;
     if (!this.canPlayerPledge(userId)) return false;
     if (!Array.isArray(items) || items.length === 0) return false;
@@ -453,7 +493,15 @@ export class PokerEngine {
     s.actionLog.push(`${player.username} pledge ${itemDesc} (${putIn})`);
     const effective: StructuredAction["action"] =
       player.bet > prevBet ? "raise" : "call";
-    this.recordAction(player, effective, putIn, "pledge");
+    this.recordAction(
+      player,
+      effective,
+      putIn,
+      "pledge",
+      prevBet,
+      origin,
+      pledgeSum,
+    );
 
     player.hasActed = true;
     if (player.bet > prevBet) {
@@ -495,7 +543,9 @@ export class PokerEngine {
     player.folded = true;
     player.hasActed = true;
     s.actionLog.push(`${player.username} fold`);
-    this.recordAction(player, "fold", 0);
+    this.recordAction(player, "fold", 0, "fold", s.currentBet, {
+      source: "leave",
+    });
     s.pot = s.players.reduce((sum, p) => sum + p.totalBet, 0);
 
     const activePlayers = s.players.filter((p) => !p.folded);
@@ -601,6 +651,7 @@ export class PokerEngine {
     // 只保留分配明细，牌值沿用每位玩家及观战者原有的过滤规则。
     const { winners, refunds, itemSettlements } = result;
     this.state.settlement = { winners, refunds, itemSettlements };
+    this.journal?.settle(this.state, result);
     this.onBroadcast("poker:hand_result", result);
   }
 
@@ -871,6 +922,7 @@ export class PokerEngine {
     const player = s.players.find((p) => p.userId === userId);
     if (!player || player.cardsRevealed) return false;
     player.cardsRevealed = true;
+    this.journal?.reveal(s, userId);
     this.broadcastState();
     return true;
   }
@@ -890,6 +942,7 @@ export class PokerEngine {
   }
 
   private broadcastState() {
+    this.journal?.update(this.state);
     for (const p of this.state.players) {
       const view = this.getStateForPlayer(p.userId);
       this.onBroadcast("poker:update", {
@@ -901,6 +954,6 @@ export class PokerEngine {
   }
 
   destroy() {
-    // No persistent resources to release; kept for interface stability.
+    this.journal?.close(this.state);
   }
 }

@@ -9,12 +9,16 @@ import {
   buildDecisionContext,
   buildSystemPrompt,
   deriveBettingMath,
-  type BettingMath,
 } from "./prompt.js";
 import { callLlm } from "./llm.client.js";
 import { config } from "../config.js";
-import { recordAiDecision, AiFailReason } from "./stats.js";
-import { personaOfUser } from "./personas.js";
+import {
+  recordAiDecision,
+  AiFailReason,
+  type AiDecisionTrace,
+} from "./stats.js";
+import { readBettingLines } from "./bettingLine.js";
+import { personaOfUser, personaPreference } from "./personas.js";
 import type { AiPersonaView } from "./personas.js";
 import {
   cachedLessonsForPersona,
@@ -33,6 +37,8 @@ import {
   getOrRollHandBluffIntent,
   getHandPlans,
   recordHandPlan,
+  reviewHandPlan,
+  type HandStreetPlan,
 } from "./handPlan.js";
 import type { AiMoodView } from "./humanize/mood.js";
 
@@ -116,18 +122,31 @@ function imageFactorOf(selfReview?: SelfReviewView | null): number {
   if (!selfReview) return 1.0;
   const { attempts, successRate } = selfReview.bluffs;
   if (attempts === 0 || successRate === null) return 1.0;
-  if (successRate >= 67) return 1.2;
+  if (successRate >= 67 && attempts >= 3) return 1.2;
   if (successRate < 34 && attempts >= 2) return 0.5;
   return 1.0;
 }
 
-function opponentFactorOf(opponentProfiles?: ProfileView[]): number {
-  const ready = (opponentProfiles ?? []).filter((p) => p.ready && p.stats);
-  if (ready.length === 0) return 1.0;
-  // Never bluff a calling station, even if the table average folds a lot.
-  if (ready.some((p) => (p.stats!.wtsd ?? 0) >= 50)) return 0.5;
+function opponentFactorOf(
+  canCbet: boolean,
+  opponentProfiles?: ProfileView[],
+): number {
+  const ready = (opponentProfiles ?? []).filter(
+    (p) => p.ready && p.stats && p.stats.hands >= 15,
+  );
+  // Do not turn one observed showdown into a permanent calling-station read.
+  const enough = (
+    p: ProfileView,
+    metric: "wtsd" | "foldToRaise" | "foldToCbet",
+  ) => !p.opportunities || p.opportunities[metric] >= 5;
+  if (ready.some((p) => enough(p, "wtsd") && (p.stats!.wtsd ?? 0) >= 50))
+    return 0.5;
   const foldRates = ready
-    .map((p) => p.stats!.foldToCbet ?? p.stats!.foldToRaise)
+    .map((p) => {
+      if (canCbet && enough(p, "foldToCbet") && p.stats!.foldToCbet !== null)
+        return p.stats!.foldToCbet;
+      return enough(p, "foldToRaise") ? p.stats!.foldToRaise : null;
+    })
     .filter((v): v is number => v !== null);
   if (foldRates.length === 0) return 1.0;
   const avg = foldRates.reduce((a, b) => a + b, 0) / foldRates.length;
@@ -151,10 +170,11 @@ export function bluffHintBreakdown(
   phase: GamePhase,
   selfReview?: SelfReviewView | null,
   opponentProfiles?: ProfileView[],
+  canCbet = phase === "flop",
 ): BluffHintBreakdown {
   const phaseFactor = PHASE_FACTORS[phase] ?? 1.0;
   const imageFactor = imageFactorOf(selfReview);
-  const opponentFactor = opponentFactorOf(opponentProfiles);
+  const opponentFactor = opponentFactorOf(canCbet, opponentProfiles);
   const base = persona?.bluffHintRate ?? 0;
   const rate = Math.min(
     Math.max(base * phaseFactor * imageFactor * opponentFactor, 0),
@@ -233,10 +253,6 @@ export function normalizePolicyOptions(
     amount?: number;
     size?: string;
   }[] = [];
-  const seen = new Set<string>();
-  // Keys that were created by remapping a call to allin; later explicit
-  // allin options merge into them so total intent is preserved.
-  const remappedCallKeys = new Set<string>();
   for (const raw of rawOptions) {
     const lowered =
       typeof raw.action === "string" ? raw.action.trim().toLowerCase() : "";
@@ -250,7 +266,6 @@ export function normalizePolicyOptions(
     // survives instead of collapsing the policy to a fold-only rescue.
     // A check option means no bet is faced (toCall = 0), so a stray call
     // there is a model error and stays dropped.
-    let remappedCall = false;
     if (
       action === "call" &&
       !availableActions.some((a) => a.type === "call") &&
@@ -259,7 +274,6 @@ export function normalizePolicyOptions(
     ) {
       action = "allin";
       amount = availableActions.find((a) => a.type === "allin")!.amount;
-      remappedCall = true;
     }
     if (action === "raise") {
       const trimmed = typeof raw.size === "string" ? raw.size.trim() : "";
@@ -284,23 +298,14 @@ export function normalizePolicyOptions(
     } else if (action === "allin") {
       amount = availableActions.find((a) => a.type === "allin")?.amount;
     }
-    // Tiers collapsing onto the same action+amount keep the first (smallest)
-    // one only — except remapped calls, which merge with the surviving entry
-    // so the model's allin weight is not silently lost.
-    const key = `${action}:${amount ?? "na"}`;
-    if (seen.has(key)) {
-      if (remappedCall || remappedCallKeys.has(key)) {
-        const existing = legal.find(
-          (o) => o.action === action && o.amount === amount,
-        );
-        if (existing) existing.rawWeight += raw.weight;
-      }
-      continue;
-    }
-    seen.add(key);
-    if (remappedCall) remappedCallKeys.add(key);
     if (!isActionAllowed(availableActions, action, amount)) continue;
-    legal.push({ action, rawWeight: raw.weight, amount, size });
+    // Sum equivalent outcomes before normalizing. The engine sets the cost
+    // of calls and ignores amounts on checks/folds. Only raises vary in size.
+    const existing = legal.find(
+      (o) => o.action === action && (action !== "raise" || o.amount === amount),
+    );
+    if (existing) existing.rawWeight += raw.weight;
+    else legal.push({ action, rawWeight: raw.weight, amount, size });
   }
 
   if (legal.length === 0) return null;
@@ -339,81 +344,6 @@ export function samplePolicyOption(
   return options[options.length - 1];
 }
 
-// Hard caps on the fold weight of a sampled policy. The prompt alone cannot
-// be trusted in these spots: a small model at high temperature still folds
-// pot-committed hands. Only fold shrinks — the other options keep their
-// relative proportions, and a fold-only policy gets a defensive option
-// injected so the cap stays meaningful.
-export const FOLD_CAP_COMMITTED = 0.15;
-export const FOLD_CAP_EQUITY_ADVANTAGE = 0.1;
-
-export interface FoldCaps {
-  committed?: boolean;
-  equityAdvantage?: boolean;
-}
-
-export function applyFoldCaps(
-  options: PolicyOption[],
-  availableActions: ActionOption[],
-  caps: FoldCaps,
-): PolicyOption[] {
-  const cap = caps.equityAdvantage
-    ? FOLD_CAP_EQUITY_ADVANTAGE
-    : caps.committed
-      ? FOLD_CAP_COMMITTED
-      : null;
-  if (!cap) return options;
-  const foldIdx = options.findIndex((o) => o.action === "fold");
-  if (foldIdx === -1) return options;
-  if (options[foldIdx].weight <= cap) return options;
-
-  const rest = options.filter((_, i) => i !== foldIdx);
-  if (rest.length === 0) {
-    // Fold-only policy (e.g. single-option rescue): inject the cheapest
-    // defensive action the engine offers, keeping a capped fold minority.
-    const defensive =
-      availableActions.find((a) => a.type === "call") ??
-      availableActions.find((a) => a.type === "allin");
-    if (!defensive) return options;
-    return [
-      {
-        action: defensive.type,
-        weight: 1 - cap,
-        amount: defensive.amount,
-        size: undefined,
-      },
-      { action: "fold", weight: cap, amount: undefined, size: undefined },
-    ];
-  }
-
-  const excess = options[foldIdx].weight - cap;
-  const restTotal = rest.reduce((sum, o) => sum + o.weight, 0);
-  const result = options.map((o) =>
-    o.action === "fold" ? { ...o, weight: cap } : { ...o },
-  );
-  if (restTotal > 0) {
-    for (const o of result) {
-      if (o.action !== "fold") o.weight += (o.weight / restTotal) * excess;
-    }
-  }
-  return result;
-}
-
-// Equity anchor beats the break-even threshold of the facing bet by a clear
-// safety margin (+8% equity), so folding deserves the stricter cap. On the
-// river, facing a real bet (> 15% required equity), the static VPIP anchor
-// never overrides the fold weight — river hero calls belong to the LLM +
-// handAnalysis + opponent profiles.
-export function hasEquityAdvantage(
-  equityHint: EquityHint | undefined,
-  math: BettingMath,
-  phase?: GamePhase,
-): boolean {
-  if (!equityHint || math.requiredEquity === null) return false;
-  if (phase === "river" && math.requiredEquity > 0.15) return false;
-  return equityHint.equityPct / 100 >= math.requiredEquity + 0.08;
-}
-
 // LLM-driven decision with a hard fallback: the game must never stall on an
 // AI turn, so every failure path returns fallbackAction. Output parsing is
 // three-tier: mixed policy (sampled server-side) -> legacy single action ->
@@ -425,7 +355,11 @@ export async function decideAiAction(
   opponentProfiles?: ProfileView[],
   selfReview?: SelfReviewView | null,
   recentHands?: HandRecord[],
-  opts?: { handKey?: string; mood?: AiMoodView | null },
+  opts?: {
+    handKey?: string;
+    mood?: AiMoodView | null;
+    onDecision?: (trace: AiDecisionTrace, plan: HandStreetPlan) => void;
+  },
 ): Promise<AiAction> {
   const fallback = fallbackAction(availableActions);
   const me = state.players.find((p) => p.userId === userId);
@@ -436,24 +370,51 @@ export async function decideAiAction(
     config.aiReflectionEnabled && persona
       ? cachedLessonsForPersona(persona.slug).slice(0, LESSON_INJECTION_MAX)
       : undefined;
-  // Server-side roll, independent of LLM sampling: with the dynamic
-  // (phase/image/opponent-modulated) probability inject a soft bluff bias
-  // into this hand's context.
+  const live = state.players.filter((p) => p.userId !== userId && !p.folded);
+  const foldable = live.filter((p) => !p.allIn && p.chips > 0);
+  const targets = opponentProfiles?.filter((v) =>
+    foldable.some((p) => p.userId === v.userId),
+  );
+  const canCbet =
+    state.phase === "flop" &&
+    state.currentBet === 0 &&
+    readBettingLines(state).aggressors.get("preflop") === userId;
   const bluffHint = bluffHintBreakdown(
     persona,
     state.phase,
     selfReview,
-    opponentProfiles,
+    targets,
+    canCbet,
   );
-  const bluffBias =
-    persona !== null &&
+  const previous = opts?.handKey
+    ? getHandPlans(opts.handKey, userId).at(-1)
+    : undefined;
+  const reviewed = reviewHandPlan(state, userId, previous);
+  const planReview =
+    reviewed && "reassess" in reviewed ? reviewed.reassess : undefined;
+  // Roll once per hand. Even a positive intent needs a live target and a
+  // credible line on this street. No automatic re-roll after resistance.
+  let rolled = false;
+  const roll = () => {
+    rolled = true;
+    return decisionRng() < bluffHint.rate;
+  };
+  const canPressure =
+    foldable.length > 0 && !!me && me.chips > state.currentBet - me.bet;
+  const bluffIntent =
+    !!persona &&
+    canPressure &&
     (opts?.handKey
-      ? getOrRollHandBluffIntent(
-          opts.handKey,
-          userId,
-          () => decisionRng() < bluffHint.rate,
-        )
-      : decisionRng() < bluffHint.rate);
+      ? getOrRollHandBluffIntent(opts.handKey, userId, roll)
+      : roll());
+  const bluffRoll: AiDecisionTrace["bluffRoll"] =
+    !persona || !canPressure ? "none" : rolled ? "new" : "reused";
+  const bluffBias =
+    bluffIntent &&
+    !planReview &&
+    live.length === foldable.length &&
+    (rolled || bluffHint.opponentFactor >= 1);
+  const { toCall: callCost, effectivePot } = deriveBettingMath(state, userId);
 
   // Equity anchor is advisory only: a failure must never affect the
   // decision. Skipped entirely when the policy switch is off so the legacy
@@ -488,41 +449,86 @@ export async function decideAiAction(
     pot: state.pot,
     personaSlug: persona?.slug,
     bluffBias,
-    bluffRate: persona ? Number(bluffHint.rate.toFixed(2)) : undefined,
+    bluffRate: rolled ? bluffHint.rate : undefined,
+    bluffRoll,
     phaseFactor: persona ? bluffHint.phaseFactor : undefined,
     imageFactor: persona ? bluffHint.imageFactor : undefined,
     opponentFactor: persona ? bluffHint.opponentFactor : undefined,
   };
+  let inputOptions: AiDecisionTrace["inputOptions"];
+  const cleanOption = (o: z.infer<typeof policyOptionSchema>) => ({
+    action: o.action,
+    weight: o.weight,
+    amount: o.action === "raise" ? o.amount : undefined,
+    size: o.size && isSizingToken(o.size.trim()) ? o.size.trim() : undefined,
+  });
   const finish = (
     result: AiAction,
     source: "llm" | "fallback",
     failReason?: AiFailReason,
     detail?: {
-      llmRaw?: string;
-      outputFormat?: "policy" | "single";
-      policy?: { action: string; weight: number; size?: string }[];
+      thought?: string;
+      plan?: string;
+      outputFormat: "policy" | "single";
+      policy?: NonNullable<AiDecisionTrace["policy"]>;
       size?: string;
+      invalidated?: string;
     },
   ): AiAction => {
+    const trace: AiDecisionTrace = {
+      version: "p2",
+      source,
+      failReason,
+      personaSlug: meta.personaSlug,
+      inputOptions,
+      outputFormat: detail?.outputFormat,
+      policy: detail?.policy,
+      selected: result.action,
+      amount: result.amount,
+      equityPct: equityHint?.equityPct,
+      basis: equityHint?.basis,
+      callCost,
+      effectivePot,
+      netEV: equityHint?.call?.netEV,
+      bluffIntent,
+      bluffBias,
+      bluffRoll,
+      bluffRate: meta.bluffRate,
+      opponentFactor: bluffHint.opponentFactor,
+      foldable: foldable.length,
+      planReview,
+    };
     recordAiDecision({
       ...meta,
       source,
       failReason,
-      llmRaw: detail?.llmRaw,
+      inputOptions,
       outputFormat: detail?.outputFormat,
-      policy: detail?.policy,
+      policy: detail?.policy?.map((o) => ({
+        ...o,
+        weight: Math.round(o.weight * 1000) / 10,
+      })),
       sizeToken: detail?.size,
       equityPct: equityHint?.equityPct,
       finalAction: result.action,
       finalAmount: result.amount,
     });
+    const plan: HandStreetPlan = {
+      street: meta.phase,
+      action: result.action,
+      thought: detail?.thought,
+      plan: detail?.plan,
+      ...(detail?.invalidated ? { invalidated: detail.invalidated } : {}),
+    };
+    // Live tables commit after acceptance. Standalone callers have no
+    // post-processing and use the sampled action directly.
+    if (opts?.onDecision) opts.onDecision(trace, plan);
+    else if (opts?.handKey) recordHandPlan(opts.handKey, userId, plan);
     return result;
   };
 
   try {
-    const previousPlans = opts?.handKey
-      ? getHandPlans(opts.handKey, userId)
-      : undefined;
+    const previousPlans = reviewed ? [reviewed] : undefined;
     const context = buildDecisionContext(
       state,
       userId,
@@ -533,6 +539,14 @@ export async function decideAiAction(
       previousPlans,
       opts?.mood,
     );
+    if (persona && canPressure) {
+      const preflop = state.phase === "preflop";
+      context.stylePreference = personaPreference(
+        persona.slug,
+        preflop,
+        preflop ? state.currentBet > state.bigBlind : callCost > 0,
+      );
+    }
     if (bluffBias) context.bluffBias = BLUFF_BIAS_HINT;
 
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -551,49 +565,49 @@ export async function decideAiAction(
     if (timer) clearTimeout(timer);
     if (!raw) return finish(fallback, "fallback", "no_response");
 
-    const rawStr = JSON.stringify(raw);
-
     // Tier 1: mixed policy.
     if (config.aiPolicyEnabled) {
       const policyParsed = policySchema.safeParse(raw);
       if (policyParsed.success) {
+        inputOptions = policyParsed.data.options.map(cleanOption);
         const options = normalizePolicyOptions(
           policyParsed.data.options,
           availableActions,
           sizingCtx,
         );
         if (options) {
-          // Pot-commitment / equity clamps run before sampling: the LLM's
-          // fold weight cannot dominate in spots where folding is dominated.
-          const math = deriveBettingMath(state, userId);
-          const clamped = applyFoldCaps(options, availableActions, {
-            committed: math.committed,
-            equityAdvantage: hasEquityAdvantage(
-              equityHint,
-              math,
-              state.phase,
-            ),
-          });
-          const picked = samplePolicyOption(clamped, sampleRng());
-          if (opts?.handKey) {
-            recordHandPlan(opts.handKey, userId, {
-              street: state.phase,
-              thought: policyParsed.data.thought,
-              plan: policyParsed.data.plan,
-              action: picked.action,
-            });
-          }
+          // SPR and estimated equity inform the model only. Sample the same
+          // legal distribution we log, including pure folds.
+          const picked = samplePolicyOption(options, sampleRng());
+          // A plan for the primary line cannot dictate the continuation
+          // of a different sampled branch.
+          const primary = policyParsed.data.options.reduce((a, b) =>
+            a.weight >= b.weight ? a : b,
+          );
+          const expected = normalizePolicyOptions(
+            [primary],
+            availableActions,
+            sizingCtx,
+          )?.[0];
+          const matchesPlan =
+            picked.action === primary.action &&
+            expected?.action === picked.action &&
+            (picked.action !== "raise" || picked.amount === expected.amount);
           return finish(
             { action: picked.action, amount: picked.amount },
             "llm",
             undefined,
             {
-              llmRaw: rawStr,
+              thought: policyParsed.data.thought,
+              plan: policyParsed.data.plan,
+              invalidated: !matchesPlan ? "采样选择其他分支" : undefined,
               outputFormat: "policy",
-              policy: clamped.map((o) => ({
-                action: o.action,
-                weight: Math.round(o.weight * 1000) / 10,
-                size: o.size,
+              policy: options.map((o) => ({
+                ...o,
+                amount:
+                  o.action === "raise" || o.action === "allin"
+                    ? o.amount
+                    : undefined,
               })),
               size: picked.size,
             },
@@ -607,18 +621,15 @@ export async function decideAiAction(
     // Tier 2: legacy single action (compat path, also the only tier when the
     // policy switch is off).
     const parsed = decisionSchema.safeParse(normalizeRaw(raw));
-    if (!parsed.success)
-      return finish(fallback, "fallback", "schema", { llmRaw: rawStr });
+    if (!parsed.success) return finish(fallback, "fallback", "schema");
 
+    inputOptions = [cleanOption({ ...parsed.data, weight: 1 })];
     let { action } = parsed.data;
     let { amount } = parsed.data;
     let sizeToken: string | undefined;
 
     // A free check can never be folded away.
-    if (
-      action === "fold" &&
-      availableActions.some((a) => a.type === "check")
-    ) {
+    if (action === "fold" && availableActions.some((a) => a.type === "check")) {
       action = "check";
       amount = undefined;
     }
@@ -632,8 +643,7 @@ export async function decideAiAction(
       // Compat: a legacy free-form amount snaps to the nearest tier instead
       // of failing the switch-over with a fallback spike.
       if (!resolved) resolved = snapAmount(amount, sizingCtx);
-      if (!resolved)
-        return finish(fallback, "fallback", "illegal", { llmRaw: rawStr });
+      if (!resolved) return finish(fallback, "fallback", "illegal");
       if (resolved.kind === "allin") {
         action = "allin";
         amount = availableActions.find((a) => a.type === "allin")?.amount;
@@ -649,18 +659,12 @@ export async function decideAiAction(
     }
 
     if (!isActionAllowed(availableActions, action, amount))
-      return finish(fallback, "fallback", "illegal", { llmRaw: rawStr });
+      return finish(fallback, "fallback", "illegal");
 
-    if (opts?.handKey) {
-      recordHandPlan(opts.handKey, userId, {
-        street: state.phase,
-        thought: parsed.data.thought,
-        plan: parsed.data.plan,
-        action,
-      });
-    }
     return finish({ action, amount }, "llm", undefined, {
-      llmRaw: rawStr,
+      thought: parsed.data.thought,
+      plan: parsed.data.plan,
+      invalidated: action !== parsed.data.action ? "合法动作转换" : undefined,
       outputFormat: "single",
       size: sizeToken,
     });

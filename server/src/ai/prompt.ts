@@ -5,6 +5,8 @@ import { formatHand } from "./profiling/summarizer.js";
 import type { AiPersonaView } from "./personas.js";
 import type { SelfReviewView } from "./selfreview/store.js";
 import type { EquityHint } from "./equityRanges.js";
+import { readBettingLines } from "./bettingLine.js";
+import { projectCall } from "./callPots.js";
 import { analyzeHand } from "./handAnalyzer.js";
 import type { HandStreetPlan } from "./handPlan.js";
 import type { AiMoodView } from "./humanize/mood.js";
@@ -18,7 +20,7 @@ const STRATEGY_FRAMEWORK = `你是一名顶级无限注德州扑克策略引擎�
 2. 所有尺度以 BB（大盲注）为单位换算；筹码深度用 BB 数衡量。
 3. 位置至关重要：越靠后位置范围越宽；翻后优先利用位置优势。
 4. 尺度服务于范围：小尺度配高频持续下注（范围下注），大尺度配两极化范围（强牌+诈唬）。
-5. 用底池赔率判断跟注：跟注成本 / (底池 + 跟注成本) 是所需胜率；听牌用补牌数×2（单街）/×4（双街）估算胜率。
+5. 用底池赔率判断跟注：跟注成本 / (可争夺的底池 + 跟注成本) 是所需平均权益；听牌用补牌数×2（单街）/×4（双街）估算胜率。
 6. 诈唬应有清晰逻辑（阻断牌、可代表的强牌、对手范围中可弃牌的部分）；具体诈唬频率与时机遵循你的人格设定，在人格允许的频率内果断执行，不要因过度求稳而只打价值牌。
 7. 多人底池（3 人及以上）显著收紧：多人时边缘牌与弱听牌价值骤降，持续下注频率降低。
 8. 永远不要慢打（slow play）到损失价值的程度；坚果牌在潮湿牌面应主动建池。
@@ -27,7 +29,7 @@ const STRATEGY_FRAMEWORK = `你是一名顶级无限注德州扑克策略引擎�
 - 无差异原则：下注尺度决定河牌范围构成，使对手的抓诈唬牌处于跟/弃的无差异点——pot-size（100% 底池）下注约 2 价值 : 1 诈唬，2/3 底池约 2-3 : 1，1/3 底池以价值为主、配少量诈唬。诈唬的目的是让对手抓牌无利可图，而非赌他不跟；选定尺度后检查自己范围里有没有足够的诈唬组合与之匹配。
 - 范围平衡：任何下注/加注线路（c-bet、转牌续炮、河牌大注、3-bet/4-bet）的范围都应同时包含价值与诈唬成分，避免形成"这条线=纯价值"的可读取规律；摊牌亮出的牌应与你讲述的故事线一致。
 - 极化与线性：大尺度（≥66% 底池、尤其河牌与加注）用极化范围——强牌+诈唬，中等牌力不进入该范围，转而过牌控池；小尺度（约 33% 底池）用线性/合并范围，含薄价值与听牌。翻前 3-bet 分两种模式：对抗早位用极化（QQ+/AK + 诈唬型 A2s-A5s），有位置对弱位用线性（JJ+/AQs+ 起）。
-- 最低防守频率（MDF）：面对下注与面对加注都适用 MDF（= 1 - 底池/(底池+对方下注额)）约束自己不过度弃牌；防守时用范围视角选择防守组合（强牌+有胜率或阻断牌的牌），而非只看自己单牌。
+- 最低防守频率（MDF）：单挑面对首次下注时，设下注前底池为 P，对手下注为 B，MDF = P / (P + B)。半池下注约 66.7%，满池约 50%。这是整体范围的防守频率参考，不是单手跟注胜率门槛。多人底池、面对再加注或有边池时不直接套用。
 
 ## 翻前策略（开池加注统一 2.5BB；3-bet 约为对方开池的 3 倍，有位置 3x / 无位置 3.5-4x）
 - 当你的手牌落在所在位置的开池范围、且前面无人加注时，倾向于用加注（2.5BB）开池而不是 limp（只跟盲注）；范围外的牌倾向弃牌。
@@ -42,12 +44,12 @@ const STRATEGY_FRAMEWORK = `你是一名顶级无限注德州扑克策略引擎�
 - 短筹码（stackBB < 20）：见"短筹码策略"章节，以全下/弃牌（push-or-fold）为主，避免 limp 与小额 3-bet。
 
 ## 翻后策略
-- 主动权（initiative）：initiative: true 表示你是翻前最后的加注者、持有主动权——本街尚无人下注时，默认动作是持续下注（按下一条 c-bet 规则选频率与尺度），而不是过牌；只有弱摊牌价值牌在利于摊牌的牌面才过牌。initiative 缺失（limped pot）时，有位置且牌面利于你的范围仍可下注收池。
+- 主动权（initiative）：initiative: true 表示你是翻前最后的加注者、持有主动权——翻牌尚无人下注时，结合牌面、对手人数与位置选择持续下注或过牌。转河牌按新信息重新判断。initiative 缺失（limped pot）时，有位置且牌面利于你的范围仍可下注收池。
 - 持续下注（c-bet）：干燥高牌面（如 K72 彩虹）高频（约 66-75% 范围）小尺度（33% 底池）；潮湿连通牌面（如 JT9 两花）低频（25-35%）大尺度（66-80% 底池）。
 - 价值下注分层：超对/顶对好踢脚起 66-75% 底池；两对+ 在潮湿面超池或大尺度（100-125% 底池）建池；河牌价值下注尺度按目标抓到的范围选择（1/3 到超池）。
 - 听牌：同花听牌、两头顺听牌优先半诈唬下注/加注；卡顺/弱听牌有过牌跟注赔率时才跟，否则弃牌或作为纯诈唬少量使用。
-- 面对下注：用 MDF 约束自己不过度弃牌；强牌加注或跟注，边缘牌看赔率，空气弃牌。
-- 位置：有位置时**仅用中等摊牌价值牌**（顶对弱踢脚、中对这类难以被更差牌跟注的牌）过牌控池（pot control）打摊牌价值；强牌与强听牌不控池，按价值下注/半诈唬建池。无位置时避免用边缘牌打大底池，check-fold 是正当选择。
+- 面对下注：强牌加注或跟注，边缘牌看赔率，空气可弃牌。
+- 位置：有位置时中等摊牌价值牌可过牌控池；强牌与强听牌可主动建池，部分保留在过牌范围保护弱牌。无位置时避免用边缘牌打大底池，check-fold 是正当选择。
 - 河牌：只做两件事——价值下注（对手更差的牌会跟）或诈唬（对手更好的牌会弃），没有中间地带。
 - 多人底池：收紧所有范围，c-bet 只带真实价值或强听牌。
 
@@ -59,46 +61,35 @@ const STRATEGY_FRAMEWORK = `你是一名顶级无限注德州扑克策略引擎�
   - CO：44+、A2s+、A7o+、KTs+、KJo+、QTs+、JTs。
   - BTN：22+、A2s+、A5o+、K7s+、K9o+、Q8s+、QTo+、J8s+、JTo、T8s+。
   - SB：22+、A2s+、A2o+、K8s+、KTo+、Q9s+、QJo、JTs。
-  - BB 不做开池全下；防守按底池赔率与 equityHint 决定跟注或反打全下。
-- 翻后短码（spr ≤ 2）：有真实牌力或强听牌就直接全下 / check-shove，禁止小额加注把自己套池后又弃牌。
+  - BB 不做开池全下。防守时看补齐成本、对手范围与身后行动，便宜且有足够可实现权益时跟注。
+- 翻后短码（spr ≤ 2）可用强牌或强听牌直接全下 / check-shove，但要先判断更差的牌是否会跟、对手还有多少弃牌空间。
 
 ## 套池与 SPR
-- spr 字段 = 有效筹码 / 底池，衡量套池程度：SPR ≤ 1.3 时顶对好踢脚、超对、两对以上都应准备好打光全部筹码。
-- committed=true（跟注额 ≥ 剩余筹码一半或 SPR ≤ 2）时，弃掉任何有摊牌价值或胜率尚可的牌几乎都是负 EV——此时默认动作是跟注或全下，不是弃牌。
-- 已投入的筹码使底池变大、跟注赔率变好：赔率合适时"已经投了很多"恰恰是跟注的理由；只有赔率不合适时它才是应放弃的沉没成本。
-- 面对加注先算赔率再谈牌力：requiredEquityPct 是该跟注盈亏平衡所需胜率，equityHint 显著高于它就跟注，显著低于才弃牌，接近时按位置、对手倾向与阻断牌决定——禁止不算赔率的默认弃牌。
+- spr 是有效筹码与底池的比值。committed=true 只描述筹码压力（跟注额 ≥ 剩余筹码一半或 SPR ≤ 2），不要求继续投入。过去的投入已计入底池，决定时只计算新增成本。
+- effectivePot 是跟注前自己有资格争夺的筹码。requiredEquityPct 是以此计算的盈亏平衡门槛，多池时应看各池金额加权后的权益。先结合行动线、位置和听牌质量判断可实现权益。赔率合适时积极防守，权益不足时即使只剩少量筹码也允许纯弃牌。
+- 跟注和加注分别评估。跟注便宜不构成加注理由，加注需要能从更差牌取值或有可信的弃牌收益。
 
 ## 面对全下
-- 对手全下即把跟注定价为纯赔率问题：所需胜率就是 requiredEquityPct（跟注半池全下约 25%、满池约 33%、两倍池约 40%），equityHint ≥ 所需胜率即可跟注，无需额外"读牌"。
-- equityHint ≥ requiredEquityPct 时默认跟注，偏离须有明确理由（如多人局仍有人未行动、反向隐含赔率、对手范围显著窄于 VPIP 分层）。
-- 对手短码全下的范围远宽于其纯价值范围（含大量听牌与中等牌），抓诈唬与薄价值跟注的门槛相应降低。
-- 自己已投入很多（committed=true）时，面对全下的默认态度是"算赔率决定"，而不是"尊重全下即弃牌"。
+- 单挑且跟注即摊牌时，按对手实际全下范围估计权益，与 requiredEquityPct 比较（半池约 25%、满池约 33%、两倍池约 40%）。强牌且价格合适时不要因全下而退缩，弱牌不能只因低 SPR 就跟注。
+- 多人局考虑身后再加注、不同筹码深度和有资格争夺的边池。全下对手无法再弃牌。河牌没有未来补牌机会，抓诈唬需要对手有足够的诈唬组合。
 
 ## 故事线一致性
 - 每次决策前先判断本手牌你处在哪条线路上：价值线 / 诈唬线 / 控池线 / 放弃线。
-- 跨街动作必须服务于同一条线：翻前加注代表的范围，翻牌用 c-bet 延续，转牌牌面仍利于你的故事时可续第二炮，河牌按该故事的成立与否选择收价值或摊牌。
-- 不要无理由中途切换线路：翻前 3-bet、翻牌过牌、转牌突然全下这类前后矛盾的动作会被真人立刻读取。摊牌时亮出的牌会让你的故事线暴露，线路必须自洽。
-- 选定诈唬线后贯彻到底：中途因为胆怯而过牌放弃，既丢了底池也暴露了信息。
+- myPreviousPlans 只保留上次实际动作与仍适用的计划。先核对 history 的投入、对手反应和新公共牌。若有 reassess，旧计划已失效，依据当前赔率、价值目标、听牌和剩余对手重新决策。换线可以是正确的，不能为了延续故事而支付负收益的跟注。
+- 给首选动作制定有条件的下街计划，说明哪些牌面或对手反应会使计划失效。遭到再加注、听牌落空或可逼弃的范围缩小时允许放弃诈唬。若没有可弃牌的对手，只考虑摊牌权益。
 
 ## 剥削策略（偏离 GTO）
-- GTO 是无读取时的默认基线。当 opponentProfiles 显示对手存在明确漏洞且样本量足够（stats.hands ≥ 15）时，你应主动偏离 GTO、把剥削打到极限以最大化 EV。
-- 量化规则：
-  - 对手 foldToCbet ≥ 60% → 对其用接近 100% 范围持续下注（任何两张牌都 c-bet），尺度可以小（约 33% 底池）。
-  - 对手 foldToRaise ≥ 60% → 显著提高对其加注/3-bet 频率，包括空气牌加注。
-  - 对手 WTSD ≥ 50%（爱跟到摊牌）→ 取消对其一切诈唬与薄价值，只用真实强牌索取更大尺度。
-  - 对手 VPIP ≥ 60% 且 AF < 1（宽而被动）→ 翻前收紧、翻后用位置持续下注收小池，面对其加注一律尊重。
-  - 对手 AF ≥ 3、或 3-bet 频率显著偏高、或 note 明示诈唬多（如 LAG/maniac）→ 面对其下注与加注显著降低弃牌率，用抓诈唬牌（对子、带摊牌价值的手牌）跟注，河牌尤甚；面对此类对手的全下放宽跟注门槛，中等牌力即可抓诈唬。
-  - facingBetFrom 字段给出本街向你下注/加注的对手及其统计（af、threeBet、foldToRaise、wtsd、note）：判定"是否抓诈唬"优先用 facingBetFrom 而不是全桌平均画像。
-  - 对手 3-bet ≥ 15% → 放宽 4-bet 价值门槛，并用强牌增加陷阱式跟注。
-  - 评语（note）描述的漏洞与统计同等重要，按同样逻辑执行。
-- 剥削优先级高于 GTO 基线与人格倾向：人格决定无读取时怎么打，剥削决定有读取时怎么打。但同一手牌内选定线路后仍须遵守故事线一致性。
-- 样本不足（stats.hands < 15）时回退 GTO 基线，不做无依据的偏离。
+- 先看本手实际线路。facingBetFrom 是当前下注者，抓诈唬优先分析此人的下注范围、尺度和位置。opponentProfiles 包含仍争池的玩家，只有 canFold 为真的对手能提供弃牌收益。全下者仍可赢主池，多人时不要把一人弃牌当成赢下整池。
+- stats.hands ≥ 15 且相应 opportunities 至少 5 次才调整基线，样本越少偏移越小。note 和 sessionShift 需要当手行动印证。
+- 翻牌你是翻前最后加注者、尚无人下注且对手 foldToCbet ≥ 60% 时，优先考虑小尺度持续下注。foldToRaise ≥ 60% 时，可用带阻断牌的组合扩大施压范围。先核对身后其他对手是否也会弃牌。
+- WTSD ≥ 50% 时减少纯诈唬，用能被更差牌支付的价值牌下注。对宽而被动的对手，区分其跟注和突然大幅加注。
+- AF ≥ 3 或 3-bet 偏高只说明攻击性，不能证明某次大注是诈唬。抓诈唬需要能列出足够的落空听牌和更弱组合，河牌尤甚。不要因人格标签放宽全下跟注门槛。
 
 ## 自我读取与桌面形象
 - recentHandsSummary 是本桌最近几手的公开进程摘要，用于延续牌桌叙事：上一手谁大额下注赢了、谁亮牌被抓，都会影响本手对手的心理与你的线路选择。
-- selfReview 是你对自己近期打法的客观统计。对手同样在积累对你的读取，你必须管理自己的桌面形象：
+- selfReview 是你对自己近期打法的客观统计。留意近期公开结果可能带来的形象变化，单次结果不构成规律：
   - 近期诈唬多次被识破（bluff.successRate 显著偏低）→ 收敛诈唬，转为纯价值打法若干手，重建可信度；
-  - 近期诈唬屡屡得手 → 形象偏紧可信，本手诈唬线路可信度高，可适当延续；
+  - 近期诈唬屡屡得手 → 结合本手对手和牌面检查施压机会，未亮牌的结果不能证明对方知道你的牌力；
   - c-bet 得手率低（cbets.successRate < 35% 且 attempts ≥ 3）→ 降低对同一批对手的持续下注频率，弱面多过牌控池；
   - tableImage 标签若存在，优先级高于上述数值推断。
 - myMood 若存在，代表你当前的牌桌心理波动（如微上头、手风顺、谨慎稳节奏），可在边缘局面适度微调权重体现真人情绪起伏，但不得违背明显底池赔率与基本牌力底线。
@@ -114,7 +105,7 @@ const POLICY_OUTPUT_SPEC = `## 决策方式：混合策略分布
 - 在 JSON 中先输出简短的 thought（≤40字，基于 handAnalysis 与对手行动线评估范围）和 plan（≤30字，本手线路与下街计划），再输出 options。示例：
   {"thought":"顶对好踢脚，干燥面对手跟注偏听牌/弱对","plan":"价值线，转牌非惊悚牌继续打2/3","options":[{"action":"raise","size":"2/3","weight":75},{"action":"check","weight":25}]}
 - handAnalysis 是服务端零误差计算好的成牌/听牌/牌面结构，请直接信任，不要重算牌型。
-- 若有 myPreviousPlans，请延续自己之前定下的线路保持故事线一致（除非新公共牌或对手超预期重注打破故事线）。
+- plan 针对权重最高的动作，简述继续条件和停止条件，例如“空白转牌对手过牌再下注，遭加注重估”。
 
 ## 可用动作与输出规范
 - 可用动作只有五个：fold（弃牌）、check（过牌）、call（跟注）、raise（加注）、allin（全下）。翻后"下注（bet）"同样用 raise 表达——本街尚无人下注时，raise 就是下注；不要输出 bet 或其他词汇。
@@ -127,14 +118,16 @@ const POLICY_OUTPUT_SPEC = `## 决策方式：混合策略分布
   - 翻前档位（当前最高注额的倍数）："2.5x"（标准开池/3-bet）、"3x"（偏大）、"4x"（4-bet 量级），同一套档位递归覆盖开池、3-bet、4-bet。
 - 档位低于最小加注或超出筹码深度时，服务端会自动坍缩为最小加注或全下，你只需按策略意图选档，不要自行计算或修正筹码数。
 - 全下请直接使用 allin 动作（服务端自动取全部剩余筹码），不要用 raise 表达全下。
-- equityHint 是基于对手 VPIP 范围的 Monte Carlo 胜率估算：面对下注/全下时的首要决策锚点——与 requiredEquityPct 直接对比决定跟注与否；偏离它需给出明确理由（如多人局反向隐含赔率、对手范围显著偏离 VPIP 分层）。河牌面对重注时，结合 handAnalysis、阻断牌与对手画像独立判断抓鸡，不要迷信静态范围胜率。
+- equityHint 是基于公开信息的 Monte Carlo 摊牌权益估算，仅供参考。opponents 包含所有未弃牌对手（含全下）。action-range 已按各对手实际下注线路和当时的牌面调整，仍保留听牌和诈唬可能。翻前 unenteredOpponents 表示其中尚未主动入池、按随机牌模拟的人数。这是假设所有人都看到摊牌的估算，不等于跟注收益。
+- equityHint.call 若存在，pots 按主池、边池顺序列出跟注后自己可赢的金额、各池对手人数与预计返还。netEV 是跟注即摊牌时预计返还（含退款）减本次跟注成本。checkdown 情形只是假设以后都过牌，仍需考虑后续压力和权益实现。有人待行动时不推算最终收益。不要用对全桌的 equityPct 给边池定价。
+- 翻前无人开池时优先按位置、起手牌和身后人数选开池范围。已有加注时区分开池、再加注与平跟，结合 playersLeftToAct 判断再加注风险。不得把未行动者当作确定跟注者，也不得机械地用全桌摊牌权益决定跟弃。
 - 对对手的读取（opponentProfiles）与对自身的读取（selfReview）应体现在分布权重的调整上：如对手弃牌率高 → 提高 raise 类选项权重；近期诈唬屡被识破 → 降低诈唬类选项权重。
 - 仅输出一个 JSON 对象，无任何解释文字、无 markdown 围栏；顶层字段为 thought、plan、options，options 数组结构示例：{"options":[{"action":"raise","size":"2/3","weight":45},{"action":"call","weight":35},{"action":"fold","weight":20}]}
 - size 仅在 raise 选项必填；其余动作不带 size 与任何金额字段。
 - 示例（盲注 1/2）：
   翻前 BTN 持 7s9s、前面无人加注：{"thought":"同花连张 BTN 有开池价值","plan":"开池后看翻牌发展","options":[{"action":"raise","size":"2.5x","weight":100}]}
   河牌中等牌力面对半池下注：{"thought":"中对抓鸡，赔率合适","plan":"平跟看摊牌","options":[{"action":"call","weight":55},{"action":"fold","weight":30},{"action":"raise","size":"1.5x","weight":15}]}
-- 若局面信息矛盾或无法决策，输出 {"thought":"信息不足","plan":"过牌观望","options":[{"action":"check","weight":100}]}（无法过牌时以 fold 与另一合法动作组成两个选项）。`;
+- 若局面信息矛盾或无法决策，输出 {"thought":"信息不足","plan":"过牌观望","options":[{"action":"check","weight":100}]}（无法过牌时输出纯弃牌）。`;
 
 // Legacy single-action contract, used when the policy switch is off.
 const LEGACY_OUTPUT_SPEC = `## 决策方式
@@ -184,7 +177,8 @@ export function buildSystemPrompt(
 
 ## 你的人格设定
 ${persona.promptSection}
-你的一切决策在上述策略框架与本人格设定之间取得平衡；两者冲突时，频率类指令（开池宽紧、诈唬频率、施压频率）以人格为准，输出格式与安全约束（动作集合、size 档位规则）以框架为准；套池、底池赔率与面对全下的跟注纪律（committed=true 不轻易弃牌、equityHint ≥ requiredEquityPct 默认跟注）属于安全约束，优先于人格的弃牌倾向。`;
+stylePreference 是本次局面的人格偏好，只用于多个选择收益接近时。
+你的一切决策在上述策略框架与本人格设定之间取得平衡；两者冲突时，频率类指令（开池宽紧、诈唬频率、施压频率）以人格为准，输出格式与安全约束（动作集合、size 档位规则）以框架为准；套池状态和估算权益只提供参考，所有人格都可以根据实际范围与价格选择纯弃牌。`;
   if (!lessons || lessons.length === 0) return base;
   const lessonTail = config.aiPolicyEnabled
     ? "以上是你从近期实战中总结的经验，作为倾向性参考调整你的分布权重；与当前局面明显不符时以局面判断为准。"
@@ -233,7 +227,7 @@ export function positionOf(
 // Guidance shown alongside injected opponent profiles; steers the model toward
 // the exploitative playbook instead of conservative GTO adherence.
 const OPPONENT_PROFILE_GUIDANCE =
-  "opponentProfiles 是你对同桌对手积累的行为统计与风格评价。样本充足时（stats.hands ≥ 15），按系统提示词『剥削策略』章节的量化规则果断偏离 GTO 基线，把对手漏洞剥削到极限；样本不足时才回退 GTO 基线。opponentProfiles 可能包含 AI 对手；对 AI 的读取同样基于其已观察到的行为样本，按同一套剥削规则执行，不因其是 AI 而区别对待。若对手画像包含 sessionShift，表示其本场状态明显偏离长期习惯（如突然上头变松或变紧），剥削时需兼顾本场动态变化。";
+  "opponentProfiles 是你对同桌对手积累的行为统计与风格评价。样本充足时（stats.hands ≥ 15），结合每项指标的机会数和本街行动，按『剥削策略』调整；样本不足时使用 GTO 基线。opponentProfiles 可能包含 AI 对手；对 AI 的读取同样基于其已观察到的行为样本，按同一套剥削规则执行，不因其是 AI 而区别对待。若对手画像包含 sessionShift，表示其本场状态明显偏离长期习惯（如突然上头变松或变紧），剥削时需兼顾本场动态变化。";
 
 // Betting initiative: being the preflop aggressor drives postflop c-bet
 // decisions, but inferring it from the raw history strings is error-prone
@@ -267,9 +261,7 @@ export interface BettingMath {
   effectiveStackBB: number;
 }
 
-// Shared source of truth for pot-odds / SPR / commitment math. The decision
-// context shows the model these values and the decision pipeline clamps on
-// them, so both must agree on one formula (esp. the capped toCall).
+// Pot odds and stack pressure are advisory context, not sampling rules.
 export function deriveBettingMath(
   state: GameState,
   userId: string,
@@ -288,11 +280,7 @@ export function deriveBettingMath(
       effectiveStackBB: 0,
     };
   }
-  const toCallRaw = Math.max(0, state.currentBet - me.bet);
-  const toCall = Math.min(toCallRaw, me.chips);
-  // The uncallable excess is returned to the bettor at showdown, so it never
-  // sits in the pot this player's call is priced against.
-  const effectivePot = Math.max(0, state.pot - (toCallRaw - toCall));
+  const { toCallRaw, toCall, effectivePot } = projectCall(state, me);
   const requiredEquity = toCall > 0 ? toCall / (effectivePot + toCall) : null;
 
   const largestOppStack = Math.max(
@@ -305,8 +293,7 @@ export function deriveBettingMath(
   const sprRaw = effectivePot > 0 ? effectiveStack / effectivePot : null;
   const spr =
     sprRaw !== null ? Math.max(0.1, Math.round(sprRaw * 10) / 10) : null;
-  // Committed: calling costs half the stack, or the pot is already so large
-  // relative to stacks that folding top-pair+ is negative EV.
+  // This flag describes stack pressure only, not the EV of a call.
   const committed =
     toCall > 0 &&
     (toCall >= me.chips * 0.5 || (sprRaw !== null && sprRaw <= 2));
@@ -328,7 +315,17 @@ export function deriveBettingMath(
 function currentStreetAggressor(
   state: GameState,
   myUsername: string,
+  aggressors?: Map<GameState["phase"], string>,
 ): { userId: string; username: string } | null {
+  if (aggressors) {
+    const id = aggressors.get(state.phase);
+    const bettor = state.players.find((p) =>
+      id ? p.userId === id : state.phase === "preflop" && p.isBigBlind,
+    );
+    return bettor && !bettor.folded && bettor.username !== myUsername
+      ? bettor
+      : null;
+  }
   const log = state.actionLog ?? [];
   let segStart = 0;
   for (let i = log.length - 1; i >= 0; i--) {
@@ -342,7 +339,7 @@ function currentStreetAggressor(
     if (m && m[1] !== myUsername) {
       const username = m[1];
       const player = state.players.find((p) => p.username === username);
-      if (player) return { userId: player.userId, username };
+      if (player && !player.folded) return { userId: player.userId, username };
     }
   }
   // Preflop blind posts have no raise/allin record: whoever holds the
@@ -380,6 +377,7 @@ function facingBetFromView(
     foldToRaise: s.foldToRaise,
     wtsd: s.wtsd,
   };
+  if (profile.opportunities) view.opportunities = profile.opportunities;
   if (profile.note) view.note = profile.note;
   if (profile.sessionShift) view.sessionShift = profile.sessionShift;
   return view;
@@ -425,19 +423,24 @@ export function buildDecisionContext(
       ? Math.min(state.currentBet + state.minRaise - me.bet, me.chips)
       : Math.min(state.bigBlind, me.chips);
   // Postflop only: preflop decisions have no c-bet concept.
+  const aggressors = state.publicActions?.length
+    ? readBettingLines(state).aggressors
+    : undefined;
   const initiative =
     state.phase !== "preflop" &&
-    preflopInitiative(state.actionLog, me.username);
+    (aggressors
+      ? aggressors.get("preflop") === userId
+      : preflopInitiative(state.actionLog, me.username));
   // Only present while facing a bet: the bettor of the current street with
   // aggression stats, the anchor for the reverse-exploit rules.
-  const facing = toCall > 0 ? currentStreetAggressor(state, me.username) : null;
+  const facing =
+    toCall > 0 ? currentStreetAggressor(state, me.username, aggressors) : null;
 
   const activePlayers = state.players.filter((p) => !p.folded);
   const activePlayersCount = activePlayers.length;
   const isMultiway = activePlayersCount >= 3;
   const playersLeftToAct = state.players.filter(
-    (p) =>
-      p.userId !== userId && !p.folded && !p.allIn && !p.hasActed,
+    (p) => p.userId !== userId && !p.folded && !p.allIn && !p.hasActed,
   ).length;
   // Postflop only: true when every other live, non-allin opponent acts
   // before me postflop (i.e. I act last among them).
@@ -474,6 +477,7 @@ export function buildDecisionContext(
     },
     toCall,
     pot: state.pot,
+    ...(toCall > 0 ? { effectivePot: math.effectivePot } : {}),
     currentBet: state.currentBet,
     minRaiseAmount,
     stackBB,
@@ -538,12 +542,17 @@ export function buildDecisionContext(
 
   // Profiles go first so the stable prefix within one hand can hit the
   // provider's context cache on repeated decision calls.
-  const usable = (profiles ?? []).filter((p) => p.ready);
+  const live = new Map(
+    activePlayers.filter((p) => p.userId !== userId).map((p) => [p.userId, p]),
+  );
+  const usable = (profiles ?? []).filter((p) => p.ready && live.has(p.userId));
   if (usable.length === 0) return { ...base, ...extras };
   return {
     opponentProfileGuidance: OPPONENT_PROFILE_GUIDANCE,
     opponentProfiles: usable.map((p) => ({
       name: p.username,
+      canFold: !live.get(p.userId)!.allIn && live.get(p.userId)!.chips > 0,
+      opportunities: p.opportunities,
       stats: p.stats,
       note: p.note ?? undefined,
       ...(p.sessionShift ? { sessionShift: p.sessionShift } : {}),

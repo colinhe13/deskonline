@@ -20,6 +20,7 @@ import {
   releasePledgedItems,
   settlePledgedItems,
 } from "../economy/economy.service.js";
+import { HandJournal, type ActionOrigin } from "../poker/handJournal.js";
 import { PokerEngine, HandResult } from "../poker/engine.js";
 import { Room } from "./room.js";
 import { livekitService } from "../voice/livekit.service.js";
@@ -39,7 +40,11 @@ import {
 } from "../ai/humanize/tableTalk.js";
 import { selectAiPledgeItems } from "../ai/pledge.js";
 import { analyzeHand } from "../ai/handAnalyzer.js";
-import { clearHandPlan } from "../ai/handPlan.js";
+import {
+  clearHandPlan,
+  recordHandPlan,
+  type HandStreetPlan,
+} from "../ai/handPlan.js";
 import { generateAdvice } from "../ai/advice/advice.js";
 import { adviceStore } from "../ai/advice/store.js";
 import type { AdvicePushPayload } from "../ai/advice/types.js";
@@ -98,8 +103,8 @@ export class LobbyHandler {
   // Stable table assets used by the leaderboard. This remains at the last
   // completed-hand boundary while an engine is dealing the next hand.
   private settledTableChipsByRoom: Map<string, Map<string, number>> = new Map();
-  // roomId -> userId of the AI currently awaiting an LLM decision.
-  private aiPending: Map<string, string> = new Map();
+  // A late response must not consume a later turn of the same AI.
+  private aiPending = new Map<string, symbol>();
   // Bumped whenever a room's engine is replaced, invalidating stale timers.
   private engineGeneration: Map<string, number> = new Map();
   // Commands that can race with hand settlement are serialized per room.
@@ -615,6 +620,7 @@ export class LobbyHandler {
     const dealerIndex = this.resolveDealerIndex(room, players, keepDealer);
     room.dealerSeatIndex = null;
 
+    const handId = randomUUID();
     const engine = new PokerEngine(
       players,
       room.settings.smallBlind,
@@ -622,6 +628,7 @@ export class LobbyHandler {
       dealerIndex,
       (type, payload) => this.broadcastEngineMessage(room, type, payload),
       (this.roomHandCounts.get(room.id) ?? 0) + 1,
+      new HandJournal(handId, room.id),
     );
     // Hydrate seated humans' locked long-term baselines in the background
     // (never blocks the hand start).
@@ -634,10 +641,7 @@ export class LobbyHandler {
 
     this.engines.set(room.id, engine);
     this.bumpGeneration(room.id);
-    this.roomHandIds.set(
-      room.id,
-      `${room.id}-${Date.now()}-${this.engineGeneration.get(room.id) ?? 0}`,
-    );
+    this.roomHandIds.set(room.id, handId);
     adviceStore.clearHand(room.id);
     engine.startHand();
     this.scheduleDisconnectedTurns(room);
@@ -920,6 +924,7 @@ export class LobbyHandler {
         current.userId,
         pick.type,
         pick.amount,
+        { source: "disconnect" },
       );
       if (!applied) return;
       steps++;
@@ -944,7 +949,28 @@ export class LobbyHandler {
     const current = state.players[state.currentPlayerIndex];
     if (!current || current.userId !== userId) return;
 
-    this.aiPending.set(roomId, userId);
+    const turn = Symbol(userId);
+    this.aiPending.set(roomId, turn);
+    const handKey = this.roomHandIds.get(roomId);
+    let decision: ActionOrigin["decision"];
+    let proposed: HandStreetPlan | undefined;
+    // An accepted check may synchronously start the same AI's next street
+    // before handleAction returns. Commit before the engine broadcasts it.
+    const origin = (
+      source: ActionOrigin["source"],
+      invalidated?: string,
+    ): ActionOrigin => ({
+      source,
+      decision,
+      onApplied(actual) {
+        if (handKey)
+          recordHandPlan(handKey, userId, {
+            ...(invalidated ? { invalidated } : proposed),
+            street: actual.street,
+            action: actual.action,
+          });
+      },
+    });
     console.info(`[ai] turn scheduled for ${userId}`);
 
     // Last-resort watchdog: whatever happens inside the LLM path, this turn MUST
@@ -956,16 +982,22 @@ export class LobbyHandler {
         if (!eng || eng !== engine) return;
         const st = eng.getState();
         if (st.phase === "showdown" || st.phase === "settled") return;
-        if (!this.consumeAiPending(roomId, userId)) return;
+        if (!this.consumeAiPending(roomId, turn)) return;
         console.warn(`[ai] watchdog forcing fallback action for ${userId}`);
-        const applied = this.applyFallbackAction(eng, userId);
+        const me = st.players.find((p) => p.userId === userId);
+        const phase = st.phase,
+          toCall = me ? Math.max(0, st.currentBet - me.bet) : 0;
+        const applied = this.applyFallbackAction(
+          eng,
+          userId,
+          origin("watchdog", "超时接管"),
+        );
         if (applied) {
-          const me = st.players.find((p) => p.userId === userId);
           recordAiDecision({
             username: me?.username ?? userId,
-            phase: st.phase,
+            phase,
             handNo: st.handNumber,
-            toCall: me ? Math.max(0, st.currentBet - me.bet) : 0,
+            toCall,
             source: "watchdog",
             failReason: "no_response",
             finalAction: applied,
@@ -977,10 +1009,14 @@ export class LobbyHandler {
     }, config.aiTimeoutMs + 5000);
 
     const startedAt = Date.now();
-    const seatedIds = new Set(state.players.map((p) => p.userId));
+    const liveIds = new Set(
+      state.players
+        .filter((p) => !p.folded && p.userId !== userId)
+        .map((p) => p.userId),
+    );
     const opponentProfiles = profileStore
       .getViews(roomId)
-      .filter((v) => seatedIds.has(v.userId));
+      .filter((v) => liveIds.has(v.userId));
     decideAiAction(
       state,
       userId,
@@ -989,7 +1025,11 @@ export class LobbyHandler {
       selfReviewStore.getSelfReview(roomId, userId),
       selfReviewStore.getRecentHands(roomId),
       {
-        handKey: this.roomHandIds.get(roomId),
+        handKey,
+        onDecision(trace, plan) {
+          decision = trace;
+          proposed = plan;
+        },
         mood: moodStore.getMood(roomId, userId),
       },
     )
@@ -1028,7 +1068,7 @@ export class LobbyHandler {
           // The table may have changed while the LLM was thinking; a rebuilt
           // engine has already rescheduled this AI's turn on its own.
           if (!eng || eng !== engine) return;
-          if (!this.consumeAiPending(roomId, userId)) return;
+          if (!this.consumeAiPending(roomId, turn)) return;
           const st = eng.getState();
           if (st.phase === "showdown" || st.phase === "settled") return;
           const cur = st.players[st.currentPlayerIndex];
@@ -1075,7 +1115,11 @@ export class LobbyHandler {
                     roomId,
                     handId,
                   );
-                  const pledgedOk = eng.handlePledge(userId, pledgedItems);
+                  const pledgedOk = eng.handlePledge(
+                    userId,
+                    pledgedItems,
+                    origin("ai", "实际改为押物"),
+                  );
                   if (pledgedOk) {
                     await this.safeRefreshSeatEconomy(userId);
                     this.sendRoomState(room);
@@ -1127,8 +1171,12 @@ export class LobbyHandler {
             }
           }
 
-          if (!eng.handleAction(userId, action, amount)) {
-            const applied = this.applyFallbackAction(eng, userId);
+          if (!eng.handleAction(userId, action, amount, origin("ai"))) {
+            const applied = this.applyFallbackAction(
+              eng,
+              userId,
+              origin("rejected", "原动作被拒绝"),
+            );
             console.warn(
               `[ai] rejected action ${action}, applied fallback ${applied ?? "none"}`,
             );
@@ -1143,8 +1191,8 @@ export class LobbyHandler {
         void this.withRoomCommandLock(roomId, async () => {
           const eng = this.engines.get(roomId);
           if (!eng || eng !== engine) return;
-          if (!this.consumeAiPending(roomId, userId)) return;
-          this.applyFallbackAction(eng, userId);
+          if (!this.consumeAiPending(roomId, turn)) return;
+          this.applyFallbackAction(eng, userId, origin("error", "异常接管"));
         }).catch((lockErr) => {
           console.error("[ai] fallback action failed", lockErr);
         });
@@ -1153,8 +1201,8 @@ export class LobbyHandler {
 
   // Atomically claims the pending-AI slot so the decide callback and the
   // watchdog can never both act on the same turn.
-  private consumeAiPending(roomId: string, userId: string): boolean {
-    if (this.aiPending.get(roomId) !== userId) return false;
+  private consumeAiPending(roomId: string, turn: symbol): boolean {
+    if (this.aiPending.get(roomId) !== turn) return false;
     this.aiPending.delete(roomId);
     return true;
   }
@@ -1165,6 +1213,7 @@ export class LobbyHandler {
   private applyFallbackAction(
     eng: PokerEngine,
     userId: string,
+    origin: ActionOrigin,
   ): PlayerActionType | undefined {
     const actions = eng.getAvailableActionsForPlayer(userId);
     const pick =
@@ -1173,8 +1222,9 @@ export class LobbyHandler {
       actions.find((a) => a.type === "call") ||
       actions.find((a) => a.type === "allin");
     if (!pick) return undefined;
-    eng.handleAction(userId, pick.type, pick.amount);
-    return pick.type;
+    return eng.handleAction(userId, pick.type, pick.amount, origin)
+      ? pick.type
+      : undefined;
   }
 
   // Loads persisted long-term profiles for seated humans and locks each as
@@ -1216,6 +1266,10 @@ export class LobbyHandler {
     record: HandRecord,
   ) {
     for (const p of state.players) {
+      // Preserve the action in the deal, but do not learn a seat's style
+      // from a hand in which the server made decisions on its behalf.
+      if (record.actions.some((a) => a.userId === p.userId && a.forced))
+        continue;
       profileStore.recordHand(room.id, p.userId, p.username, record);
       if (!isAiUserId(p.userId)) {
         accumulateHumanHandForLongTerm(room.id, p.userId, record);

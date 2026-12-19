@@ -118,8 +118,7 @@ export function sampleHolding(
   const viable: { options: [Card, Card][]; weight: number }[] = [];
   for (const h of holdings) {
     const options = h.combos.filter(
-      ([a, b]) =>
-        !unavailable.has(cardKey(a)) && !unavailable.has(cardKey(b)),
+      ([a, b]) => !unavailable.has(cardKey(a)) && !unavailable.has(cardKey(b)),
     );
     if (options.length === 0) continue;
     // Weight by remaining live combo count, so AKo (12 combos) is drawn ~3x
@@ -137,4 +136,32 @@ export function sampleHolding(
   }
   const last = viable[viable.length - 1];
   return last.options[Math.floor(rng() * last.options.length)];
+}
+
+// Draw repeatedly from the same weighted range without filtering every
+// combo on each iteration. Rejecting blocked combos preserves their relative
+// live weights. Fall back to exact filtering for heavily blocked ranges.
+export function prepareHoldingSampler(holdings: ParsedHolding[]) {
+  const total = holdings.reduce(
+    (sum, h) => sum + h.weight * h.combos.length,
+    0,
+  );
+  return (unavailable: ReadonlySet<string>, rng: Rng) => {
+    for (let attempt = 0; attempt < 6; attempt++) {
+      let target = rng() * total;
+      for (const h of holdings) {
+        target -= h.weight * h.combos.length;
+        if (target > 0 || !h.combos.length) continue;
+        const combo = h.combos[Math.floor(rng() * h.combos.length)];
+        if (
+          !unavailable.has(cardKey(combo[0])) &&
+          !unavailable.has(cardKey(combo[1]))
+        ) {
+          return combo;
+        }
+        break;
+      }
+    }
+    return sampleHolding(holdings, unavailable, rng);
+  };
 }

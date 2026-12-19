@@ -83,7 +83,7 @@ export async function callLlm(
       return parsed;
     }
     console.error(
-      `[ai] LLM output was not valid JSON after ${Date.now() - startedAt}ms: ${stripped.slice(0, 200).replace(/\s+/g, " ")}`,
+      `[ai] LLM output was not valid JSON after ${Date.now() - startedAt}ms`,
     );
     return null;
   } catch (err) {

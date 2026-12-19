@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { parseRange, sampleHolding, cardKey } from "../ai/advice/range.js";
+import {
+  parseRange,
+  sampleHolding,
+  prepareHoldingSampler,
+  cardKey,
+} from "../ai/advice/range.js";
 import {
   estimateEquity,
   equityPercent,
@@ -160,6 +165,38 @@ describe("sampleHolding", () => {
   });
 });
 
+describe("prepareHoldingSampler", () => {
+  it("samples by live combo weight and falls back on repeated blockers", () => {
+    const holdings = parseRange(
+      [
+        { pattern: "AA", weight: 2 },
+        { pattern: "KK", weight: 1 },
+      ],
+      [],
+    );
+    const draw = prepareHoldingSampler(holdings);
+    const unavailable = new Set(["A:hearts"]);
+    const rng = mulberry32(19);
+    let aces = 0;
+    for (let i = 0; i < 3000; i++) {
+      const cards = draw(unavailable, rng)!;
+      if (cards[0].rank === "A") aces++;
+      expect(cards.map(cardKey)).not.toContain("A:hearts");
+    }
+    // Three remaining AA combos at double weight and six KK combos.
+    expect(aces).toBeGreaterThan(1350);
+    expect(aces).toBeLessThan(1650);
+    const blocked = new Set(holdings[0].combos.flat().map(cardKey));
+    expect(draw(blocked, () => 0)?.[0].rank).toBe("K");
+    expect(
+      draw(
+        new Set(holdings.flatMap((h) => h.combos.flat().map(cardKey))),
+        () => 0,
+      ),
+    ).toBeNull();
+  });
+});
+
 describe("estimateEquity", () => {
   it("is deterministic under a fixed seed", () => {
     const input = () => ({
@@ -232,6 +269,30 @@ describe("estimateEquity", () => {
     expect(result.iterationsUsed).toBeGreaterThan(0);
     expect(result.equity).toBeGreaterThan(0.5);
     expect(result.equity).toBeLessThan(1);
+  });
+
+  it("splits multiway ties only if no later opponent wins outright", () => {
+    const input = {
+      holeCards: [card("2", "hearts"), card("3", "clubs")],
+      communityCards: [
+        card("5", "clubs"),
+        card("6", "hearts"),
+        card("7", "spades"),
+        card("8", "clubs"),
+        card("9", "diamonds"),
+      ],
+      iterations: 1,
+      rng: mulberry32(42),
+    };
+    const opponent = (pattern: string) => ({
+      holdings: parseRange([{ pattern, weight: 1 }], []),
+    });
+    const split = [opponent("AA"), opponent("KK")];
+    expect(estimateEquity({ ...input, opponents: split }).equity).toBe(1 / 3);
+    expect(
+      estimateEquity({ ...input, opponents: [...split, opponent("TT")] })
+        .equity,
+    ).toBe(0);
   });
 
   it("returns equity 1 with no opponents left", () => {

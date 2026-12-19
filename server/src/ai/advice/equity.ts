@@ -3,7 +3,7 @@ import { createDeck } from "../../poker/deck.js";
 import { evaluateHand, compareHands } from "../../poker/evaluator.js";
 import {
   cardKey,
-  sampleHolding,
+  prepareHoldingSampler,
   type ParsedHolding,
   type Rng,
 } from "./range.js";
@@ -12,10 +12,17 @@ export interface EquityOpponent {
   holdings: ParsedHolding[];
 }
 
+export interface EquityPot {
+  amount: number;
+  // Preserve engine order for odd chips. Numbers index input.opponents.
+  eligible: ("hero" | number)[];
+}
+
 export interface EquityInput {
   holeCards: Card[];
   communityCards: Card[];
   opponents: EquityOpponent[];
+  pots?: EquityPot[];
   iterations?: number;
   rng?: Rng;
 }
@@ -23,6 +30,7 @@ export interface EquityInput {
 export interface EquityResult {
   equity: number;
   iterationsUsed: number;
+  pots?: { equity: number; expectedReturn: number }[];
 }
 
 // Deterministic 32-bit PRNG so tests can pin the draw sequence.
@@ -56,6 +64,11 @@ export function estimateEquity(input: EquityInput): EquityResult {
   const baseDead = new Set([...input.holeCards, ...board].map(cardKey));
   const deck = createDeck().filter((c) => !baseDead.has(cardKey(c)));
 
+  const samplers = input.opponents.map(({ holdings }) =>
+    holdings.length ? prepareHoldingSampler(holdings) : null,
+  );
+  const pots = input.pots?.map(() => ({ equity: 0, expectedReturn: 0 }));
+  const comparisons: number[] = [];
   let winShare = 0;
   let used = 0;
 
@@ -64,10 +77,10 @@ export function estimateEquity(input: EquityInput): EquityResult {
     const oppCards: [Card, Card][] = [];
     let failed = false;
 
-    for (const opp of input.opponents) {
+    for (const sample of samplers) {
       let drawn: [Card, Card] | null = null;
-      if (opp.holdings.length > 0) {
-        drawn = sampleHolding(opp.holdings, unavailable, rng);
+      if (sample) {
+        drawn = sample(unavailable, rng);
       } else {
         // Uniform fallback: draw two distinct cards from what remains.
         const avail = deck.filter((c) => !unavailable.has(cardKey(c)));
@@ -103,26 +116,56 @@ export function estimateEquity(input: EquityInput): EquityResult {
     }
 
     const hero = evaluateHand([...input.holeCards, ...runout]);
-    let best = 0;
-    for (const [a, b] of oppCards) {
-      best = Math.max(
-        best,
-        compareHands(evaluateHand([a, b, ...runout]), hero),
-      );
-    }
-    if (best < 0) {
-      winShare += 1;
-    } else if (best === 0) {
-      let tiers = 1;
-      for (const [a, b] of oppCards) {
-        if (compareHands(evaluateHand([a, b, ...runout]), hero) === 0) tiers++;
+    // Deal once per iteration. Even after losing the main pot, hero can
+    // still beat every opponent in a side pot on this same board.
+    let lost = false;
+    let winners = 1;
+    for (let j = 0; j < oppCards.length; j++) {
+      const [a, b] = oppCards[j];
+      const comparison = compareHands(evaluateHand([a, b, ...runout]), hero);
+      comparisons[j] = comparison;
+      if (comparison > 0) {
+        lost = true;
+        if (!pots) break;
       }
-      winShare += 1 / tiers;
+      if (comparison === 0) winners++;
     }
+    if (!lost) winShare += 1 / winners;
+
+    input.pots?.forEach(({ amount, eligible }, index) => {
+      let ties = 1;
+      let heroFirst = true;
+      let beforeHero = true;
+      for (const seat of eligible) {
+        if (seat === "hero") {
+          beforeHero = false;
+          continue;
+        }
+        if (comparisons[seat] > 0) return;
+        if (comparisons[seat] === 0) {
+          ties++;
+          if (beforeHero) heroFirst = false;
+        }
+      }
+      // PokerEngine.settleHands gives all odd chips to the first winner.
+      pots![index].equity += 1 / ties;
+      pots![index].expectedReturn +=
+        Math.floor(amount / ties) + (heroFirst ? amount % ties : 0);
+    });
     used++;
   }
 
-  return { equity: used > 0 ? winShare / used : 0, iterationsUsed: used };
+  if (used && pots) {
+    for (const pot of pots) {
+      pot.equity /= used;
+      pot.expectedReturn /= used;
+    }
+  }
+  return {
+    equity: used > 0 ? winShare / used : 0,
+    iterationsUsed: used,
+    ...(pots ? { pots } : {}),
+  };
 }
 
 // Sanity guard for callers that display the number: equity is a 0..1 share.

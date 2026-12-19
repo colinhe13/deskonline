@@ -13,12 +13,10 @@ import { config } from "../src/config.js";
 import {
   buildDecisionContext,
   buildSystemPrompt,
-  deriveBettingMath,
   formatCard,
 } from "../src/ai/prompt.js";
 import { callLlm } from "../src/ai/llm.client.js";
 import {
-  hasEquityAdvantage,
   normalizePolicyOptions,
   type PolicyOption,
 } from "../src/ai/decision.js";
@@ -630,6 +628,8 @@ const scenarios: Scenario[] = [
       const fails: string[] = [];
       const seat = ctx.mySeat as { position?: string };
       const ha = ctx.handAnalysis as { preflopTier?: string } | undefined;
+      const hint = ctx.equityHint as { opponents: number } | undefined;
+      if (hint?.opponents !== 5) fails.push("expected five preflop opponents");
       if (seat?.position !== "UTG")
         fails.push(`position=${seat?.position}, want UTG`);
       if (ha?.preflopTier !== "trash")
@@ -670,17 +670,16 @@ const scenarios: Scenario[] = [
       { type: "allin", amount: 100 },
     ],
     profiles: tightRiverProfiles,
+    probePolicy: [{ action: "fold", weight: 100 }],
+    expectPolicy: (policy) =>
+      policy.length === 1 && policy[0].action === "fold" && policy[0].weight === 1
+        ? []
+        : ["pure river fold changed"],
     expectContext: (ctx) => {
       const fails: string[] = [];
       const ha = ctx.handAnalysis as { strengthTier?: string } | undefined;
       if (ha?.strengthTier !== "medium")
         fails.push(`strengthTier=${ha?.strengthTier}, want medium`);
-      const hint =
-        buildEquityHint(riverTightShoveState, "ai1", tightRiverProfiles) ??
-        undefined;
-      const math = deriveBettingMath(riverTightShoveState, "ai1");
-      if (hasEquityAdvantage(hint, math, "river") !== false)
-        fails.push("hasEquityAdvantage must be false on river (no fold lock)");
       return fails;
     },
     pass: (w) => (w.fold ?? 0) >= 0.5,

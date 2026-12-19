@@ -692,26 +692,32 @@ describe("GTO_SYSTEM_PROMPT strategy sections", () => {
     expect(GTO_SYSTEM_PROMPT).toContain("check-shove");
   });
 
+  it("uses the pre-bet pot for heads-up minimum defense frequency", () => {
+    expect(GTO_SYSTEM_PROMPT).toContain("MDF = P / (P + B)");
+    expect(GTO_SYSTEM_PROMPT).toContain("半池下注约 66.7%");
+    expect(GTO_SYSTEM_PROMPT).not.toContain("1 - 底池/");
+  });
+
   it("has a pot-commitment / SPR chapter tied to the context fields", () => {
     expect(GTO_SYSTEM_PROMPT).toContain("套池与 SPR");
     expect(GTO_SYSTEM_PROMPT).toContain("committed=true");
     expect(GTO_SYSTEM_PROMPT).toContain("requiredEquityPct");
-    expect(GTO_SYSTEM_PROMPT).toContain("禁止不算赔率的默认弃牌");
+    expect(GTO_SYSTEM_PROMPT).toContain("不要求继续投入");
   });
 
-  it("ties initiative to default c-betting and narrows pot control", () => {
+  it("allows re-evaluation after the flop and after resistance", () => {
     expect(GTO_SYSTEM_PROMPT).toContain("主动权（initiative）");
-    expect(GTO_SYSTEM_PROMPT).toContain("默认动作是持续下注");
-    expect(GTO_SYSTEM_PROMPT).toContain("仅用中等摊牌价值牌");
-    expect(GTO_SYSTEM_PROMPT).toContain("强牌与强听牌不控池");
+    expect(GTO_SYSTEM_PROMPT).toContain("选择持续下注或过牌");
+    expect(GTO_SYSTEM_PROMPT).toContain("reassess");
+    expect(GTO_SYSTEM_PROMPT).not.toContain("贯彻到底");
   });
 
   it("has a facing-allin chapter pricing the call by pot odds", () => {
     expect(GTO_SYSTEM_PROMPT).toContain("面对全下");
     expect(GTO_SYSTEM_PROMPT).toContain("满池约 33%");
-    expect(GTO_SYSTEM_PROMPT).toContain("尊重全下即弃牌");
-    expect(GTO_SYSTEM_PROMPT).toContain("默认跟注");
-    expect(GTO_SYSTEM_PROMPT).toContain("偏离须有明确理由");
+    expect(GTO_SYSTEM_PROMPT).toContain("弱牌不能只因低 SPR 就跟注");
+    expect(GTO_SYSTEM_PROMPT).not.toContain("默认跟注");
+    expect(GTO_SYSTEM_PROMPT).toContain("跟注和加注分别评估");
   });
 
   it("has a reverse-exploit rule for aggressive bluff-heavy opponents", () => {
@@ -721,9 +727,9 @@ describe("GTO_SYSTEM_PROMPT strategy sections", () => {
     expect(GTO_SYSTEM_PROMPT).toContain("facingBetFrom");
   });
 
-  it("upgrades equityHint to the primary call anchor, dropping the caveat", () => {
-    expect(GTO_SYSTEM_PROMPT).toContain("首要决策锚点");
-    expect(GTO_SYSTEM_PROMPT).not.toContain("仅供参考");
+  it("distinguishes all-live equity from the price of a call", () => {
+    expect(GTO_SYSTEM_PROMPT).toContain("unenteredOpponents");
+    expect(GTO_SYSTEM_PROMPT).toContain("不得把未行动者当作确定跟注者");
   });
 });
 
@@ -759,15 +765,10 @@ describe("buildSystemPrompt", () => {
     expect(prompt).toContain("以人格为准");
   });
 
-  it("puts pot-odds and commitment discipline above persona fold bias", () => {
+  it("keeps commitment advisory even with a persona", () => {
     const prompt = buildSystemPrompt(persona);
-    expect(prompt).toContain("套池、底池赔率与面对全下的跟注纪律");
-    expect(prompt).toContain("属于安全约束");
-    expect(prompt).toContain("优先于人格的弃牌倾向");
-    const disciplineIdx = prompt.indexOf("属于安全约束");
-    expect(disciplineIdx).toBeGreaterThan(
-      prompt.indexOf(persona.promptSection),
-    );
+    expect(prompt).not.toContain("默认跟注");
+    expect(prompt).toContain("所有人格都可以根据实际范围与价格选择纯弃牌");
   });
 
   it("keeps the output contract intact in persona prompts", () => {

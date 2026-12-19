@@ -290,8 +290,8 @@ describe("AI mutual profiling", () => {
       expect(personaNoteBySlug["maniac"]).toContain("频率有节制");
     });
 
-    it("keeps the nit-rock note in sync with the pot-commitment exception", () => {
-      expect(personaNoteBySlug["nit-rock"]).toContain("套池或赔率合适时");
+    it("describes nit-rock calls by price and equity", () => {
+      expect(personaNoteBySlug["nit-rock"]).toContain("有足够胜算且赔率合适时");
     });
   });
 
@@ -469,20 +469,26 @@ describe("AI mutual profiling", () => {
         personaNoteBySlug["tight-aggressive"],
       );
 
-      vi.mocked(decideAiAction).mockResolvedValue({
-        action: "fold",
-        amount: 0,
-      });
+      vi.mocked(decideAiAction).mockImplementation(async (_, id) => ({
+        action: id === aiA.userId ? "call" : "fold",
+      }));
       room.status = "playing";
       handler["startEngine"](room);
       const engine = handler["engines"].get(room.id)!;
       expect(engine.getState().players).toHaveLength(3);
 
-      // Human acts first (BTN/SB); the raise forces both AI decisions.
+      // Keep A in the pot when B acts. A folded seat is no longer a target.
       engine.handleAction("h1", "raise", 5);
       await vi.waitFor(() => {
-        expect(engine.getState().phase).toBe("settled");
+        expect(
+          vi.mocked(decideAiAction).mock.calls.some((c) => c[1] === aiB.userId),
+        ).toBe(true);
       });
+      expect(
+        vi
+          .mocked(decideAiAction)
+          .mock.calls[0][3]?.some((p) => p.userId === aiA.userId),
+      ).toBe(false);
 
       expect(vi.mocked(decideAiAction).mock.calls.length).toBeGreaterThan(0);
       // Mutual reading: the deciding AI (aiB) receives the other seated AI's

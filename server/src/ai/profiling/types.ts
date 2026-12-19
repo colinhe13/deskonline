@@ -64,6 +64,12 @@ export interface ProfileView {
   ready: boolean;
   stats: StatsDto | null;
   note: string | null;
+  opportunities?: {
+    foldToCbet: number;
+    foldToRaise: number;
+    wtsd: number;
+    threeBet: number;
+  };
   sessionHands?: number;
   totalHands?: number;
   sessionShift?: string | null;

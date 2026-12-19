@@ -9,6 +9,7 @@ import {
   rangeForOpponent,
   buildEquityHint,
 } from "../ai/equityRanges.js";
+import { readBettingLines } from "../ai/bettingLine.js";
 import { parseRange } from "../ai/advice/range.js";
 import { estimateEquity, mulberry32 } from "../ai/advice/equity.js";
 import type { ProfileView, StatsDto } from "../ai/profiling/types.js";
@@ -191,18 +192,54 @@ describe("buildEquityHint", () => {
     expect(buildEquityHint(s, "ai1", [profile(30)])).toBeNull();
   });
 
-  it("approximates preflop multiway with a single heads-up lane", () => {
-    const s = state();
-    s.players.push({
-      ...s.players[1],
-      userId: "u3",
-      username: "h3",
-      seatIndex: 2,
+  it("matches a seeded multiway run with a raiser, a caller and a short all-in", () => {
+    const s = state({ currentBet: 6, pot: 16 });
+    s.players[0].cards = [card("A", "hearts"), card("7", "clubs")];
+    const raiser = s.players[1];
+    raiser.bet = 6;
+    s.players.push(
+      { ...raiser, userId: "u3", username: "h3", seatIndex: 2 },
+      {
+        ...raiser,
+        userId: "u4",
+        username: "h4",
+        seatIndex: 3,
+        allIn: true,
+        chips: 0,
+        bet: 4,
+      },
+      { ...raiser, userId: "u5", username: "h5", seatIndex: 4, folded: true },
+    );
+    const profiles = [
+      profile(15),
+      profile(22, { userId: "u3" }),
+      profile(22, { userId: "u4" }),
+    ];
+    const holeCards = s.players[0].cards;
+    const expected = estimateEquity({
+      holeCards,
+      communityCards: [],
+      opponents: profiles.map((v) => ({
+        holdings: parseRange(rangeForOpponent(v), holeCards),
+      })),
+      iterations: 60,
+      rng: mulberry32(42),
     });
-    const hint = buildEquityHint(s, "ai1", [profile(30)]);
-    expect(hint).not.toBeNull();
-    expect(hint!.opponents).toBe(1);
-    expect(hint!.basis).toBe("vpip-range");
+    const random = vi.spyOn(Math, "random").mockImplementation(mulberry32(42));
+    try {
+      const hint = buildEquityHint(s, "ai1", profiles);
+      expect(hint).toMatchObject({
+        opponents: 3,
+        basis: "vpip-range",
+        equityPct: Math.round(expected.equity * 1000) / 10,
+      });
+      // Changing opponents' private cards cannot change the sampled range.
+      raiser.cards = [card("A", "spades"), card("A", "diamonds")];
+      random.mockImplementation(mulberry32(42));
+      expect(buildEquityHint(s, "ai1", profiles)).toEqual(hint);
+    } finally {
+      random.mockRestore();
+    }
   });
 
   it("uses every non-folded opponent postflop, including allin lanes", () => {
@@ -273,51 +310,102 @@ describe("buildEquityHint", () => {
     expect(hint!.equityPct).toBeLessThan(100);
   });
 
-  it("targets the highest-bet raiser preflop in multiway pots", () => {
-    const s = state();
+  it("includes unentered seats as random hands, independent of seat order", () => {
+    const s = state({ currentBet: 2 });
+    const bb = s.players[1];
+    bb.bet = 2;
+    bb.isBigBlind = true;
     s.players.push({
-      ...s.players[1],
-      userId: "u3",
-      username: "h3",
-      seatIndex: 2,
-      bet: 6,
-    });
-    s.players[1].bet = 0;
-    s.currentBet = 6;
-    s.actionLog = ["SB (h) posts 1", "BB (h) posts 2", "h3 raise 6"];
-    // Only the non-raiser (u2) has a VPIP profile: uniform basis proves the
-    // raiser u3 was targeted instead of blindly taking opponents[0].
-    const hint = buildEquityHint(s, "ai1", [
-      profile(40, { userId: "u2", username: "h2" }),
-    ]);
-    expect(hint).not.toBeNull();
-    expect(hint!.opponents).toBe(1);
-    expect(hint!.basis).toBe("uniform");
-  });
-
-  it("falls back to the first live opponent when nobody raised above the BB", () => {
-    const s = state();
-    s.players.push({
-      ...s.players[1],
+      ...bb,
       userId: "u3",
       username: "h3",
       seatIndex: 2,
       bet: 0,
+      isBigBlind: false,
     });
-    s.players[1].bet = 0;
-    // u2 is opponents[0] and has a profile → vpip-range.
-    expect(
-      buildEquityHint(s, "ai1", [
-        profile(40, { userId: "u2", username: "h2" }),
-      ])!.basis,
-    ).toBe("vpip-range");
-    // Only the second opponent has a profile; without a raise the first live
-    // opponent is still the anchor → uniform.
-    expect(
-      buildEquityHint(s, "ai1", [
-        profile(40, { userId: "u3", username: "h3" }),
-      ])!.basis,
-    ).toBe("uniform");
+    const profiles = [profile(15), profile(20, { userId: "u3" })];
+    expect(buildEquityHint(s, "ai1", profiles)).toMatchObject({
+      basis: "uniform",
+      opponents: 2,
+      unenteredOpponents: 2,
+    });
+    s.players[2].bet = 2; // limp
+    expect(buildEquityHint(s, "ai1", profiles)).toMatchObject({
+      basis: "vpip-range",
+      opponents: 2,
+      unenteredOpponents: 1,
+    });
+    s.players.reverse();
+    expect(buildEquityHint(s, "ai1", profiles)).toMatchObject({
+      basis: "vpip-range",
+      opponents: 2,
+      unenteredOpponents: 1,
+    });
+  });
+
+  it("distinguishes an opener, a matching shove and a real re-raise", () => {
+    const s = state({ currentBet: 6, pot: 12 });
+    s.players[1].bet = 6;
+    s.players.push({
+      ...s.players[1],
+      userId: "u3",
+      username: "h3",
+      seatIndex: 2,
+      chips: 0,
+      allIn: true,
+    });
+    s.publicActions = [
+      {
+        street: "preflop",
+        action: "raise",
+        userId: "u2",
+        amount: 6,
+        streetTotal: 6,
+      },
+      {
+        street: "preflop",
+        action: "allin",
+        userId: "u3",
+        amount: 6,
+        streetTotal: 6,
+      },
+    ];
+    s.actionLog = ["h2 raise 6", "h3 allin 6"];
+    const { lines, aggressors } = readBettingLines(s);
+    expect(lines.get("u3")?.preflopRaise).toBe(0);
+    expect(aggressors.get("preflop")).toBe("u2");
+    expect(buildEquityHint(s, "ai1")?.basis).toBe("action-range");
+
+    s.currentBet = 12;
+    s.players[2].bet = 12;
+    s.publicActions[1].streetTotal = 12;
+    s.publicActions[1].amount = 12;
+    s.publicActions.push({
+      street: "preflop",
+      action: "call",
+      userId: "u2",
+      amount: 6,
+      streetTotal: 12,
+    });
+    s.players[1].bet = 12;
+    const range = vi.spyOn(Math, "random").mockImplementation(mulberry32(17));
+    try {
+      const hint = buildEquityHint(s, "ai1", [profile(40)]);
+      expect(hint?.rangeTightened).toBe(true);
+      const expected = estimateEquity({
+        holeCards: s.players[0].cards,
+        communityCards: [],
+        // u2 opened with PFR 10 and then called. u3 actually re-raised.
+        opponents: [profile(10), profile(15)].map((v) => ({
+          holdings: parseRange(rangeForOpponent(v), s.players[0].cards),
+        })),
+        iterations: 60,
+        rng: mulberry32(17),
+      });
+      expect(hint?.equityPct).toBe(Math.round(expected.equity * 1000) / 10);
+    } finally {
+      range.mockRestore();
+    }
   });
 
   it("tightens to the tightest tier after preflop 3-bet/4-bet aggression", () => {
@@ -333,12 +421,7 @@ describe("buildEquityHint", () => {
       s.players[1].bet = 6;
       s.actionLog =
         aggressiveCount >= 2
-          ? [
-              "SB (h) posts 1",
-              "BB (h) posts 2",
-              "h2 raise 6",
-              "h3 raise 18",
-            ]
+          ? ["SB (h) posts 1", "BB (h) posts 2", "h2 raise 6", "h3 raise 18"]
           : ["SB (h) posts 1", "BB (h) posts 2", "h3 raise 18"];
       return s;
     };

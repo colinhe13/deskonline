@@ -13,7 +13,7 @@ describe("ai stats", () => {
       handNo: 1,
       toCall: 0,
       source: "llm",
-      llmRaw: '{"action":"raise","amount":5}',
+      inputOptions: [{action:"raise", amount:5, weight:100}],
       finalAction: "raise",
     });
     const s = getAiStats();

@@ -188,6 +188,16 @@ export function toView(profile: OpponentProfile): ProfileView {
     username: profile.username,
     isAi: isAiUserId(profile.userId),
     hands: effectiveHands,
+    ...(ready
+      ? {
+          opportunities: {
+            foldToCbet: Math.floor(effectiveStats.foldToCbetOpps),
+            foldToRaise: Math.floor(effectiveStats.foldToRaiseOpps),
+            wtsd: Math.floor(effectiveStats.sawFlopHands),
+            threeBet: Math.floor(effectiveStats.threeBetOpps),
+          },
+        }
+      : {}),
     sessionHands: profile.stats.hands,
     totalHands,
     ready,
