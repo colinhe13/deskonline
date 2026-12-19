@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { SUIT_SYMBOLS } from "../utils/cards";
 import type { Table3DCard, Table3DSeat } from "./types";
 
 type Brush = CanvasRenderingContext2D;
@@ -216,31 +215,120 @@ export function cardBackTexture() {
     text(g, "♠", 160, 226, 98, "#ebfff9");
   });
 }
+// 用同一套轮廓画角标和牌心，避免手机字体把花色替换成彩色符号。
+function pip(
+  g: Brush,
+  suit: string,
+  x: number,
+  y: number,
+  size: number,
+  height = size,
+) {
+  g.save();
+  g.translate(x, y);
+  g.scale(size / 100, (y > 224 ? -height : height) / 100);
+  g.beginPath();
+  if (suit === "diamonds") {
+    g.moveTo(0, -53);
+    g.lineTo(41, 0);
+    g.lineTo(0, 53);
+    g.lineTo(-41, 0);
+  } else if (suit === "hearts") {
+    g.moveTo(0, 48);
+    g.bezierCurveTo(-8, 33, -47, 8, -47, -19);
+    g.bezierCurveTo(-47, -50, -14, -57, 0, -31);
+    g.bezierCurveTo(14, -57, 47, -50, 47, -19);
+    g.bezierCurveTo(47, 8, 8, 33, 0, 48);
+  } else if (suit === "clubs" || suit === "spades") {
+    if (suit === "clubs") {
+      for (const [cx, cy] of [
+        [0, -26],
+        [-24, 10],
+        [24, 10],
+      ]) {
+        g.moveTo(cx + 24, cy);
+        g.arc(cx, cy, 24, 0, Math.PI * 2);
+      }
+      g.moveTo(16, 0);
+      g.arc(0, 0, 16, 0, Math.PI * 2);
+    } else {
+      g.moveTo(0, -52);
+      g.bezierCurveTo(11, -36, 46, -15, 46, 6);
+      g.bezierCurveTo(46, 33, 15, 37, 0, 17);
+      g.bezierCurveTo(-15, 37, -46, 33, -46, 6);
+      g.bezierCurveTo(-46, -15, -11, -36, 0, -52);
+    }
+    g.moveTo(6, 6);
+    g.quadraticCurveTo(5, 34, 22, 49);
+    g.lineTo(-22, 49);
+    g.quadraticCurveTo(-5, 34, -6, 6);
+  }
+  g.fill();
+  g.restore();
+}
+
+// 数字牌按传统点阵排布，给左右两列大角码留出独立的空间。
+function facePips(g: Brush, { rank, suit }: Table3DCard) {
+  const n = Number(rank);
+  if (!(n >= 2 && n <= 10)) {
+    pip(g, suit, 160, 224, rank === "A" ? 94 : 82);
+    return;
+  }
+  if (n <= 3) {
+    pip(g, suit, 160, 69, 55);
+    if (n === 3) pip(g, suit, 160, 224, 55);
+    pip(g, suit, 160, 379, 55);
+    return;
+  }
+  const rows = n < 6 ? [69, 379] : n < 9 ? [69, 224, 379] : [69, 172, 276, 379];
+  const size = 38;
+  for (const y of rows) {
+    pip(g, suit, 132, y, size);
+    pip(g, suit, 188, y, size);
+  }
+  if (n === 5 || n === 9) pip(g, suit, 160, 224, size);
+  if (n === 7 || n === 8) pip(g, suit, 160, 146, size);
+  if (n === 8) pip(g, suit, 160, 302, size);
+  if (n === 10) {
+    pip(g, suit, 160, 120, size);
+    pip(g, suit, 160, 328, size);
+  }
+}
+
 export function cardFaceTexture(card: Table3DCard, close = false) {
   return texture(320, 448, (g) => {
-    const col = ["hearts", "diamonds"].includes(card.suit)
-      ? "#d31842"
-      : "#102740";
-    const suit = SUIT_SYMBOLS[card.suit] ?? "";
-    box(g, 0, 0, 320, 448, 16, "#fffefa");
-    box(g, 2, 2, 316, 444, 15, null, "#cddde4", 4);
-    // 手牌与桌面牌共用两组角码和一个中心花色。平放时只补偿角码的透视压缩。
+    box(g, 0, 0, 320, 448, 16, "#fffefb");
+    box(g, 1, 1, 318, 446, 15, null, "#d3d6d7", 2);
+    g.fillStyle =
+      card.suit === "hearts" || card.suit === "diamonds"
+        ? "#ce0928"
+        : "#10141b";
+    // 桌面牌平放时纵向会被压扁，适当拉高角码。按字形边界让 10 与单字符等高。
+    g.font = "bold 160px Arial, sans-serif";
+    g.textAlign = "left";
+    g.textBaseline = "alphabetic";
+    const ink = g.measureText(card.rank);
+    const width =
+      ink.actualBoundingBoxRight + ink.actualBoundingBoxLeft || ink.width;
+    const height =
+      ink.actualBoundingBoxAscent + ink.actualBoundingBoxDescent || 116;
+    const h = close ? 109 : 134;
+    const w = card.rank === "10" ? 92 : card.rank === "J" ? 68 : 81;
     for (let i = 0; i < 2; i++) {
       g.save();
-      if (!close) g.scale(1.08, 1.25);
-      // 两位数只收窄字宽，避免桌面上的 10 比其它点数更矮。
-      const ten = card.rank === "10";
-      g.save();
-      g.translate(64, 69);
-      if (ten && !close) g.scale(0.78, 1);
-      text(g, card.rank, 0, 0, ten && close ? 86 : 110, col, 800);
+      g.translate(58 - w / 2, 18);
+      g.scale(w / width, h / height);
+      g.fillText(
+        card.rank,
+        ink.actualBoundingBoxLeft || 0,
+        ink.actualBoundingBoxAscent || 116,
+      );
       g.restore();
-      text(g, suit, 64, 154, 93, col, 700);
-      g.restore();
+      pip(g, card.suit, 58, h + 72, 80, close ? 80 : 92);
       g.translate(320, 448);
       g.rotate(Math.PI);
     }
-    text(g, suit, 160, 224, 150, col, 700);
+    facePips(g, card);
   });
 }
 export function plateTexture(seat: Table3DSeat) {
