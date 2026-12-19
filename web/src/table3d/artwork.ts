@@ -219,7 +219,7 @@ export function cardBackTexture() {
 function pip(g: Brush, suit: string, x: number, y: number, size: number) {
   g.save();
   g.translate(x, y);
-  g.scale(size / 100, (y > 224 ? -size : size) / 100);
+  g.scale(size / 100, size / 100);
   g.beginPath();
   if (suit === "diamonds") {
     g.moveTo(0, -53);
@@ -260,34 +260,6 @@ function pip(g: Brush, suit: string, x: number, y: number, size: number) {
   g.restore();
 }
 
-// 数字牌按传统点阵排布，给左右两列大角码留出独立的空间。
-function facePips(g: Brush, { rank, suit }: Table3DCard) {
-  const n = Number(rank);
-  if (!(n >= 2 && n <= 10)) {
-    pip(g, suit, 160, 224, rank === "A" ? 94 : 82);
-    return;
-  }
-  if (n <= 3) {
-    pip(g, suit, 160, 69, 55);
-    if (n === 3) pip(g, suit, 160, 224, 55);
-    pip(g, suit, 160, 379, 55);
-    return;
-  }
-  const rows = n < 6 ? [69, 379] : n < 9 ? [69, 224, 379] : [69, 172, 276, 379];
-  const size = 38;
-  for (const y of rows) {
-    pip(g, suit, 132, y, size);
-    pip(g, suit, 188, y, size);
-  }
-  if (n === 5 || n === 9) pip(g, suit, 160, 224, size);
-  if (n === 7 || n === 8) pip(g, suit, 160, 146, size);
-  if (n === 8) pip(g, suit, 160, 302, size);
-  if (n === 10) {
-    pip(g, suit, 160, 120, size);
-    pip(g, suit, 160, 328, size);
-  }
-}
-
 export function cardFaceTexture(card: Table3DCard) {
   return texture(320, 448, (g) => {
     box(g, 0, 0, 320, 448, 16, "#fffefb");
@@ -321,7 +293,8 @@ export function cardFaceTexture(card: Table3DCard) {
       g.translate(320, 448);
       g.rotate(Math.PI);
     }
-    facePips(g, card);
+    // 点数只出现在两个对角，牌心始终只印一个花色。
+    pip(g, card.suit, 160, 224, 82);
   });
 }
 export function plateTexture(seat: Table3DSeat) {
