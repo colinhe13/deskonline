@@ -35,3 +35,14 @@ export function formatPot(pot: number): string {
   if (!Number.isFinite(pot)) return "0";
   return String(Math.max(0, Math.trunc(pot)));
 }
+
+export const actionVerbs = {
+  blind: "盲注",
+  bet: "下注",
+  call: "跟注",
+  raise: "加注",
+  check: "过牌",
+  fold: "弃牌",
+  pledge: "押物",
+  allin: "全下",
+};

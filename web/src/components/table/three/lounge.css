@@ -1526,3 +1526,74 @@
     font-size: clamp(15px, 4.8dvh, 19px);
   }
 }
+
+/* 决策摘要占用原先的“轮到你了”一行，下注变化不增减操作区高度。 */
+.table-page:has(.table-3d.is-ready) .decision .turn-status:has(.bet-summary) {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  grid-column: 1/-1;
+  font-size: clamp(12px, 3.2vw, 15px);
+}
+.table-page:has(.table-3d.is-ready) .decision .bet-summary {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-left: 9px;
+  color: #e6f6ff;
+}
+.table-page:has(.table-3d.is-ready) .decision .bet-summary b {
+  color: var(--desk-gold);
+  font-family: Arial, sans-serif;
+  font-size: 1.08em;
+}
+.table-page:has(.table-3d.is-ready) .decision .bet-summary > span:last-child b {
+  color: #fff;
+}
+.table-page:has(.table-3d.is-ready) .decision .btn-pledge {
+  z-index: 1;
+}
+.table-3d-status:has(.hand-result-banner) .action-notice {
+  display: none;
+}
+@media (max-width: 359px), (max-height: 500px) {
+  .table-page:has(.table-3d.is-ready)
+    .decision
+    .turn-status:has(.bet-summary)
+    .turn-label {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .table-page:has(.table-3d.is-ready) .decision .bet-summary {
+    margin-left: 0;
+  }
+}
+
+/* 小屏长金额优先保留完整数字和押物入口。 */
+@media (max-width: 440px), (max-height: 500px) {
+  .table-page:has(.table-3d.is-ready)
+    .decision
+    .turn-status:has(.long-amount)
+    .turn-label {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .table-page:has(.table-3d.is-ready) .decision .bet-summary.long-amount {
+    margin: 0;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .table-page:has(.table-3d.is-ready) .decision .long-amount .bet-round {
+    display: none;
+  }
+}
+@media (max-width: 359px),
+  (min-width: 560px) and (max-width: 760px) and (max-height: 500px) {
+  .table-page:has(.table-3d.is-ready)
+    .decision
+    .turn-status:has(.long-amount)::before {
+    display: none;
+  }
+  .table-page:has(.table-3d.is-ready) .decision .bet-summary.long-amount {
+    font-size: 11px;
+  }
+}

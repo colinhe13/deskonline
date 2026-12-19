@@ -278,7 +278,22 @@
 
     <div v-if="!sizing && !showPledgePanel" class="actions decision">
       <p class="turn-status" role="status">
-        {{ submitting ? "提交中…" : "轮到你了" }}
+        <span class="turn-label">{{
+          submitting ? "提交中…" : "轮到你了"
+        }}</span>
+        <span
+          v-if="!submitting && currentBet > 0"
+          class="bet-summary"
+          :class="{ 'long-amount': currentBet >= 100000 }"
+        >
+          <span class="bet-maximum"
+            ><span class="bet-round">本轮</span>最高
+            <b>{{ formatChips(currentBet) }}</b></span
+          >
+          <span
+            >已投 <b>{{ formatChips(playerBet) }}</b></span
+          >
+        </span>
       </p>
       <button
         v-if="foldAction"
@@ -1038,6 +1053,9 @@ onUnmounted(() => {
 .action-bar .actions.decision:not(:has(.btn-call)),
 .action-bar .actions.decision:not(:has(.btn-fold)) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.bet-summary {
+  display: none;
 }
 .decision .turn-status {
   grid-column: 1/-2;

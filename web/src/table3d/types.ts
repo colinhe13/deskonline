@@ -154,7 +154,18 @@ export interface Table3DEconomyStats {
   chipMeshCount: number;
 }
 
+export interface BetLabel {
+  seatIndex: number;
+  text: string;
+  x: number;
+  y: number;
+  width: number;
+  compact: boolean;
+}
+
 export interface Table3DSceneHandle {
+  /** 相对画布的 CSS 像素坐标，角度和距离不改变文字朝向。 */
+  betLabels?(): BetLabel[];
   update(model: Table3DModel): void;
   preview?(seat: Table3DSeat | null, focus?: ItemSlot): void;
   setGaze?(seatIndex: number, yaw: number | null, tilt?: number): void;

@@ -48,6 +48,25 @@ async function openPanel(props: {
 }
 
 describe("ActionBar confirmation", () => {
+  it("本轮最高、本人累计和实际跟注分开显示，提交仍使用服务端选项", async () => {
+    const wrapper = mount(ActionBar, {
+      props: {
+        myUserId: "me",
+        actions: [{ type: "fold" }, { type: "call", amount: 5000 }],
+        pokerState: pokerState({
+          currentBet: 8000,
+          players: [{ userId: "me", chips: 20000, bet: 3000 }],
+        }),
+      },
+    });
+    expect(wrapper.get(".bet-summary").text()).toContain("本轮最高 8,000");
+    expect(wrapper.get(".bet-summary").text()).toContain("已投 3,000");
+    expect(wrapper.get(".btn-call").text()).toContain("5,000");
+    await wrapper.get(".btn-call").trigger("click");
+    expect(wrapper.emitted("action")?.[0]).toEqual(["call", 5000]);
+    wrapper.unmount();
+  });
+
   it("短筹码全下需要独立确认，双击入口和 Esc 返回都不会下注", async () => {
     const wrapper = mount(ActionBar, {
       props: {

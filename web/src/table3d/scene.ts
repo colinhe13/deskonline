@@ -19,6 +19,7 @@ import {
   AWARD_END,
 } from "./cashScene";
 import { displayPledge, pledgeLayout } from "./pledges";
+import { projectBets } from "./betLabels";
 import { createStacks } from "./stacks";
 import {
   smooth,
@@ -48,6 +49,7 @@ import {
   type AvatarLease,
 } from "./avatarAssets";
 import type {
+  BetLabel,
   SeatAnchor,
   Table3DAvatarStats,
   Table3DCameraState,
@@ -214,6 +216,8 @@ export function createTable3DScene(
   buildLounge(root, sharedTextures);
   const stacks = createStacks(sharedTextures);
   const cash = createCashScene(stacks);
+  let cachedBets: BetLabel[] | undefined;
+  const pledgePositions = new Map<string, THREE.Vector3>();
   root.add(cash.root);
   const backTexture = cardBackTexture();
   sharedTextures.push(backTexture);
@@ -438,6 +442,7 @@ export function createTable3DScene(
 
   // 按住看牌时先回到座位正前方，松开后恢复原来的取景和方位。
   function refreshCamera() {
+    cachedBets = undefined;
     const spectator = model.mySeatIndex === null;
     const close = smooth(peek);
     const frame = tableFrame(
@@ -823,6 +828,7 @@ export function createTable3DScene(
   let paidHand: number | undefined;
   function renderChips(prev?: Table3DModel) {
     cash.update(model, !reduced);
+    pledgePositions.clear();
     const sweep = prev && prev.phase !== model.phase;
     if (model.handNumber !== paidHand || model.phase !== "settled")
       paidHand = undefined;
@@ -871,7 +877,15 @@ export function createTable3DScene(
           !!skipped?.has(id) && !old?.has(id),
         );
         chipGroup.add(group);
-        if (update) motions.push(update);
+        if (!display.pooled)
+          pledgePositions.set(item.pledgedByUserId, group.position);
+        if (update)
+          motions.push((ms) => {
+            const { x, z } = group.position;
+            update(ms);
+            if (x !== group.position.x || z !== group.position.z)
+              cachedBets = undefined;
+          });
         if (animatePayout)
           award(group, display.position, payout?.items.get(id));
       }
@@ -1147,15 +1161,8 @@ export function createTable3DScene(
       if (plate.visible) {
         const bound = Math.max(0, (width - pixel) / 2 - 4) * scale;
         pos.x = THREE.MathUtils.clamp(pos.x, -bound, bound);
-        const top = phoneHand
-          ? 46
-          : height < 420
-            ? width < 460
-              ? 67
-              : 42
-            : width < 768
-              ? 94
-              : 58;
+        // 顶部播报不推挤镜头，名牌始终留在播报区域下方。
+        const top = phoneHand ? 77 : height < 420 ? 74 : 94;
         pos.y = Math.min(
           pos.y + (detailed ? (model.maxPlayers === 4 ? 24 : 18) * scale : 0),
           (height / 2 - top - (pixel * ratio) / 2) * scale,
@@ -1174,7 +1181,7 @@ export function createTable3DScene(
   }
   function animate() {
     const now = performance.now();
-    cash.render(now);
+    if (cash.render(now)) cachedBets = undefined;
     const hold =
       cameraState.pitch > CAMERA_PITCH_BASE + 0.1 && heroSurfaces.length > 0;
     const prior = peek;
@@ -1278,6 +1285,28 @@ export function createTable3DScene(
         for (const front of heroSurfaces) front.visible = false;
       }
       refreshCamera();
+    },
+    betLabels() {
+      if (cachedBets) return cachedBets;
+      if (
+        model.settlement ||
+        ["waiting", "settled", "showdown"].includes(model.phase)
+      ) {
+        cachedBets = [];
+        return cachedBets;
+      }
+      cachedBets = projectBets(
+        model,
+        cash.betPositions,
+        pledgePositions,
+        camera,
+        width,
+        height,
+        community.scale.x,
+        overview > 0.5 || model.mySeatIndex === null,
+        peek > 0.25,
+      );
+      return cachedBets;
     },
     hitPledge({ x, y }) {
       const rect = canvas.getBoundingClientRect();

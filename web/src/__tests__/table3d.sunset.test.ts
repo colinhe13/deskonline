@@ -219,6 +219,103 @@ function sceneFor(model: Table3DModel) {
   return { handle, draw, camera: () => camera };
 }
 describe("真实场景图与交互状态", () => {
+  it("竖屏九人全景金额不重叠，常规视角不会把屏外玩家夹到边缘", () => {
+    const base = fixture();
+    const bets = [3000, 8000, 2000, 5500, 8000, 8000, 3000, 4000, 8000];
+    const model = {
+      ...base,
+      maxPlayers: 9,
+      pot: 67500,
+      seats: bets.map((bet, i) => ({
+        ...base.seats[i === 0 ? 0 : 1]!,
+        userId: "p" + i,
+        seatIndex: i,
+        relativeIndex: i,
+        pose: seatPose(i, 9),
+        bet,
+      })),
+      communityCards: Array.from({ length: 5 }, (_, i) => ({
+        rank: String(i + 2),
+        suit: "hearts",
+      })),
+      publicActions: [
+        {
+          action: "raise" as const,
+          street: "flop",
+          userId: "p5",
+          amount: 5000,
+          streetTotal: 8000,
+        },
+      ],
+    };
+    const { handle, draw } = sceneFor(model);
+    try {
+      vi.spyOn(window, "matchMedia").mockImplementation(
+        (query) => ({ matches: query.includes("portrait") }) as MediaQueryList,
+      );
+      handle.resize(390, 500, 741);
+      draw(1);
+      expect(handle.betLabels!().length).toBeLessThan(9);
+      handle.setCamera({ ...cameraState(0, false), overview: true });
+      draw(600);
+      const labels = handle.betLabels!();
+      expect(labels).toHaveLength(9);
+      for (const [i, a] of labels.entries()) {
+        expect(a.x).toBeGreaterThanOrEqual(0);
+        expect(a.x + a.width).toBeLessThanOrEqual(390);
+        for (const b of labels.slice(i + 1)) {
+          expect(
+            a.x + a.width <= b.x ||
+              b.x + b.width <= a.x ||
+              Math.abs(a.y - b.y) >= 16,
+          ).toBe(true);
+        }
+      }
+    } finally {
+      handle.dispose();
+    }
+  });
+
+  it("筹码标签跟随推注、按座位显示累计金额，收池或结算后清空", () => {
+    const m = fixture();
+    const { handle, draw } = sceneFor(m);
+    try {
+      handle.resize(390, 500, 740);
+      draw(20);
+      expect(handle.betLabels?.()).toMatchObject([
+        { seatIndex: 2, text: "100" },
+      ]);
+      const raised = {
+        ...m,
+        pot: m.pot + 800,
+        seats: m.seats.map((s) =>
+          s.seatIndex === 2 ? { ...s, chips: s.chips - 800, bet: 900 } : s,
+        ),
+      };
+      handle.update(raised);
+      draw(30);
+      const first = handle.betLabels!()[0];
+      draw(480);
+      const final = handle.betLabels!();
+      expect(final).toMatchObject([{ seatIndex: 2, text: "900" }]);
+      expect(first).not.toEqual(final[0]);
+      draw(520);
+      expect(handle.betLabels!()).toBe(final);
+      handle.update({
+        ...raised,
+        phase: "turn",
+        seats: raised.seats.map((s) => ({ ...s, bet: 0 })),
+      });
+      draw(1250);
+      expect(handle.betLabels!()).toEqual([]);
+      handle.update({ ...raised, phase: "settled" });
+      draw(1400);
+      expect(handle.betLabels!()).toEqual([]);
+    } finally {
+      handle.dispose();
+    }
+  });
+
   it("公共牌共用切边几何，换装重建不释放，离桌只回收一次", () => {
     const m = {
       ...fixture(),

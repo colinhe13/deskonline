@@ -31,6 +31,8 @@ export const AWARD_START = 650,
 // 独立时钟。牌面、装备、座位名牌的更新不能清空移动中的现金。
 export function createCashScene(stacks: ReturnType<typeof createStacks>) {
   const root = new T.Group();
+  // 标签与推注共用位置引用，推注到位后以合并堆为准。
+  const betPositions = new Map<number, T.Vector3>();
   const steps: ((ms: number) => void)[] = [];
   let started = 0,
     duration = 0;
@@ -41,6 +43,7 @@ export function createCashScene(stacks: ReturnType<typeof createStacks>) {
       if (o instanceof T.InstancedMesh) o.dispose();
     });
     root.clear();
+    betPositions.clear();
     steps.length = 0;
   }
   function pile(value: number, pos: T.Vector3, size: number, name: string) {
@@ -131,6 +134,7 @@ export function createCashScene(stacks: ReturnType<typeof createStacks>) {
       const held = pile(posted, street, 0.73, "street-" + id);
       held.rotation.y = seat.pose.rotationY;
       collection.push(held);
+      if (!sweep) betPositions.set(i, held.position);
       if (pushed) {
         moving = true;
         const push = pile(pushed, destination, size, "push-" + id);
@@ -153,8 +157,10 @@ export function createCashScene(stacks: ReturnType<typeof createStacks>) {
         } else {
           const merged = pile(amount, street, 0.73, "street-final-" + id);
           merged.rotation.y = seat.pose.rotationY;
+          betPositions.set(i, push.position);
           steps.push((ms) => {
             merged.visible = ms >= 330;
+            if (merged.visible) betPositions.set(i, merged.position);
             held.visible = push.visible = !merged.visible;
           });
         }
@@ -174,6 +180,7 @@ export function createCashScene(stacks: ReturnType<typeof createStacks>) {
     for (const step of steps) step(0);
   }
   function render(now: number) {
+    const moved = steps.length > 0;
     const elapsed = now - started;
     for (const step of steps) step(elapsed);
     if (elapsed >= duration) {
@@ -184,6 +191,7 @@ export function createCashScene(stacks: ReturnType<typeof createStacks>) {
         layout(next, now, last);
       }
     }
+    return moved;
   }
   function update(next: Table3DModel, animate: boolean) {
     const now = performance.now();
@@ -238,5 +246,5 @@ export function createCashScene(stacks: ReturnType<typeof createStacks>) {
     if (steps.length) pending = next;
     else layout(next, now, last);
   }
-  return { root, update, render, dispose: clear };
+  return { root, betPositions, update, render, dispose: clear };
 }

@@ -25,6 +25,27 @@
       @close="closePreview"
     />
     <template v-else>
+      <div v-if="ready" class="bet-labels" aria-label="本轮下注">
+        <span
+          v-for="bet in bets"
+          :key="bet.seatIndex"
+          class="chip-amount"
+          :class="{
+            compact: bet.compact,
+            mine: model.seats[bet.seatIndex]?.isMe,
+          }"
+          :aria-label="
+            (model.seats[bet.seatIndex]?.username ?? '') +
+            ' 本轮已下 ' +
+            bet.text
+          "
+          :style="{
+            width: bet.width + 'px',
+            transform: 'translate(' + bet.x + 'px,' + bet.y + 'px)',
+          }"
+          >{{ bet.text }}</span
+        >
+      </div>
       <Table3DToolbar
         :ready="ready"
         :overview="overview"
@@ -253,8 +274,18 @@
           :pot="pot"
           :small-blind="smallBlind"
           :big-blind="bigBlind"
-          ><slot name="result"
-        /></Table3DStatusBar>
+        >
+          <ActionNotice
+            v-if="
+              ready &&
+              !model.settlement &&
+              !['waiting', 'settled', 'showdown'].includes(model.phase)
+            "
+            :key="[model.roomId, model.handNumber, model.myUserId].join('/')"
+            :model="model"
+          />
+          <slot name="result" />
+        </Table3DStatusBar>
         <button
           v-if="ready && model.communityCards.length"
           type="button"
@@ -289,12 +320,20 @@ import type { ItemSlot } from "../../../stores/economy";
 import { SUIT_SYMBOLS } from "../../../utils/cards";
 import { formatChips } from "../../../utils/format";
 import { useTableGaze } from "../../../composables/useTableGaze";
-import { phaseLabel } from "../../../table3d/status";
+import ActionNotice from "./ActionNotice.vue";
+import { actionVerbs, phaseLabel } from "../../../table3d/status";
 import { heroSeat } from "../../../table3d/model";
 import OutfitPreview from "./OutfitPreview.vue";
 import type { Table3DSeat } from "../../../table3d/types";
 import "./lounge.css";
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import {
+  computed,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  watch,
+} from "vue";
 import { loadTable3DScene } from "../../../table3d/loader";
 import {
   turnToSeat,
@@ -316,6 +355,7 @@ import {
   type PointerPoint,
 } from "../../../table3d/gesture";
 import type {
+  BetLabel,
   Table3DFailureReason,
   Table3DModel,
   Table3DSceneHandle,
@@ -382,23 +422,13 @@ const latestBets = computed(() =>
     .filter((s) => s.userId && s.bet > 0)
     .sort((a, b) => b.bet - a.bet),
 );
-const verbs = {
-  blind: "盲注",
-  bet: "下注",
-  call: "跟注",
-  raise: "加注",
-  check: "过牌",
-  fold: "弃牌",
-  pledge: "押物",
-  allin: "全下",
-};
 const actions = computed(() => {
   const table = props.model;
   return [...(table.publicActions ?? [])].reverse().map((row) => {
     const seat = table.seats.find((s) => s.userId === row.userId);
     const name = seat?.isMe ? "我" : (seat?.username ?? "已离桌");
     const text =
-      verbs[row.action] +
+      actionVerbs[row.action] +
       (row.amount > 0 ? " +" + formatChips(row.amount) : "");
     return { ...row, name, text };
   });
@@ -562,6 +592,7 @@ function moveTo(target: number) {
   resetStartedAt = performance.now();
 }
 
+const bets = shallowRef<BetLabel[]>([]);
 function tick(): void {
   if (disposed) return;
   if (resetFrom !== null) {
@@ -572,6 +603,9 @@ function tick(): void {
   }
   try {
     scene?.render();
+    // 镜头和筹码静止时场景返回同一引用，不触发 Vue 重绘。
+    const next = scene?.betLabels?.();
+    if (next && !fitting.value) bets.value = next;
   } catch {
     failWith("init-failed");
     return;
@@ -914,6 +948,37 @@ onBeforeUnmount(() => {
   height: 100%;
   visibility: hidden;
   pointer-events: none;
+}
+.bet-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+  z-index: 2;
+}
+.chip-amount {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  text-align: center;
+  color: #ffe76e;
+  background: #07263df2;
+  border-radius: 10px;
+  box-shadow:
+    0 1px 4px #02213277,
+    inset 0 0 0 1px #fff5;
+  font:
+    800 14px/20px Arial,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.chip-amount.compact {
+  font-size: 11px;
+  line-height: 16px;
+}
+.chip-amount.mine {
+  color: #72ffe1;
 }
 .table-3d-canvas {
   display: block;

@@ -593,6 +593,64 @@ describe("B 点击与拖动：只认同点短按", () => {
     expect(wrapper.find(".hud-peek").exists()).toBe(false);
     wrapper.unmount();
   });
+  it("只播最新操作，加注用累计，跟注用增量，不因重发或旧定时器闪退", async () => {
+    const wrapper = await ready();
+    vi.useFakeTimers();
+    const raise = {
+      street: "flop",
+      userId: "other",
+      action: "raise",
+      amount: 6000,
+      streetTotal: 8000,
+    } as const;
+    const call = {
+      ...raise,
+      userId: "me",
+      action: "call",
+      amount: 5000,
+    } as const;
+    const play = (publicActions: Table3DModel["publicActions"]) =>
+      wrapper.setProps({ model: makeModel({ publicActions }) });
+    await play([raise]);
+    expect(wrapper.get(".notice-line").text()).toContain("小夏加注至8,000");
+    await vi.advanceTimersByTimeAsync(1800);
+    expect(wrapper.find(".notice-line").exists()).toBe(true);
+    await play([raise, call]);
+    expect(wrapper.findAll(".notice-line")).toHaveLength(1);
+    expect(wrapper.get(".notice-line").text()).toContain("我跟注5,000");
+    await vi.advanceTimersByTimeAsync(800);
+    await play([raise, call]);
+    expect(wrapper.find(".notice-line").exists()).toBe(true);
+    await vi.advanceTimersByTimeAsync(701);
+    expect(wrapper.find(".notice-line").exists()).toBe(false);
+    await play([raise, call]);
+    expect(wrapper.find(".notice-line").exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("过牌不报零，换手、结算和重进不重放历史", async () => {
+    const wrapper = await ready();
+    const check = {
+      street: "flop",
+      userId: "other",
+      action: "check",
+      amount: 0,
+      streetTotal: 0,
+    } as const;
+    await wrapper.setProps({ model: makeModel({ publicActions: [check] }) });
+    expect(wrapper.get(".notice-line").text()).toBe("小夏过牌");
+    const next = makeModel({ handNumber: 8, publicActions: [check] });
+    await wrapper.setProps({ model: next });
+    expect(wrapper.find(".notice-line").exists()).toBe(false);
+    await wrapper.setProps({
+      model: { ...next, publicActions: [check, { ...check, action: "fold" }] },
+    });
+    expect(wrapper.get(".notice-line").text()).toBe("小夏弃牌");
+    await wrapper.setProps({ model: { ...next, phase: "settled" } });
+    expect(wrapper.find(".action-notice").exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it("行动记录仅手动打开，区分投入与本轮累计", async () => {
     const wrapper = await ready();
     await wrapper.setProps({

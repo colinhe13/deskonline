@@ -326,10 +326,6 @@ export function plateTexture(seat: Table3DSeat) {
           : seat.isCurrent
             ? "行动中"
             : "";
-    const bet =
-      seat.bet > 0 && !seat.isWinner
-        ? "已下 " + seat.bet.toLocaleString("en-US")
-        : "";
     const role = [
       seat.isDealer ? "D" : "",
       seat.isSmallBlind ? "SB" : seat.isBigBlind ? "BB" : "",
@@ -351,8 +347,7 @@ export function plateTexture(seat: Table3DSeat) {
             : owner
               ? "夺自" + Array.from(owner).slice(0, 4).join("")
               : "";
-    // 状态优先，筹码数单独排版，避免多件装备把下注金额挤到难以辨认。
-    const status = [state, bet].filter(Boolean).join("  ") || extra || role;
+    const status = state || extra || role;
     const accent = seat.isWinner ? sun : seat.isCurrent ? mint : ink;
     function pill(x: number, y: number, w: number, h: number, fill: string) {
       box(g, x, y + 8, w, h, h / 2, "#08284866");
@@ -388,17 +383,11 @@ export function plateTexture(seat: Table3DSeat) {
       g.fillStyle = accent === ink ? paper : ink;
       g.fillText(label, 320, 181, w - 44);
     }
-    const line =
-      seat.isWinner || seat.folded
-        ? state
-        : seat.allIn && bet
-          ? "全下 " + seat.bet.toLocaleString("en-US")
-          : bet || state;
-    if (line) {
+    if (state) {
       box(g, 6, 294, 300, 158, 46, ink);
-      g.fillStyle = bet ? sun : paper;
+      g.fillStyle = paper;
       g.font = "bold 56px Arial, sans-serif";
-      g.fillText(line, 156, 403, 278);
+      g.fillText(state, 156, 403, 278);
     }
     pill(5, 244, 302, 106, fill);
     g.fillStyle = fg;
