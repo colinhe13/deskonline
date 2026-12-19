@@ -18,7 +18,7 @@
 </template>
 <script setup lang="ts">
 import { computed, ref, onMounted, onBeforeUnmount } from "vue";
-import { useEconomyStore } from "../../stores/economy";
+import { useEconomyStore, type ItemSlot } from "../../stores/economy";
 import { useAuthStore } from "../../stores/auth";
 import { buildTable3DModel } from "../../table3d/model";
 import { createTable3DScene } from "../../table3d/scene";
@@ -58,9 +58,9 @@ let scene: Table3DSceneHandle | undefined;
 let current: Table3DSeat;
 let frame = 0,
   last = -100;
-function preview(seat: Table3DSeat) {
+function preview(seat: Table3DSeat, focus?: ItemSlot) {
   current = seat;
-  scene?.preview?.(seat);
+  scene?.preview?.(seat, focus);
 }
 function draw(now: number) {
   if (failed.value) return;

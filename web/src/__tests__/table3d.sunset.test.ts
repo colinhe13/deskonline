@@ -12,7 +12,7 @@ import {
 } from "../table3d/motion";
 import { reservePoint, streetPoint, potCenter } from "../table3d/cashScene";
 import { seatPose, TABLE_HALF_A, TABLE_HALF_B } from "../table3d/layout";
-import { pledgeLayout } from "../table3d/pledges";
+import { pledgeLayout, displayPledge } from "../table3d/pledges";
 import { CHIP_TIERS } from "../table3d/chips";
 import { createStacks, splitStack } from "../table3d/stacks";
 import { bendCard } from "../table3d/hero";
@@ -239,7 +239,12 @@ describe("真实场景图与交互状态", () => {
       ...m,
       seats: m.seats.map((s) => ({
         ...s,
-        avatar: { gender: "female", face: "oval", hair: "buns" },
+        avatar: {
+          gender: "female",
+          shirt: "stone",
+          face: "oval",
+          hair: "buns",
+        },
       })),
     });
     expect(geometry()).toBe(paper);
@@ -277,7 +282,12 @@ describe("真实场景图与交互状态", () => {
             ...next,
             seats: next.seats.map((s) => ({
               ...s,
-              avatar: { gender: "neutral", face: "round", hair: "short" },
+              avatar: {
+                gender: "male",
+                shirt: "stone",
+                face: "round",
+                hair: "short",
+              },
             })),
           });
           expect(
@@ -602,6 +612,43 @@ describe("真实场景图与交互状态", () => {
     }
     stacks.dispose();
     textures.forEach((t) => t.dispose());
+  });
+  it("新部位和立体压牌器入池后均被托盘承托，不穿过桌毡", () => {
+    for (const [slot, itemId] of [
+      ["earring", "earring_ruby"],
+      ["card_guard", "card_guard_fox"],
+      ["headwear", "hat_moon"],
+      ["outerwear", "outerwear_royal"],
+      ["wrist", "wrist_jade"],
+      ["eyewear", "eyewear_star"],
+    ]) {
+      const m = fixture();
+      m.pledgedItems = [
+        {
+          instanceId: "new",
+          itemId,
+          name: "饰品",
+          icon: "",
+          slot,
+          street: m.phase,
+          value: 5000,
+          pledgedByUserId: "host",
+          pledgedByUsername: "我",
+        },
+      ];
+      const before = pledgeLayout(m).get("new")!;
+      const pooled = pledgeLayout({ ...m, phase: "turn" }).get("new")!;
+      expect(pooled.pooled).toBe(true);
+      const { group, update } = displayPledge(pooled, before, true, false);
+      const item = group.getObjectByName("pledge-item")!;
+      for (const ms of [0, 260, 600]) {
+        update!(ms);
+        group.updateMatrixWorld(true);
+        const bounds = new T.Box3().setFromObject(item, true);
+        expect(bounds.isEmpty()).toBe(false);
+        expect(bounds.min.y).toBeGreaterThan(ms === 600 ? 0.021 : 0);
+      }
+    }
   });
   it("押物先在本人面前独立展示，换街滑入托盘，预留筹码位置", () => {
     const m = fixture();

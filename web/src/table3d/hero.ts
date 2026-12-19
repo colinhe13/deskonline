@@ -11,6 +11,8 @@ export function playerHand(side: 1 | -1) {
   mesh(p, handMesh(side, true), skin, 0, 0, 0);
   // 袖口跟随手腕，另一端固定在肩部。看牌、推筹和不同桌型下都不露出断口。
   const sleeve = cylinder(p, coat, 0, 0, 0, 0.145, 1, 0.103);
+  const armSkin = finish(0xf1bd94);
+  const forearm = cylinder(p, armSkin, 0, 0, 0, 0.12, 1, 0.09);
   const cuffEnd = new T.Vector3(0.009 * side, 0, 0.235);
   const arm = new T.Vector3(),
     inverse = new T.Quaternion(),
@@ -22,21 +24,37 @@ export function playerHand(side: 1 | -1) {
       .sub(p.position)
       .applyQuaternion(inverse.copy(p.quaternion).invert())
       .sub(cuffEnd);
-    sleeve.position.copy(cuffEnd).addScaledVector(arm, 0.5);
-    sleeve.scale.y = arm.length();
+    // 短袖露出前臂；看牌和推筹时两段一同伸展，始终连接手腕和肩膀。
+    const split = forearm.visible ? 0.62 : 0;
+    const length = arm.length();
+    sleeve.position.copy(cuffEnd).addScaledVector(arm, (1 + split) / 2);
+    sleeve.scale.y = length * (1 - split);
+    if (forearm.visible) {
+      forearm.position.copy(cuffEnd).addScaledVector(arm, split / 2);
+      forearm.scale.y = length * split + 0.018;
+    }
     sleeve.quaternion.setFromUnitVectors(up, arm.normalize());
+    forearm.quaternion.copy(sleeve.quaternion);
   }
-  cylinder(p, cuff, 0.009 * side, 0.001, 0.226, 0.112, 0.087).rotation.x =
-    Math.PI / 2;
-  cylinder(p, coat, 0.009 * side, 0, 0.17, 0.104, 0.018).rotation.x =
-    Math.PI / 2;
-  return { root: p, skin, coat, cuff, connectShoulder };
+  const seam = cylinder(p, cuff, 0.009 * side, 0.001, 0.226, 0.112, 0.087);
+  const piping = cylinder(p, coat, 0.009 * side, 0, 0.17, 0.104, 0.018);
+  seam.rotation.x = piping.rotation.x = Math.PI / 2;
+  function setJacket(wearing: boolean) {
+    seam.visible = piping.visible = wearing;
+    forearm.visible = !wearing;
+    cuffEnd.z = wearing ? 0.235 : 0.136;
+    armSkin.color.copy(skin.color);
+  }
+  return { root: p, skin, coat, cuff, connectShoulder, setJacket };
 }
 // 第一视角只绘制服装和肩部。衣领沿胸前斜面展开，后身延伸到镜头后方。
 export function playerTorso(coat: T.Material, cuff: T.Material) {
   const body = new T.Group();
   body.name = "first-person-body";
   body.position.set(0, 0.08, 2.33);
+  const trim = new T.Group();
+  trim.name = "shirt-trim";
+  body.add(trim);
   const ivory = finish(0xffedce),
     brass = finish(0xe8b562, 0.3, 0.4);
   oval(body, coat, 0, -0.08, 0, 0.45, 0.4, 0.45);
@@ -50,7 +68,7 @@ export function playerTorso(coat: T.Material, cuff: T.Material) {
     collar.lineTo(0.042, -0.115);
     collar.closePath();
     const lapel = mesh(
-      body,
+      trim,
       new T.ExtrudeGeometry(collar, {
         depth: 0.012,
         bevelThickness: 0.01,
@@ -65,7 +83,7 @@ export function playerTorso(coat: T.Material, cuff: T.Material) {
     lapel.scale.x = side;
     lapel.rotation.x = 0.88;
     oval(
-      body,
+      trim,
       cuff,
       side * 0.051,
       0.175,
@@ -75,10 +93,10 @@ export function playerTorso(coat: T.Material, cuff: T.Material) {
       0.047,
     ).rotation.z = side * 0.39;
   }
-  oval(body, brass, 0, 0.183, -0.4, 0.023, 0.023, 0.025);
+  oval(trim, brass, 0, 0.183, -0.4, 0.023, 0.023, 0.025);
   for (let i = 0; i < 2; i++)
     oval(
-      body,
+      trim,
       brass,
       0,
       0.075 - i * 0.098,

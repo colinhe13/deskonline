@@ -352,6 +352,7 @@ import {
   sellItem,
   settlePledgedItems,
 } from "../economy/economy.service.js";
+import { listCatalog } from "../economy/catalog.js";
 import { avatarSchema, readAvatar, type Avatar } from "../economy/avatar.js";
 import {
   clearEconomyCacheForTests,
@@ -400,6 +401,44 @@ describe("economy service", () => {
     clearEconomyCacheForTests();
   });
 
+  it("旧中性和侧分存档映射至默认选项，只允许六种预设衣色", () => {
+    expect(
+      readAvatar({ gender: "neutral", hair: "parted", face: "oval" }),
+    ).toEqual({ gender: "male", hair: "short", face: "oval", shirt: "stone" });
+    const base = readAvatar(null);
+    for (const shirt of ["stone", "oat", "moss", "sky", "rose", "lilac"]) {
+      expect(avatarSchema.parse({ ...base, shirt }).shirt).toBe(shirt);
+    }
+    for (const invalid of [
+      { shirt: "#000000" },
+      { gender: "neutral" },
+      { hair: "parted" },
+    ]) {
+      expect(avatarSchema.safeParse({ ...base, ...invalid }).success).toBe(
+        false,
+      );
+    }
+  });
+  it("耳饰与其余部位独立，换耳饰不影响外套，入池后按购买价计算", async () => {
+    const catalog = listCatalog();
+    expect(new Set(catalog.map((i) => i.id)).size).toBe(32);
+    expect(catalog.filter((i) => i.slot === "card_guard")).toHaveLength(8);
+    seedUser("user", 500000);
+    await buyItem("user", "outerwear_sailor", 0);
+    await buyItem("user", "earring_star", 0);
+    const pearl = await buyItem("user", "earring_pearl", 0);
+    const id = pearl.item!.instanceId;
+    await equipItem("user", id, true, 0);
+    expect(
+      getSeatEconomy("user")
+        ?.equippedItems.map((i) => i.itemId)
+        .sort(),
+    ).toEqual(["earring_pearl", "outerwear_sailor"]);
+    const pledged = await pledgeItemsForHand("user", [id], "room", "hand");
+    expect(pledged).toMatchObject([
+      { itemId: "earring_pearl", slot: "earring", value: 9000 },
+    ]);
+  });
   it("基础形象按账号保存并刷新座位缓存，不能写入物品、价格或别人的 ID", async () => {
     seedUser("a", 50000);
     seedUser("b", 50000);

@@ -19,13 +19,13 @@ export interface AvatarPresetDef {
 
 const basePalette: AvatarPalette = {
   skin: "#f1bd94",
-  top: "#358782",
-  cuff: "#245c64",
+  top: "#92918d",
+  cuff: "#777975",
   hair: "#4a2c2b",
   inner: "#fff1d8",
   accent: "#e6b569",
 };
-export const HAIR_PRESETS: Record<Avatar["hair"], AvatarPresetId> = {
+export const HAIR_PRESETS: Record<Avatar["hair"] | "parted", AvatarPresetId> = {
   buns: "xiaoxia",
   curls: "azhe",
   parted: "leon",
@@ -50,8 +50,16 @@ export function avatarPresetById(id: string): AvatarPresetDef {
   return PRESET_BY_ID.get(id) ?? PRESET_BY_ID.get("generic")!;
 }
 
-export function avatarPresetForHair(hair?: Avatar["hair"]): AvatarPresetDef {
-  return avatarPresetById(HAIR_PRESETS[hair ?? "short"]);
+export function avatarPresetForHair(
+  hair?: Avatar["hair"],
+  gender?: Avatar["gender"],
+): AvatarPresetDef {
+  // 第一款短发沿用两种刘海，二、三款共用卷发和丸子发型。
+  return avatarPresetById(
+    HAIR_PRESETS[
+      hair === "short" && gender === "female" ? "parted" : (hair ?? "short")
+    ],
+  );
 }
 
 function assetBase(): string {
@@ -61,5 +69,5 @@ function assetBase(): string {
 }
 
 export function avatarAssetUrl(preset: AvatarPresetDef): string {
-  return `${assetBase()}${AVATAR_ASSET_DIR}${preset.file}?v=1.2.0`;
+  return `${assetBase()}${AVATAR_ASSET_DIR}${preset.file}?v=1.3.0`;
 }

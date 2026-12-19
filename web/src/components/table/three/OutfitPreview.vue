@@ -42,7 +42,34 @@
           {{ label }}
         </button>
       </div>
+      <div
+        class="trait swatches"
+        aria-label="衣服颜色"
+        role="group"
+        :inert="busy"
+      >
+        <span>衣色</span>
+        <button
+          v-for="(color, key) in SHIRTS"
+          :key="key"
+          type="button"
+          :aria-label="color.label"
+          :title="color.label"
+          :aria-pressed="draft.shirt === key"
+          @click="
+            draft = { ...draft, shirt: key };
+            notice = '';
+          "
+        >
+          <i :style="{ backgroundColor: color.top }" aria-hidden="true">{{
+            draft.shirt === key ? "✓" : ""
+          }}</i>
+        </button>
+      </div>
       <footer>
+        <p v-if="!notice && !economy.error && hasCoat">
+          这里预览短袖，外套仍会保留
+        </p>
         <p v-if="notice || economy.error" role="status">
           {{ notice || economy.error }}
         </p>
@@ -86,9 +113,9 @@
           {{ label }}
         </button>
       </nav>
-      <div v-if="!confirming" class="options" :inert="busy">
+      <div v-if="!confirming" :key="slot" class="options" :inert="busy">
         <button type="button" :aria-pressed="!current" @click="choose()">
-          {{ slot === "outerwear" ? "基础衬衫" : "不穿戴" }}
+          {{ slot === "outerwear" ? "素色短袖" : "不" + verb }}
         </button>
         <button
           v-for="item in candidates"
@@ -97,13 +124,15 @@
           :aria-pressed="current?.itemId === item.id"
           @click="choose(item)"
         >
-          <span>{{ item.name }}</span
+          <span>{{ item.icon }} {{ item.name }}</span
           ><small>{{
             owned(item.id)?.equipped
-              ? "已穿戴"
+              ? "已" + verb
               : owned(item.id)
                 ? "已拥有"
-                : "试穿 · " + formatChips(item.price) + " 筹码"
+                : (slot === "card_guard" ? "预览 · " : "试穿 · ") +
+                  formatChips(item.price) +
+                  " 筹码"
           }}</small>
         </button>
       </div>
@@ -117,7 +146,7 @@
         <p v-else-if="confirming" class="checkout">
           将花费 {{ formatChips(current?.price ?? 0) }} 流动筹码购买「{{
             current?.name
-          }}」并穿戴
+          }}」并{{ verb }}
         </p>
         <button type="button" :disabled="busy" @click="reset">
           {{ confirming ? "取消" : "恢复穿戴" }}
@@ -137,14 +166,14 @@
               : !current
                 ? "卸下"
                 : selectedOwned?.equipped
-                  ? "已穿戴"
+                  ? "已" + verb
                   : selectedOwned
-                    ? "穿戴"
+                    ? verb
                     : insufficient
                       ? "筹码不足"
                       : confirming
-                        ? "确认购买并穿戴"
-                        : "购买并穿戴 · " + formatChips(current.price)
+                        ? "确认购买并" + verb
+                        : "购买并" + verb + " · " + formatChips(current.price)
           }}
         </button>
       </footer>
@@ -156,6 +185,7 @@ import { computed, ref, watch } from "vue";
 import {
   useEconomyStore,
   DEFAULT_AVATAR,
+  SHIRTS,
   type Avatar,
   type ItemSlot,
   type EquippedItemView,
@@ -164,27 +194,30 @@ import {
 import { formatChips } from "../../../utils/format";
 import type { Table3DSeat } from "../../../table3d/types";
 const props = defineProps<{ hero: Table3DSeat; closeLabel?: string }>();
-const emit = defineEmits<{ close: []; change: [seat: Table3DSeat] }>();
+const emit = defineEmits<{
+  close: [];
+  change: [seat: Table3DSeat, focus?: ItemSlot];
+}>();
 const economy = useEconomyStore();
 const basic = ref(true);
 const traits = {
   gender: {
     name: "性别",
-    options: { neutral: "中性", female: "女", male: "男" },
+    options: { male: "男", female: "女" },
   },
   hair: {
     name: "发型",
-    options: { short: "短发", parted: "侧分", curls: "卷发", buns: "双丸子" },
+    options: { short: "一", curls: "二", buns: "三" },
   },
   face: {
     name: "脸型",
-    options: { round: "圆脸", oval: "鹅蛋脸", square: "方圆脸" },
+    options: { round: "一", oval: "二", square: "三" },
   },
 } as const;
 const saved = ref<Avatar>({ ...(props.hero.avatar ?? DEFAULT_AVATAR) });
 const draft = ref<Avatar>({ ...saved.value });
 const dirty = computed(() =>
-  Object.keys(traits).some(
+  Object.keys(DEFAULT_AVATAR).some(
     (k) => draft.value[k as keyof Avatar] !== saved.value[k as keyof Avatar],
   ),
 );
@@ -201,18 +234,25 @@ const labels = {
   headwear: "帽子",
   eyewear: "眼镜",
   outerwear: "外套",
-  wrist: "腕表",
+  wrist: "腕饰",
+  earring: "耳饰",
   card_guard: "压牌器",
 } as const;
 const slot = ref<ItemSlot>("outerwear");
+const verb = computed(() => (slot.value === "card_guard" ? "摆放" : "穿戴"));
 const changes = ref<Partial<Record<ItemSlot, EquippedItemView | null>>>({});
 const candidates = computed(() =>
   economy.catalog.filter((item) => item.slot === slot.value),
 );
 // undefined 沿用当前穿戴，null 表示预览该部位的默认造型。
+const hasCoat = computed(() =>
+  props.hero.equippedItems?.some((i) => i.slot === "outerwear"),
+);
 const equipment = computed(() => [
   ...(props.hero.equippedItems ?? []).filter(
-    (i) => changes.value[i.slot] === undefined,
+    (i) =>
+      changes.value[i.slot] === undefined &&
+      !(basic.value && i.slot === "outerwear"),
   ),
   ...Object.values(changes.value).filter((v): v is EquippedItemView => !!v),
 ]);
@@ -225,14 +265,18 @@ function choose(item?: CatalogItem) {
     : null;
 }
 watch(
-  () => [equipment.value, props.hero, draft.value],
+  () => [equipment.value, props.hero, draft.value, basic.value, slot.value],
   () =>
-    emit("change", {
-      ...props.hero,
-      avatar: { ...draft.value },
-      isBroke: false,
-      equippedItems: equipment.value,
-    }),
+    emit(
+      "change",
+      {
+        ...props.hero,
+        avatar: { ...draft.value },
+        isBroke: false,
+        equippedItems: equipment.value,
+      },
+      basic.value ? undefined : slot.value,
+    ),
   { immediate: true },
 );
 const confirming = ref(false);
@@ -314,7 +358,7 @@ async function apply() {
       notice.value = "物品已拥有，穿戴未成功，请重试穿戴";
       return;
     }
-    notice.value = "已穿戴 " + item.name;
+    notice.value = "已" + verb.value + " " + item.name;
   } finally {
     pending.value = false;
   }
@@ -523,6 +567,61 @@ button:disabled {
   }
   nav[aria-label="选择装扮部位"] button {
     padding-inline: 2px;
+  }
+}
+.swatches button {
+  display: grid;
+  place-items: center;
+  border: none;
+  background: none;
+  padding: 0;
+}
+.swatches i {
+  display: grid;
+  place-items: center;
+  width: 29px;
+  height: 29px;
+  border-radius: 50%;
+  color: white;
+  font: bold 17px Arial;
+  text-shadow: 0 1px 3px #0008;
+}
+.swatches button[aria-pressed="true"] i {
+  outline: 2px solid #ffcf74;
+  outline-offset: 2px;
+}
+.options {
+  max-height: min(35dvh, 310px);
+}
+nav[aria-label="选择装扮部位"] {
+  gap: 3px;
+  flex-wrap: nowrap;
+}
+nav[aria-label="选择装扮部位"] button {
+  padding-inline: 2px;
+}
+@media (max-width: 740px) and (orientation: portrait) {
+  .fitting {
+    gap: 6px;
+    max-height: max(49%, min(350px, 59%));
+  }
+  .trait button {
+    min-height: 35px;
+  }
+}
+@media (max-height: 620px) {
+  .fitting {
+    gap: 4px;
+  }
+  .trait button {
+    min-height: 32px;
+  }
+  .swatches i {
+    width: 24px;
+    height: 24px;
+  }
+  footer p {
+    font-size: 11px;
   }
 }
 </style>

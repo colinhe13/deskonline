@@ -456,7 +456,7 @@ describe("slice 4 3D economy scene", () => {
 });
 
 describe("slice 4 props", () => {
-  it("builds all 14 items with only PBR MeshStandardMaterial and no textures", () => {
+  it("builds all 32 items with only PBR MeshStandardMaterial and no textures", () => {
     const info = outerwearStyleForItem("outerwear_suit");
     expect(info?.top).toBe(0x1c2d4a);
     const itemIds = [
@@ -474,6 +474,24 @@ describe("slice 4 props", () => {
       "wrist_mechanical",
       "wrist_submariner",
       "wrist_tourbillon",
+      "card_guard_lotus",
+      "card_guard_orbit",
+      "card_guard_crown",
+      "card_guard_lantern",
+      "card_guard_fox",
+      "hat_beret",
+      "hat_moon",
+      "hat_crown",
+      "eyewear_rose",
+      "eyewear_star",
+      "outerwear_sailor",
+      "outerwear_jade",
+      "outerwear_royal",
+      "wrist_pearl",
+      "wrist_jade",
+      "earring_pearl",
+      "earring_star",
+      "earring_ruby",
     ];
     for (const itemId of itemIds) {
       for (const mode of ["worn", "pot"] as const) {

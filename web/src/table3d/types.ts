@@ -1,5 +1,5 @@
 import type { WebGLRenderer } from "three";
-import type { Avatar, EquippedItemView } from "../stores/economy";
+import type { Avatar, EquippedItemView, ItemSlot } from "../stores/economy";
 import type {
   PokerCard,
   PublicAction,
@@ -156,7 +156,7 @@ export interface Table3DEconomyStats {
 
 export interface Table3DSceneHandle {
   update(model: Table3DModel): void;
-  preview?(seat: Table3DSeat | null): void;
+  preview?(seat: Table3DSeat | null, focus?: ItemSlot): void;
   setGaze?(seatIndex: number, yaw: number | null, tilt?: number): void;
   setCamera(state: Table3DCameraState): void;
   /** 每次渲染后可供点击命中的座位投影坐标。 */

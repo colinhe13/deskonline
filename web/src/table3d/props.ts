@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { ornament } from "./ornaments";
 
 export interface OuterwearStyle {
   top: number;
@@ -18,6 +19,30 @@ export const BROKE_OUTFIT_STYLE: OuterwearStyle = {
 
 export function outerwearStyleForItem(itemId: string): OuterwearStyle | null {
   switch (itemId) {
+    case "outerwear_sailor":
+      return {
+        top: 0x2e5285,
+        cuff: 0xf4f0df,
+        accent: 0xe4423c,
+        roughness: 0.87,
+        metalness: 0,
+      };
+    case "outerwear_royal":
+      return {
+        top: 0x9e1530,
+        cuff: 0xe5ab48,
+        accent: 0xffcf77,
+        roughness: 0.45,
+        metalness: 0.08,
+      };
+    case "outerwear_jade":
+      return {
+        top: 0x12685e,
+        cuff: 0x163e42,
+        accent: 0xeeb956,
+        roughness: 0.51,
+        metalness: 0.05,
+      };
     case "outerwear_leather":
       return {
         top: 0x1f2229,
@@ -589,6 +614,7 @@ export function createItemPropMesh(
   const group = new THREE.Group();
   group.name = `prop-${itemId}-${mode}`;
 
+  if (ornament(group, itemId, mode === "worn")) return group;
   if (itemId.startsWith("card_guard_")) {
     buildCardGuard(group, itemId);
   } else if (itemId.startsWith("hat_")) {

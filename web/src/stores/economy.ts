@@ -3,7 +3,7 @@ import { ref } from "vue";
 import { http } from "../utils/http";
 
 export type ItemSlot =
-  "card_guard" | "headwear" | "eyewear" | "outerwear" | "wrist";
+  "earring" | "card_guard" | "headwear" | "eyewear" | "outerwear" | "wrist";
 
 export interface EquippedItemView {
   instanceId: string;
@@ -49,13 +49,23 @@ export interface BailoutStatus {
   remainingToday: number;
 }
 
+export const SHIRTS = {
+  stone: { label: "雾灰", top: "#92918d", cuff: "#777975" },
+  oat: { label: "燕麦", top: "#d7bf93", cuff: "#b69b75" },
+  moss: { label: "苔绿", top: "#6d956e", cuff: "#567757" },
+  sky: { label: "海蓝", top: "#548abb", cuff: "#416690" },
+  rose: { label: "豆沙", top: "#c37375", cuff: "#9f565d" },
+  lilac: { label: "藤紫", top: "#9986bf", cuff: "#7965a1" },
+} as const;
 export interface Avatar {
-  gender: "neutral" | "female" | "male";
-  hair: "short" | "parted" | "curls" | "buns";
+  shirt: keyof typeof SHIRTS;
+  gender: "female" | "male";
+  hair: "short" | "curls" | "buns";
   face: "round" | "oval" | "square";
 }
 export const DEFAULT_AVATAR: Readonly<Avatar> = {
-  gender: "neutral",
+  gender: "male",
+  shirt: "stone",
   hair: "short",
   face: "round",
 };

@@ -17,7 +17,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = join(HERE, "../../public/table3d/avatars");
 const THUMB_DIR = join(OUT_DIR, "thumbnails");
 
-const AVATAR_VERSION = "1.2.0";
+const AVATAR_VERSION = "1.3.0";
 const GENERATOR = "web/scripts/table3d/build-avatars.mjs";
 
 // ---------------------------------------------------------------------------
@@ -333,8 +333,8 @@ function bar(p0, p1, radius, seg = 7) {
 // 发型只更换头发。所有基础部件使用相同的衬衫和肤色，配饰由库存挂载。
 const colors = {
   skin: "#f1bd94",
-  top: "#358782",
-  cuff: "#245c64",
+  top: "#92918d",
+  cuff: "#777975",
   hair: "#4a2c2b",
   inner: "#fff1d8",
   accent: "#e6b569",
@@ -356,7 +356,7 @@ const PRESETS = [
   name,
   colors,
   accessories: [],
-  traits: [name, "基础衬衫"],
+  traits: [name, "素色短袖"],
 }));
 
 const MATERIAL_ORDER = [
@@ -659,7 +659,7 @@ function buildAvatarParts(B, preset) {
         ]),
       );
       const bun = side("hair_bun");
-      oval(bun, "accent", [sign * 0.302, 1.073, -0.098], [0.174, 0.125, 0.159]);
+      oval(bun, "hair", [sign * 0.302, 1.073, -0.098], [0.174, 0.125, 0.159]);
       oval(
         bun,
         "hair",
@@ -1103,7 +1103,7 @@ function thumbnailSvg(preset) {
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">`,
     `<rect width="160" height="160" rx="24" fill="#241f35"/>`,
-    `<path d="M36 160Q36 128 70 124H90Q124 128 124 160" fill="${c.top}"/><path d="M71 115h18v16H71Z" fill="${c.skin}"/><path d="M62 127L71 123L80 132L89 123L98 127L91 141L80 133L69 141Z" fill="${c.inner}"/>`,
+    `<path d="M36 160Q36 128 70 124H90Q124 128 124 160" fill="${c.top}"/><path d="M71 115h18v16H71Z" fill="${c.skin}"/>`,
     `<ellipse cx="80" cy="60" rx="44" ry="33" fill="${c.hair}"/>`,
     hairExtras,
     `<circle cx="80" cy="82" r="38" fill="${c.skin}"/>`,

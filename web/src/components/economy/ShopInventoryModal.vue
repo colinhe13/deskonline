@@ -76,9 +76,33 @@
 
       <p v-if="economy.error" class="economy-error">{{ economy.error }}</p>
 
-      <div v-if="activeTab === 'shop'" class="tab-panel shop-panel">
+      <nav v-if="activeTab === 'shop'" class="categories" aria-label="商品分类">
+        <button
+          type="button"
+          :aria-pressed="!category"
+          @click="category = null"
+        >
+          全部
+        </button>
+        <button
+          type="button"
+          v-for="s in SLOT_SECTIONS"
+          :key="s.slot"
+          :aria-pressed="category === s.slot"
+          @click="category = s.slot"
+        >
+          {{ s.label }}
+        </button>
+      </nav>
+      <div
+        v-if="activeTab === 'shop'"
+        :key="category ?? 'all'"
+        class="tab-panel shop-panel"
+      >
         <section
-          v-for="section in SLOT_SECTIONS"
+          v-for="section in SLOT_SECTIONS.filter(
+            (s) => !category || s.slot === category,
+          )"
           :key="section.slot"
           class="slot-section"
         >
@@ -195,12 +219,14 @@ defineEmits<{ close: [] }>();
 const economy = useEconomyStore();
 const activeTab = ref<"shop" | "inventory">("shop");
 
+const category = ref<ItemSlot | null>(null);
 const SLOT_SECTIONS: { slot: ItemSlot; label: string }[] = [
   { slot: "card_guard", label: "压牌器" },
   { slot: "headwear", label: "帽子" },
-  { slot: "eyewear", label: "墨镜" },
+  { slot: "eyewear", label: "眼镜" },
   { slot: "outerwear", label: "外套" },
-  { slot: "wrist", label: "手表" },
+  { slot: "wrist", label: "腕饰" },
+  { slot: "earring", label: "耳饰" },
 ];
 
 function itemsBySlot(slot: ItemSlot) {
@@ -515,6 +541,37 @@ button:disabled {
     align-items: flex-start;
     flex-direction: row;
     width: 100%;
+  }
+}
+.categories {
+  display: flex;
+  gap: 5px;
+  overflow: auto;
+  flex-shrink: 0;
+  margin-bottom: 10px;
+}
+.categories button {
+  white-space: nowrap;
+  padding: 7px 9px;
+  background: var(--surface-1);
+  border-radius: 9px;
+  color: var(--text-2);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  cursor: pointer;
+}
+.categories button[aria-pressed="true"] {
+  background: var(--btn-solid);
+  color: var(--on-solid);
+}
+@media (max-width: 480px) {
+  .categories {
+    gap: 3px;
+  }
+  .categories button {
+    padding: 7px 4px;
+    font-size: 12px;
+    flex: 1;
   }
 }
 </style>

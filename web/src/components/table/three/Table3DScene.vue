@@ -276,6 +276,7 @@
 </template>
 
 <script setup lang="ts">
+import type { ItemSlot } from "../../../stores/economy";
 import { SUIT_SYMBOLS } from "../../../utils/cards";
 import { formatChips } from "../../../utils/format";
 import { useTableGaze } from "../../../composables/useTableGaze";
@@ -400,8 +401,8 @@ function openPreview() {
   listing.value = false;
   fitting.value = true;
 }
-function preview(seat: Table3DSeat) {
-  scene?.preview?.(seat);
+function preview(seat: Table3DSeat, focus?: ItemSlot) {
+  scene?.preview?.(seat, focus);
 }
 function closePreview() {
   if (!fitting.value) return;

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { ItemSlot } from "../stores/economy";
 import {
   AVATAR_SETBACK,
   CAMERA_FOV,
@@ -241,7 +242,9 @@ export function createTable3DScene(
   const fittingProps = new THREE.Group();
   root.add(fittingProps);
   let fitting: AvatarSlot | undefined;
-  function preview(seat: Table3DSeat | null) {
+  let focus: ItemSlot | undefined;
+  function preview(seat: Table3DSeat | null, slot?: ItemSlot) {
+    focus = slot;
     clearGroup(fittingProps);
     if (!seat || !seat.isMe || seat.userId !== heroSeat(model)?.userId) {
       if (fitting) {
@@ -276,7 +279,20 @@ export function createTable3DScene(
       -1.717 +
         Math.max(2.48 / area, 1.65 / (camera.aspect * (stacked ? 1 : 0.57))),
     );
-    portrait.lookAt(0, 0.55, -1.717);
+    const highHat = fitting?.seat.equippedItems?.some(
+      (i) => i.itemId === "hat_moon",
+    );
+    if (highHat) portrait.position.z += 0.32 / area;
+    portrait.lookAt(0, highHat ? 0.715 : 0.55, -1.717);
+    // 查看压牌器时将镜头移至牌背上方，保持牌桌上的实际物品尺寸。
+    if (focus === "card_guard") {
+      const distance = Math.max(
+        0.48 / area,
+        0.36 / (camera.aspect * (stacked ? 1 : 0.57)),
+      );
+      portrait.position.set(0, distance * 0.65, -1.038 + distance * 0.76);
+      portrait.lookAt(0, 0.055, -1.038);
+    }
     portrait.setViewOffset(
       width,
       height,
@@ -359,7 +375,7 @@ export function createTable3DScene(
   }
 
   function getAvatarSlot(seat: Table3DSeat): AvatarSlot {
-    const preset = avatarPresetForHair(seat.avatar?.hair);
+    const preset = avatarPresetForHair(seat.avatar?.hair, seat.avatar?.gender);
     let slot = avatarSlots.get(seat.seatIndex);
     if (slot && slot.presetId !== preset.id) {
       disposeAvatarSlot(slot);
@@ -1056,7 +1072,7 @@ export function createTable3DScene(
     releaseRoundTextures();
     const hero = heroSeat(model);
     const palette = hero
-      ? avatarPresetForHair(hero.avatar?.hair).palette
+      ? avatarPresetForHair(hero.avatar?.hair, hero.avatar?.gender).palette
       : avatarPresetById("generic").palette;
     clearGroup(watchBand);
     const watch = hero?.equippedItems?.find((i) => i.slot === "wrist");
@@ -1065,10 +1081,15 @@ export function createTable3DScene(
       prop.position.set(0, 0.132, 0.211);
       watchBand.add(prop);
     }
+    const wearingCoat =
+      !hero?.isBroke &&
+      !!hero?.equippedItems?.some((i) => i.slot === "outerwear");
+    body.getObjectByName("shirt-trim")!.visible = wearingCoat;
     const skin = palette.skin;
     for (const hand of [left, right]) {
       hand.root.visible = false;
       hand.skin.color.set(skin);
+      hand.setJacket(wearingCoat);
       hand.coat.color.set(coatColor(hero, palette.top));
       hand.cuff.color.set(coatColor(hero, palette.cuff, "cuff"));
     }
@@ -1354,7 +1375,9 @@ export function createTable3DScene(
       ])
         group.visible = !fitting;
       for (const slot of avatarSlots.values())
-        slot.group.visible = fitting ? slot === fitting : true;
+        slot.group.visible = fitting
+          ? focus !== "card_guard" && slot === fitting
+          : true;
       if (fitting) {
         left.root.visible = right.root.visible = false;
         framePortrait();

@@ -1,4 +1,5 @@
 import * as T from "three";
+import { SHIRTS } from "../stores/economy";
 import type { AvatarLease } from "./avatarAssets";
 import type { Table3DSeat } from "./types";
 
@@ -33,7 +34,7 @@ export function coatColor(
   if (!seat) return base;
   const style = coatStyle(seat);
   if (style) return style[part];
-  return base;
+  return (SHIRTS[seat.avatar?.shirt ?? "stone"] ?? SHIRTS.stone)[part];
 }
 
 export function tableItem(item: Item) {
@@ -97,6 +98,7 @@ export function dress(slot: AvatarMotion) {
     seat.avatar?.hair,
     seat.avatar?.face,
     seat.avatar?.gender,
+    seat.avatar?.shirt,
     ...items.map((i) => i.itemId),
   ].join("/");
   if (signature === slot.signature) return;
@@ -149,6 +151,12 @@ export function dress(slot: AvatarMotion) {
       .getObjectByName("blush_" + side)
       ?.scale.setScalar(feminine ? 1.3 : masculine ? 0.6 : 1);
   }
+  const jacket = items.find((i) => i.slot === "outerwear");
+  const tailored =
+    jacket &&
+    ["outerwear_suit", "outerwear_cashmere", "outerwear_leather"].includes(
+      jacket.itemId,
+    );
   const hat = items.some((i) => i.slot === "headwear");
   const crown = root.getObjectByName("hair_top");
   if (crown) {
@@ -167,6 +175,8 @@ export function dress(slot: AvatarMotion) {
       }
       o.castShadow = true;
       const m = o.material;
+      // 翻领、门襟与金扣仅随正装显示，基础短袖保留干净的圆领。
+      if (m.name === "inner" || m.name === "accent") o.visible = !!tailored;
       if (
         m instanceof T.MeshStandardMaterial &&
         ["top", "cuff"].includes(m.name)
@@ -193,6 +203,7 @@ export function dress(slot: AvatarMotion) {
         item.itemId === "outerwear_cashmere" ? 0.282 : 0.207,
         item.itemId === "outerwear_cashmere" ? 0.052 : 0.157,
       );
+    if (item.slot === "earring") prop.position.set(0, -0.125, 0.09);
     if (item.slot === "headwear")
       prop.position.set(0, seat.avatar?.hair === "curls" ? 0.36 : 0.298, -0.01);
     if (item.slot === "eyewear") prop.position.set(0, -0.033, 0.362);

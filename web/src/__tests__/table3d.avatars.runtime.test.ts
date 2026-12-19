@@ -108,9 +108,10 @@ function makeSeat(
   return {
     seatIndex,
     avatar: {
-      gender: "neutral",
+      gender: seatIndex === 2 ? "female" : "male",
+      shirt: "stone",
       face: "round",
-      hair: seatIndex === 1 ? "curls" : seatIndex === 2 ? "parted" : "short",
+      hair: seatIndex === 1 ? "curls" : "short",
     },
     relativeIndex: seatIndex,
     pose: { x: 0, z: -1.53, rotationY: 0 },
@@ -209,7 +210,12 @@ describe("B2 真实加载 + 缓存复用：多次快照/重建座位不重复请
       1: "generic",
       2: "generic",
     });
-    alice.avatar = { gender: "female", hair: "buns", face: "oval" };
+    alice.avatar = {
+      gender: "female",
+      shirt: "stone",
+      hair: "buns",
+      face: "oval",
+    };
     scene.update(
       makeModel([
         { ...alice, seatIndex: 2 },
