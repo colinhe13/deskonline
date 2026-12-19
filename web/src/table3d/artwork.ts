@@ -224,37 +224,23 @@ export function cardFaceTexture(card: Table3DCard, close = false) {
     const suit = SUIT_SYMBOLS[card.suit] ?? "";
     box(g, 0, 0, 320, 448, 16, "#fffefa");
     box(g, 2, 2, 316, 444, 15, null, "#cddde4", 4);
-    // 看牌时一张牌会遮住另一张的右侧，保留两端的独立角码。
+    // 手牌与桌面牌共用两组角码和一个中心花色。平放时只补偿角码的透视压缩。
     for (let i = 0; i < 2; i++) {
-      text(
-        g,
-        card.rank,
-        close ? 64 : 48,
-        close ? 69 : 48,
-        close ? (card.rank === "10" ? 86 : 110) : card.rank === "10" ? 62 : 76,
-        col,
-        800,
-      );
-      if (close) text(g, suit, 64, 154, 93, col, 700);
-      else text(g, suit, 113, 48, 68, col, 700);
+      g.save();
+      if (!close) g.scale(1.08, 1.25);
+      // 两位数只收窄字宽，避免桌面上的 10 比其它点数更矮。
+      const ten = card.rank === "10";
+      g.save();
+      g.translate(64, 69);
+      if (ten && !close) g.scale(0.78, 1);
+      text(g, card.rank, 0, 0, ten && close ? 86 : 110, col, 800);
+      g.restore();
+      text(g, suit, 64, 154, 93, col, 700);
+      g.restore();
       g.translate(320, 448);
       g.rotate(Math.PI);
     }
-    if (close) {
-      text(g, suit, 160, 224, 150, col, 700);
-    } else {
-      // 平放的牌纵向透视压缩最强，中间横排点数和花色，保持横向牌距不变。
-      g.save();
-      g.translate(160, 224);
-      g.scale(1, 1.55);
-      g.font = "900 173px Arial, sans-serif";
-      g.textBaseline = "middle";
-      g.textAlign = "center";
-      g.fillStyle = col;
-      g.fillText(card.rank, -56, 5, card.rank === "10" ? 150 : 132);
-      text(g, suit, card.rank === "10" ? 82 : 73, 2, 155, col, 800);
-      g.restore();
-    }
+    text(g, suit, 160, 224, 150, col, 700);
   });
 }
 export function plateTexture(seat: Table3DSeat) {
