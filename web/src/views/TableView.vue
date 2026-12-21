@@ -386,9 +386,8 @@
     <Transition name="modal">
       <AiPickerModal
         v-if="showAiPicker"
-        :options="game.aiOptions"
-        :seat-index="aiPickerSeatIndex"
-        @close="closeAiPicker"
+        :max-count="maxAiCount"
+        @close="showAiPicker = false"
         @select="selectAi"
       />
     </Transition>
@@ -534,7 +533,6 @@ const showTransfer = ref(false);
 const showAiPicker = ref(false);
 const showShop = ref(false);
 const emptySeatMenuIndex = ref<number | null>(null);
-const aiPickerSeatIndex = ref<number | null>(null);
 const profileUserId = ref<string | null>(null);
 const profileSeat = computed(() =>
   game.room?.seats.find((s) => s.userId === profileUserId.value),
@@ -625,6 +623,18 @@ const isRoomFull = computed(
     game.room.playerCount + (game.room.pendingSeatReservationCount ?? 0) >=
       game.room.maxPlayers,
 );
+const maxAiCount = computed(() => {
+  const room = game.room;
+  if (!room) return 0;
+  const empty =
+    room.maxPlayers -
+    room.playerCount -
+    (room.pendingSeatReservationCount ?? 0);
+  return Math.max(
+    0,
+    Math.min(empty, game.aiOptions.filter((option) => option.available).length),
+  );
+});
 const canSitFromSpectate = computed(
   () =>
     game.room?.status === "waiting" &&
@@ -1053,10 +1063,9 @@ function transferHost(targetUserId: string) {
 function handleSitDown(seatIndex: number) {
   if (!game.room) return;
   if (mySeat.value) {
-    // 在座玩家点击空位：等待中提供移座/加 AI 选择，对局中直接加 AI 到该座位。
+    // 在座玩家点击空位：等待中提供移座/加 AI 选择，对局中直接选择 AI 人数。
     if (game.room.status === "playing") {
-      aiPickerSeatIndex.value = seatIndex;
-      showAiPicker.value = true;
+      addAi();
       return;
     }
     emptySeatMenuIndex.value = seatIndex;
@@ -1080,7 +1089,6 @@ function sitAtMenuSeat() {
 }
 
 function addAiAtMenuSeat() {
-  aiPickerSeatIndex.value = emptySeatMenuIndex.value;
   emptySeatMenuIndex.value = null;
   showAiPicker.value = true;
 }
@@ -1102,23 +1110,12 @@ function startGame() {
 }
 
 function addAi() {
-  aiPickerSeatIndex.value = null;
   showAiPicker.value = true;
 }
 
-function closeAiPicker() {
+function selectAi(count: number) {
   showAiPicker.value = false;
-  aiPickerSeatIndex.value = null;
-}
-
-function selectAi(aiUsername: string) {
-  showAiPicker.value = false;
-  const payload: { aiUsername: string; seatIndex?: number } = { aiUsername };
-  if (aiPickerSeatIndex.value !== null) {
-    payload.seatIndex = aiPickerSeatIndex.value;
-  }
-  aiPickerSeatIndex.value = null;
-  send("ai:add", payload);
+  send("ai:add", { count });
 }
 
 function removeAi(targetUserId: string) {

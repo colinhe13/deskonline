@@ -6,35 +6,22 @@
       aria-modal="true"
       aria-labelledby="ai-picker-title"
     >
-      <h2 id="ai-picker-title"><GameIcon name="ai" />选择 AI</h2>
-      <p v-if="seatIndex !== null && seatIndex !== undefined" class="hint">
-        选择要加入 {{ seatIndex + 1 }} 号座位的 AI 玩家
+      <h2 id="ai-picker-title"><GameIcon name="ai" />添加 AI</h2>
+      <p v-if="maxCount" class="hint">
+        选择人数，系统将随机挑选 AI 并自动安排座位
       </p>
-      <p v-else class="hint">选择要加入本桌的 AI 玩家</p>
-
-      <div v-if="options.length" class="ai-options">
+      <div v-if="maxCount" class="ai-options">
         <button
-          v-for="option in options"
-          :key="option.username"
+          v-for="count in maxCount"
+          :key="count"
           type="button"
-          class="ai-option menu-row"
-          :disabled="!option.available"
-          @click="$emit('select', option.username)"
+          class="ai-option"
+          @click="$emit('select', count)"
         >
-          <GameIcon name="ai" /><span class="option-main">
-            <span class="option-name">{{ option.username }}</span>
-            <span
-              class="option-stars"
-              :aria-label="`难度 ${option.difficultyStars} 星`"
-            >
-              {{ "★".repeat(option.difficultyStars) }}
-            </span>
-          </span>
-          <span v-if="!option.available" class="option-state">已在本桌</span>
-          <span v-else class="option-state">＋ 可添加</span>
+          {{ count }} 人
         </button>
       </div>
-      <p v-else class="empty">暂无可用 AI</p>
+      <p v-else class="empty">当前没有空位或可添加的 AI</p>
 
       <div class="modal-actions">
         <button type="button" class="btn-ghost" @click="$emit('close')">
@@ -47,15 +34,34 @@
 
 <script setup lang="ts">
 import GameIcon from "../common/GameIcon.vue";
-import type { AiAccountOption } from "../../stores/game";
 
-defineProps<{
-  options: AiAccountOption[];
-  seatIndex?: number | null;
-}>();
-
+defineProps<{ maxCount: number }>();
 defineEmits<{
   close: [];
-  select: [username: string];
+  select: [count: number];
 }>();
 </script>
+
+<style scoped>
+.ai-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
+  gap: 8px;
+  margin-block: 16px;
+}
+.ai-option {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--accent-soft);
+  color: var(--text);
+  cursor: pointer;
+  min-height: 48px;
+  padding-inline: 4px;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+.ai-option:is(:hover, :focus-visible) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+</style>

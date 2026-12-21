@@ -1,3 +1,4 @@
+import { aiAppearance } from "../ai/appearance.js";
 import { prisma } from "../db/client.js";
 import { BAILOUT_THRESHOLD } from "../economy/catalog.js";
 
@@ -76,7 +77,9 @@ export async function getLeaderboard(
     const itemCount = itemCountByUser.get(u.id) ?? 0;
     return {
       userId: u.id,
-      username: u.username,
+      username: u.isAi
+        ? (aiAppearance(u.username)?.name ?? u.username)
+        : u.username,
       isAi: u.isAi,
       points: u.points,
       tableChips,

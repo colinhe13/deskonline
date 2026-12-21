@@ -4,12 +4,7 @@ import { prisma } from "../db/client.js";
 type OpenHoldStatus = "pending" | "active";
 
 export type PointsTxType =
-  | "buy_in"
-  | "refund"
-  | "settle"
-  | "item_buy"
-  | "item_sell"
-  | "bailout";
+  "buy_in" | "refund" | "settle" | "item_buy" | "item_sell" | "bailout";
 
 interface BuyInHoldInput {
   operationId: string;
@@ -20,19 +15,23 @@ interface BuyInHoldInput {
 }
 
 export async function deductPoints(
-  userId: string,
+  userIds: string | string[],
   amount: number,
   type: PointsTxType = "buy_in",
 ): Promise<void> {
   await prisma.$transaction(async (tx) => {
-    const result = await tx.user.updateMany({
-      where: { id: userId, points: { gte: amount } },
-      data: { points: { decrement: amount } },
-    });
-    if (result.count === 0) {
-      throw new Error("INSUFFICIENT_POINTS");
+    // 批量带入同一事务，任一账号余额不足时全部回滚。固定扣款顺序避免跨桌死锁。
+    const ids = typeof userIds === "string" ? [userIds] : [...userIds].sort();
+    for (const userId of ids) {
+      const result = await tx.user.updateMany({
+        where: { id: userId, points: { gte: amount } },
+        data: { points: { decrement: amount } },
+      });
+      if (result.count === 0) {
+        throw new Error("INSUFFICIENT_POINTS");
+      }
+      await recordPointsDelta(tx, userId, -amount, type);
     }
-    await recordPointsDelta(tx, userId, -amount, type);
   });
 }
 

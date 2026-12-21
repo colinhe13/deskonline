@@ -80,7 +80,7 @@ describe("leaderboard service", () => {
     expect(entries.map((e) => e.userId)).toEqual(["ai1", "u1", "u2"]);
     expect(entries[0]).toMatchObject({
       rank: 1,
-      username: "AI_XiaoZhi",
+      username: "小智",
       isAi: true,
       points: 9800,
       tableChips: 150,

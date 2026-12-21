@@ -240,13 +240,14 @@ describe("AI mutual profiling", () => {
     const username =
       requestedUsername ??
       TEST_AI_ACCOUNTS.find(
-        (candidate) => !room.seats.some((seat) => seat.username === candidate),
+        (candidate) =>
+          !room.seats.some((seat) => seat.userId === `ai-${candidate}`),
       ) ??
       TEST_AI_ACCOUNTS[0];
     await handler.handleMessage(hostId, "host", "ai:add", {
       aiUsername: username,
     });
-    return room.aiSeats().find((seat) => seat.username === username)!;
+    return room.aiSeats().find((seat) => seat.userId === `ai-${username}`)!;
   }
 
   // Direct seat assignment for pure-AI scenarios (no human host needed).

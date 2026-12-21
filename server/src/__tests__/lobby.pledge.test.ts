@@ -497,7 +497,7 @@ describe("lobby item pledge integration", () => {
 
     room.addPlayer("h1", "alice");
     room.confirmBuyIn("h1", 100_000);
-    room.addPlayer(ai!.id, ai!.username, true);
+    await handler.handleMessage("h1", "alice", "ai:add", { count: 1 });
     room.confirmBuyIn(ai!.id, 100_000);
     room.hostId = "h1";
     room.status = "playing";
@@ -531,19 +531,24 @@ describe("lobby item pledge integration", () => {
     await firstSettle;
     await flushMicrotasks();
 
+    const costume = [
+      expect.objectContaining({ itemId: "earring_ruby", price: 0 }),
+      expect.objectContaining({ itemId: "wrist_pearl", price: 0 }),
+    ];
     const stolen = store.items.get("trophy")!;
     expect(stolen.ownerId).toBe(ai!.id);
     expect(stolen.originalOwnerId).toBe("h1");
     expect(stolen.equipped).toBe(true);
     expect(stolen.status).toBe("owned");
     expect(systemChatTexts()).toContain(
-      "😈 AI_XiaoMei 收下并装备了 alice 的 ♦︎香槟金圆镜，等它下次押上桌再夺回来！",
+      "😈 小美 收下并装备了 alice 的 ♦︎香槟金圆镜，等它下次押上桌再夺回来！",
     );
     expect(latestRoomStateFor(ai!.id)?.equippedItems).toEqual([
       expect.objectContaining({
         instanceId: "trophy",
         originalOwnerName: "alice",
       }),
+      ...costume,
     ]);
 
     // Phase 2: AI returns wearing the trophy; hold its first decision so we can
@@ -564,6 +569,7 @@ describe("lobby item pledge integration", () => {
         instanceId: "trophy",
         originalOwnerName: "alice",
       }),
+      ...costume,
     ]);
 
     releaseAiDecision();
@@ -579,7 +585,7 @@ describe("lobby item pledge integration", () => {
     expect(pledgedAgain.status).toBe("pledged");
     expect(pledgedAgain.pledgedRoomId).toBe(room.id);
     expect(systemChatTexts()).toContain(
-      "🔥 AI_XiaoMei 得意地将夺自 alice 的 ♦︎香槟金圆镜（¥18,000）拍上了牌桌，赢下底池即可原物夺回！",
+      "🔥 小美 得意地将夺自 alice 的 ♦︎香槟金圆镜（¥18,000）拍上了牌桌，赢下底池即可原物夺回！",
     );
 
     await handler.handleMessage("h1", "alice", "poker:action", {
@@ -615,9 +621,9 @@ describe("lobby item pledge integration", () => {
     expect(restored.status).toBe("owned");
     expect(restored.pledgedRoomId).toBeNull();
     expect(systemChatTexts()).toContain(
-      "🏆 alice 复仇成功！从 AI_XiaoMei 手中原物夺回了 ♦︎香槟金圆镜！",
+      "🏆 alice 复仇成功！从 小美 手中原物夺回了 ♦︎香槟金圆镜！",
     );
-    expect(latestRoomStateFor(ai!.id)?.equippedItems).toEqual([]);
+    expect(latestRoomStateFor(ai!.id)?.equippedItems).toEqual(costume);
 
     // AI profiling keeps structured actions only, and the pledge layer never
     // adds an extra LLM decision call.

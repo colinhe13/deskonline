@@ -245,7 +245,8 @@ describe("lobby AI lifecycle", () => {
     const username =
       requestedUsername ??
       TEST_AI_ACCOUNTS.find(
-        (candidate) => !room.seats.some((seat) => seat.username === candidate),
+        (candidate) =>
+          !room.seats.some((seat) => seat.userId === `ai-${candidate}`),
       ) ??
       TEST_AI_ACCOUNTS[0];
     await handler.handleMessage(hostId, "host", "ai:add", {
@@ -258,13 +259,85 @@ describe("lobby AI lifecycle", () => {
   // ----------------------------------------------------------------
 
   describe("ai:add", () => {
+    it("places the whole batch across from the human without moving them", async () => {
+      await joinAndConfirm("h1", "alice");
+      await handler.handleMessage("h1", "host", "ai:add", { count: 4 });
+      expect(room.findSeatByUserId("h1")?.index).toBe(0);
+      expect(room.aiSeats().map(s => s.index)).toEqual([3, 4, 5, 6]);
+    });
+
+    it("draws distinct AI across batches, skips reservations and publishes four looks", async () => {
+      await joinAndConfirm("h1", "alice");
+      room.addPendingSeatReservation(
+        "h2",
+        "bob",
+        1,
+        room.settings.minBuyIn,
+        "hold",
+      );
+      await handler.handleMessage("h1", "host", "ai:add", { count: 2 });
+      expect(room.aiSeats()).toHaveLength(2);
+      expect(room.seats[1].userId).toBeNull();
+      await handler.handleMessage("h1", "host", "ai:add", { count: 3 });
+      expect(room.aiSeats()).toHaveLength(2);
+      await handler.handleMessage("h1", "host", "ai:add", { count: 2 });
+      expect(new Set(room.aiSeats().map((seat) => seat.userId)).size).toBe(4);
+      expect(
+        room
+          .aiSeats()
+          .every(
+            (seat) => seat.confirmed && seat.chips === room.settings.minBuyIn,
+          ),
+      ).toBe(true);
+      const state = gateway.sent
+        .filter((m) => m.type === "room:state")
+        .slice(-1)[0].payload as {
+        room: {
+          seats: {
+            isAi: boolean;
+            username: string;
+            avatar: unknown;
+            equippedItems: { itemId: string }[];
+          }[];
+        };
+      };
+      const bots = state.room.seats.filter((s) => s.isAi);
+      expect(new Set(bots.map((s) => JSON.stringify(s.avatar))).size).toBe(4);
+      expect(
+        Object.fromEntries(
+          bots.map((s) => [s.username, s.equippedItems.map((i) => i.itemId)]),
+        ),
+      ).toEqual({
+        小美: ["earring_ruby", "wrist_pearl"],
+        老王: ["hat_fedora", "outerwear_leather"],
+        小智: ["eyewear_gold", "earring_pearl"],
+        阿强: ["hat_cap", "eyewear_aviator"],
+      });
+    });
+
+    it("rejects invalid counts and rolls back the entire batch on failed buy-in", async () => {
+      await joinAndConfirm("h1", "alice");
+      vi.mocked(deductPoints).mockClear();
+      for (const count of [0, -1, 1.5, "2", 5]) {
+        await handler.handleMessage("h1", "host", "ai:add", { count });
+      }
+      expect(deductPoints).not.toHaveBeenCalled();
+      vi.mocked(deductPoints).mockRejectedValueOnce(
+        new Error("INSUFFICIENT_POINTS"),
+      );
+      await handler.handleMessage("h1", "host", "ai:add", { count: 2 });
+      expect(deductPoints).toHaveBeenCalledTimes(1);
+      expect(room.aiSeats()).toHaveLength(0);
+      expect(room.entryOrder).toEqual(["h1"]);
+    });
+
     it("seats a pool AI with confirmed min buy-in and deducts points", async () => {
       await joinAndConfirm("h1", "alice");
       await addAiAs("h1", "AI_XiaoMei");
 
       const seat = room.aiSeats()[0];
       expect(seat).toBeDefined();
-      expect(seat!.username).toBe("AI_XiaoMei");
+      expect(seat!.username).toBe("小美");
       expect(seat!.confirmed).toBe(true);
       expect(seat!.chips).toBe(room.settings.minBuyIn);
       expect(deductPoints).toHaveBeenCalledWith(
@@ -281,7 +354,7 @@ describe("lobby AI lifecycle", () => {
       });
 
       const seat = room.seats[5];
-      expect(seat.username).toBe("AI_XiaoMei");
+      expect(seat.username).toBe("小美");
       expect(seat.isAi).toBe(true);
       expect(seat.confirmed).toBe(true);
       expect(room.aiSeats()).toHaveLength(1);
@@ -330,7 +403,7 @@ describe("lobby AI lifecycle", () => {
       await handler.handleMessage("h2", "bob", "ai:add", {
         aiUsername: "AI_XiaoZhi",
       });
-      expect(room.aiSeats().map((s) => s.username)).toEqual(["AI_XiaoZhi"]);
+      expect(room.aiSeats().map((s) => s.username)).toEqual(["小智"]);
       expect(
         gateway.sent.some(
           (m) =>
@@ -441,7 +514,7 @@ describe("lobby AI lifecycle", () => {
       ]);
 
       expect(room.aiSeats()).toHaveLength(1);
-      expect(room.aiSeats()[0]?.username).toBe("AI_AQiang");
+      expect(room.aiSeats()[0]?.username).toBe("阿强");
       expect(deductPoints).toHaveBeenCalledTimes(1);
     });
 
@@ -469,9 +542,12 @@ describe("lobby AI lifecycle", () => {
       }
 
       expect(room.aiSeats()).toHaveLength(4);
-      expect(room.aiSeats().map((s) => s.username).sort()).toEqual(
-        [...TEST_AI_ACCOUNTS].sort(),
-      );
+      expect(
+        room
+          .aiSeats()
+          .map((s) => s.username)
+          .sort(),
+      ).toEqual(["小美", "小智", "老王", "阿强"].sort());
       expect(
         gateway.sent.some(
           (m) =>
@@ -582,7 +658,7 @@ describe("lobby AI lifecycle", () => {
       await joinAndConfirm("h1", "alice");
 
       await addAiAs("h1", "AI_AQiang");
-      expect(room.aiSeats().map((s) => s.username)).toEqual(["AI_AQiang"]);
+      expect(room.aiSeats().map((s) => s.username)).toEqual(["阿强"]);
       expect(
         gateway.sent.some(
           (m) =>

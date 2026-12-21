@@ -1,4 +1,5 @@
-import { randomUUID } from "node:crypto";
+import { aiAppearance } from "../ai/appearance.js";
+import { randomInt, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { WebSocketGateway } from "../ws/gateway.js";
 import { roomManager } from "./room.manager.js";
@@ -23,8 +24,11 @@ import {
 import { HandJournal, type ActionOrigin } from "../poker/handJournal.js";
 import { PokerEngine, HandResult } from "../poker/engine.js";
 import { Room } from "./room.js";
+import { chooseAiSeats } from "./aiSeats.js";
 import { livekitService } from "../voice/livekit.service.js";
 import {
+  aiAccountById,
+  listAiAccounts,
   findAiAccount,
   isAiUserId,
   listAiAccountOptions,
@@ -93,10 +97,16 @@ import {
 
 export const SETTLEMENT_WINDOW_MS = 8000;
 
-const addAiPayloadSchema = z.object({
-  aiUsername: z.string().trim().min(1).max(32),
-  seatIndex: z.number().int().min(0).optional(),
-});
+const addAiPayloadSchema = z.union([
+  z.object({ count: z.number().int().positive() }).strict(),
+  // 兼容旧客户端的单人请求。
+  z
+    .object({
+      aiUsername: z.string().trim().min(1).max(32),
+      seatIndex: z.number().int().min(0).optional(),
+    })
+    .strict(),
+]);
 
 export class LobbyHandler {
   private engines: Map<string, PokerEngine> = new Map();
@@ -1574,10 +1584,21 @@ export class LobbyHandler {
     const detail = room.toDetail();
     const seats = detail.seats.map((seat) => {
       const cached = seat.userId ? getSeatEconomy(seat.userId) : undefined;
+      const account =
+        seat.isAi && seat.userId ? aiAccountById(seat.userId) : undefined;
+      const look = account && aiAppearance(account.username);
+      const equipped = cached?.equippedItems ?? [];
       return {
         ...seat,
-        avatar: cached?.avatar,
-        equippedItems: cached?.equippedItems ?? [],
+        avatar: look?.avatar ?? cached?.avatar,
+        equippedItems: look
+          ? [
+              ...equipped,
+              ...look.equippedItems.filter(
+                (item) => !equipped.some((part) => part.slot === item.slot),
+              ),
+            ]
+          : equipped,
         isBroke: cached?.isBroke ?? false,
       };
     });
@@ -2834,59 +2855,93 @@ export class LobbyHandler {
     if (!parsed.success) {
       this.gateway.sendToUser(userId, "room:error", {
         code: "AI_REQUIRED",
-        message: "请选择要添加的 AI",
+        message: "请选择有效的 AI 人数",
       });
       return;
     }
 
-    const configuredAccount = findAiAccount(parsed.data.aiUsername);
-    if (!configuredAccount) {
-      this.gateway.sendToUser(userId, "room:error", {
-        code: "AI_NOT_AVAILABLE",
-        message: "该 AI 当前不可添加",
-      });
-      return;
+    const accounts = [];
+    let seatIndices: number[];
+    if ("count" in parsed.data) {
+      const { count } = parsed.data;
+      const free = listAiAccounts().filter(
+        (account) => !room.findSeatByUserId(account.id),
+      );
+      seatIndices = chooseAiSeats(room, count);
+      if (seatIndices.length !== count || count > free.length) {
+        this.gateway.sendToUser(userId, "room:error", {
+          code: "AI_NOT_AVAILABLE",
+          message: "空位或可用 AI 不足，请重新选择人数",
+        });
+        return;
+      }
+      for (let i = 0; i < count; i++) {
+        accounts.push(free.splice(randomInt(free.length), 1)[0]);
+      }
+    } else {
+      const configuredAccount = findAiAccount(parsed.data.aiUsername);
+      if (!configuredAccount) {
+        this.gateway.sendToUser(userId, "room:error", {
+          code: "AI_NOT_AVAILABLE",
+          message: "该 AI 当前不可添加",
+        });
+        return;
+      }
+
+      const requestedSeat =
+        parsed.data.seatIndex !== undefined
+          ? room.seats[parsed.data.seatIndex]
+          : undefined;
+      if (
+        parsed.data.seatIndex !== undefined &&
+        (!requestedSeat ||
+          requestedSeat.userId !== null ||
+          room.isSeatReserved(parsed.data.seatIndex))
+      ) {
+        this.gateway.sendToUser(userId, "room:error", {
+          code: "SEAT_TAKEN",
+          message: "该座位已被占用",
+        });
+        return;
+      }
+
+      const account = pickFreeAi(room, configuredAccount.username);
+      if (!account) {
+        this.gateway.sendToUser(userId, "room:error", {
+          code: "AI_ALREADY_SEATED",
+          message: "该 AI 已在本桌",
+        });
+        return;
+      }
+
+      accounts.push(account);
+      seatIndices = parsed.data.seatIndex === undefined
+        ? chooseAiSeats(room, 1)
+        : [parsed.data.seatIndex];
     }
 
-    const requestedSeat =
-      parsed.data.seatIndex !== undefined
-        ? room.seats[parsed.data.seatIndex]
-        : undefined;
-    if (
-      parsed.data.seatIndex !== undefined &&
-      (!requestedSeat ||
-        requestedSeat.userId !== null ||
-        room.isSeatReserved(parsed.data.seatIndex))
-    ) {
-      this.gateway.sendToUser(userId, "room:error", {
-        code: "SEAT_TAKEN",
-        message: "该座位已被占用",
-      });
-      return;
+    const buyIn = room.settings.minBuyIn;
+    for (const [index, account] of accounts.entries()) {
+      room.addPlayer(
+        account.id,
+        aiAppearance(account.username)?.name ?? account.username,
+        true,
+        seatIndices[index],
+      );
     }
-
-    const account = pickFreeAi(room, configuredAccount.username);
-    if (!account) {
-      this.gateway.sendToUser(userId, "room:error", {
-        code: "AI_ALREADY_SEATED",
-        message: "该 AI 已在本桌",
-      });
-      return;
-    }
-
-    room.addPlayer(account.id, account.username, true, parsed.data.seatIndex);
+    const ids = accounts.map((account) => account.id);
     try {
-      await deductPoints(account.id, room.settings.minBuyIn);
+      await deductPoints(ids.length === 1 ? ids[0] : ids, buyIn);
     } catch {
-      room.removePlayer(account.id);
+      for (const id of ids) room.removePlayer(id);
       this.gateway.sendToUser(userId, "room:error", {
         code: "AI_INSUFFICIENT_POINTS",
         message: "AI 账号积分不足",
       });
       return;
     }
-    room.confirmBuyIn(account.id, room.settings.minBuyIn);
-    await this.safeRefreshSeatEconomy(account.id);
+    for (const id of ids) room.confirmBuyIn(id, buyIn);
+    await Promise.all(ids.map((id) => this.safeRefreshSeatEconomy(id)));
 
     this.publishSettledLeaderboard(room);
     this.broadcastLobbyList();

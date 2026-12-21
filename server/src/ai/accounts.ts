@@ -41,11 +41,15 @@ const aiFlagCache = new Map<string, boolean>();
 let pool: AiAccount[] = [];
 
 function poolUsernames(): string[] {
-  return config.aiAccounts
-    .split(",")
-    .map((s) => s.trim())
-    .filter((username) => username.length > 0)
-    .filter((username) => !RETIRED_AI_ACCOUNT_NAMES.has(username));
+  return [
+    ...new Set(
+      config.aiAccounts
+        .split(",")
+        .map((s) => s.trim())
+        .filter((username) => username.length > 0)
+        .filter((username) => !RETIRED_AI_ACCOUNT_NAMES.has(username)),
+    ),
+  ];
 }
 
 // Idempotent: creates missing pool accounts and marks them isAi. Called once
@@ -105,6 +109,10 @@ export async function ensureAiAccounts(): Promise<void> {
 
 export function listAiAccounts(): AiAccount[] {
   return [...pool];
+}
+
+export function aiAccountById(id: string) {
+  return pool.find((account) => account.id === id);
 }
 
 export function findAiAccount(username: string): AiAccount | null {

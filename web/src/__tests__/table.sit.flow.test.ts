@@ -59,6 +59,7 @@ interface SentMessage {
 }
 
 const aiOptions: AiAccountOption[] = [
+  { username: "AI_LaoWang", difficultyStars: 2, available: true },
   {
     username: "AI_XiaoZhi",
     difficultyStars: 3,
@@ -242,14 +243,13 @@ describe("A3 房间页真实容器：空位菜单与移座", () => {
     wrapper.unmount();
   });
 
-  it("指定 0 号座 AI 仍带座号（0 不被当成“未指定”）；取消后顶栏添加 AI 不带座号", async () => {
+  it("空位菜单和顶栏只提交添加人数", async () => {
     const room = roomWith(
       { 1: { userId: "host", username: "房主", chips: 750 } },
       { status: "waiting" },
     );
     const { wrapper, sock, mark } = await openTable({ room, myUserId: "host" });
 
-    // 从 0 号空位菜单进 AI 选择：必须带 seatIndex: 0。
     await seatAt(wrapper, 0).trigger("click");
     await nextTick();
     const addAiMenuItem = wrapper
@@ -258,7 +258,7 @@ describe("A3 房间页真实容器：空位菜单与移座", () => {
     expect(addAiMenuItem).toBeTruthy();
     await addAiMenuItem!.trigger("click");
     await nextTick();
-    expect(wrapper.text()).toContain("选择要加入 1 号座位的 AI 玩家");
+    expect(wrapper.text()).toContain("选择人数");
     const beforeSeatAi = mark();
     const target = wrapper.findAll(".ai-option")[0];
     await target.trigger("click");
@@ -266,7 +266,7 @@ describe("A3 房间页真实容器：空位菜单与移座", () => {
     expect(sentAfter(sock, beforeSeatAi)).toEqual([
       {
         type: "ai:add",
-        payload: { aiUsername: "AI_XiaoZhi", seatIndex: 0 },
+        payload: { count: 1 },
       },
     ]);
     expect(wrapper.find(".modal-overlay").exists()).toBe(false);
@@ -275,18 +275,19 @@ describe("A3 房间页真实容器：空位菜单与移座", () => {
     const beforeHeader = mark();
     await wrapper.find(".add-ai-btn").trigger("click");
     await nextTick();
-    expect(wrapper.text()).toContain("选择要加入本桌的 AI 玩家");
-    await wrapper.findAll(".ai-option")[0].trigger("click");
+    expect(wrapper.text()).toContain("选择人数");
+    expect(wrapper.findAll(".ai-option")).toHaveLength(2);
+    await wrapper.findAll(".ai-option")[1].trigger("click");
     await nextTick();
     const messages = sentAfter(sock, beforeHeader);
     expect(messages).toHaveLength(1);
     expect(messages[0].type).toBe("ai:add");
-    expect(messages[0].payload).toEqual({ aiUsername: "AI_XiaoZhi" });
-    expect(Object.keys(messages[0].payload ?? {})).toEqual(["aiUsername"]);
+    expect(messages[0].payload).toEqual({ count: 2 });
+    expect(Object.keys(messages[0].payload ?? {})).toEqual(["count"]);
     wrapper.unmount();
   });
 
-  it("进行中房主点空位直接进 AI 选择，选择后只发一条带座号的 ai:add", async () => {
+  it("进行中房主点空位直接进 AI 选择，选择后只发一条带人数的 ai:add", async () => {
     const room = roomWith({
       0: { userId: "host", username: "房主", chips: 750 },
     });
@@ -295,12 +296,12 @@ describe("A3 房间页真实容器：空位菜单与移座", () => {
     await seatAt(wrapper, 5).trigger("click");
     await nextTick();
     expect(wrapper.text()).not.toContain("坐到这里");
-    expect(wrapper.text()).toContain("选择要加入 6 号座位的 AI 玩家");
+    expect(wrapper.text()).toContain("选择人数");
     const before = mark();
     await wrapper.findAll(".ai-option")[0].trigger("click");
     await nextTick();
     expect(sentAfter(sock, before)).toEqual([
-      { type: "ai:add", payload: { aiUsername: "AI_XiaoZhi", seatIndex: 5 } },
+      { type: "ai:add", payload: { count: 1 } },
     ]);
     wrapper.unmount();
   });
@@ -330,7 +331,7 @@ describe("A3 房间页真实容器：空位菜单与移座", () => {
     await wrapper.findAll(".ai-option")[0].trigger("click");
     await nextTick();
     expect(sentAfter(sock, beforeAdd)).toEqual([
-      { type: "ai:add", payload: { aiUsername: "AI_XiaoZhi", seatIndex: 5 } },
+      { type: "ai:add", payload: { count: 1 } },
     ]);
 
     await seatAt(wrapper, 3).find(".avatar").trigger("click");
